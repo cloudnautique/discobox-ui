@@ -268,7 +268,10 @@ impl Review {
     /// The one credential whose routes fully cover every route the request asks for; with none
     /// or several it is `None`, and the person chooses.
     pub(super) fn matching_secret(&self) -> Option<&Value> {
-        let mut matches = self.secrets().filter(|secret| self.item.secret_covers_routes(secret));
+        let well_known = self.item.data["wellKnownId"].as_str().filter(|s| !s.is_empty())?;
+        let mut matches = self
+            .secrets()
+            .filter(|secret| secret["wellKnownId"] == well_known && self.item.secret_covers_routes(secret));
         let only = matches.next()?;
         matches.next().is_none().then_some(only)
     }

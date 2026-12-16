@@ -288,4 +288,68 @@ mod preselect {
             {"hosts": ["api.github.com"], "methods": ["POST"], "paths": ["/repos/acme/web/**"]}]});
         assert_eq!(picked(&review(&ROUTES, vec![read_only])), None, "wrong method");
     }
+
+    #[test]
+    fn a_different_kind_of_credential_covering_the_routes_is_not_preselected() {
+        let mut other = secret("a", &["acme/web"]);
+        other["wellKnownId"] = json!("stripe");
+        let mut unnamed = secret("b", &["acme/web"]);
+        unnamed["wellKnownId"] = Value::Null;
+        assert_eq!(picked(&review(&ROUTES, vec![other, unnamed])), None);
+    }
+
+    #[test]
+    fn graphql_operations_and_fields_are_compared() {
+        let held = |graphql: Value| {
+            json!({"id": "g", "wellKnownId": "github",
+                "routes": [{"hosts": ["api.github.com"], "paths": ["/graphql"], "graphql": graphql}]})
+        };
+        let ask = |route: &str, graphql: Value| picked(&review(&[route], vec![held(graphql)])).is_some();
+        let query = json!({"operations": ["query"]});
+        assert!(ask("api.github.com/graphql graphql=query", query.clone()));
+        assert!(!ask("api.github.com/graphql graphql=mutation:markPullRequestReadyForReview", query.clone()));
+        assert!(!ask("api.github.com/graphql graphql=*", query));
+        let field = json!({"operations": ["mutation"], "fields": ["markPullRequestReadyForReview"]});
+        assert!(ask("api.github.com/graphql graphql=mutation:markPullRequestReadyForReview", field.clone()));
+        assert!(!ask("api.github.com/graphql graphql=mutation:mergePullRequest", field.clone()));
+        assert!(!ask("api.github.com/graphql graphql=mutation", field), "any field is wider than one");
+        assert!(ask(
+            "api.github.com/graphql graphql=mutation:merge",
+            json!({"operations": ["mutation"], "fields": ["merge*"]})
+        ));
+        assert!(!ask("api.github.com/graphql", json!({"operations": ["query"]})), "a plain route is wider");
+        assert!(!ask("api.github.com/graphql mcp=x", json!({})), "what cannot be compared is not covered");
+    }
+
+    #[test]
+    fn a_carve_out_that_matches_a_wanted_route_means_it_is_not_covered() {
+        let with = |blocked: Value| {
+            let mut s = secret("a", &["acme/web"]);
+            s["routes"].as_array_mut().unwrap().push(blocked);
+            s
+        };
+        let blocked = |methods: Value, path: &str| json!({"hosts": ["api.github.com"], "methods": methods, "paths": [path], "blocked": true});
+        let covered = |s: Value| picked(&review(&ROUTES, vec![s])).is_some();
+        assert!(covered(secret("a", &["acme/web"])));
+        assert!(!covered(with(blocked(json!(["GET"]), "/repos/acme/web/**"))));
+        assert!(!covered(with(blocked(json!([]), "/repos/acme/web/pulls/*/merge"))), "inside the wanted path");
+        assert!(!covered(with(blocked(json!([]), "/**"))));
+        assert!(covered(with(blocked(json!(["POST"]), "/repos/acme/web/**"))), "another method");
+        assert!(covered(with(blocked(json!(["GET"]), "/repos/acme/docs/**"))), "another repository");
+        assert!(covered(with(json!({"hosts": ["api.github.com"], "paths": ["/repos/acme/web/**"], "blocked": false}))));
+        // A route that is only blocked is no coverage.
+        let only_blocked = json!({"id": "a", "wellKnownId": "github", "routes": [
+            {"hosts": ["github.com"], "paths": ["/acme/web.git/**", "/acme/web/**"]},
+            {"hosts": ["api.github.com"], "paths": ["/repos/acme/web/**"], "blocked": true}]});
+        assert!(!covered(only_blocked));
+    }
+
+    #[test]
+    fn paths_compare_ignoring_case() {
+        let r = review(&ROUTES, vec![secret("a", &["Acme/Web"])]);
+        assert_eq!(picked(&r), Some("a"));
+        let r = review(&["GET api.github.com/repos/Acme/WEB/**"], vec![secret("a", &["acme/web"])]);
+        assert_eq!(picked(&r), Some("a"));
+        assert_eq!(picked(&review(&ROUTES, vec![secret("a", &["acme/webs"])])), None);
+    }
 }

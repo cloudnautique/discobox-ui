@@ -215,7 +215,7 @@ impl Item {
             return false;
         }
         let held: Vec<&Value> = secret["routes"].as_array().into_iter().flatten().collect();
-        self.use_routes().iter().all(|route| held.iter().any(|h| route_covered(h, route)))
+        self.use_routes().iter().all(|route| routes_cover(&held, route))
     }
 
     /// The routes a request asks to use.
@@ -289,57 +289,137 @@ impl RouteKind {
     }
 }
 
-/// Whether one structured secret route (`hosts`, `methods`, `paths`, `graphql`) allows everything
-/// the route string `wanted` asks for. Anything it cannot read (`mcp=`, `body=`, `ws=`) is not covered.
-fn route_covered(held: &Value, wanted: &str) -> bool {
-    let mut parts: Vec<&str> = wanted.split(' ').collect();
-    let methods: Option<Vec<&str>> =
-        parts.first().filter(|m| m.chars().all(|c| c.is_ascii_uppercase() || c == ',')).map(|m| m.split(',').collect());
-    if methods.is_some() {
-        parts.remove(0);
-    }
-    let Some((&target, extras)) = parts.split_first() else { return false };
-    let mut graphql = false;
-    for extra in extras {
-        match extra.starts_with("graphql=") {
-            true => graphql = true,
-            false => return false,
+/// What one route string asks for, parsed for comparison with a secret's structured routes.
+struct Wanted<'a> {
+    methods: Vec<&'a str>,
+    hosts: Vec<&'a str>,
+    /// `None`: any path.
+    paths: Option<Vec<String>>,
+    /// `(operations, fields)` of a `graphql=` block, each empty for any.
+    graphql: Option<(Vec<&'a str>, Vec<&'a str>)>,
+}
+
+impl<'a> Wanted<'a> {
+    /// `None` for a route it cannot read: a `=blocked` one, or a qualifier other than `graphql=`.
+    fn parse(route: &'a str) -> Option<Self> {
+        let mut parts = route.split(' ');
+        let mut first = parts.next()?;
+        let mut methods = Vec::new();
+        if first.chars().all(|c| c.is_ascii_uppercase() || c == ',') {
+            methods = first.split(',').collect();
+            first = parts.next()?;
         }
+        let mut graphql = None;
+        for extra in parts {
+            let value = extra.strip_prefix("graphql=").filter(|_| graphql.is_none())?;
+            let (ops, fields) = value.split_once(':').unwrap_or((value, "*"));
+            let list = |t: &'a str| if t == "*" { Vec::new() } else { t.split(',').collect() };
+            graphql = Some((list(ops), list(fields)));
+        }
+        if first.ends_with("=blocked") {
+            return None;
+        }
+        let (hosts, paths) = match first.split_once('/') {
+            Some((hosts, paths)) => {
+                (hosts, Some(paths.split(",/").map(|p| format!("/{}", p.trim_start_matches('/'))).collect()))
+            }
+            None => (first, None),
+        };
+        Some(Self { methods, hosts: hosts.split(',').collect(), paths, graphql })
     }
-    if target.ends_with("=blocked") || (graphql && held["graphql"].is_null()) {
+}
+
+fn strings(v: &Value) -> Vec<&str> {
+    v.as_array().into_iter().flatten().filter_map(Value::as_str).collect()
+}
+
+/// Whether the secret's routes allow everything the route string `wanted` asks for: some
+/// route that is not a carve-out covers it, and no carve-out (`"blocked": true`, the server's
+/// `=blocked`) overlaps it. Anything it cannot compare is not covered.
+fn routes_cover(held: &[&Value], wanted: &str) -> bool {
+    let Some(wanted) = Wanted::parse(wanted) else { return false };
+    let blocked = |r: &&&Value| !matches!(r["blocked"], Value::Null | Value::Bool(false));
+    held.iter().any(|r| !blocked(&r) && route_covered(r, &wanted))
+        && !held.iter().filter(blocked).any(|r| route_overlaps(r, &wanted))
+}
+
+/// Whether one allowing secret route (`hosts`, `methods`, `paths`, `graphql`) is at least as wide
+/// as `wanted`. A route with a protocol restriction `wanted` does not make is narrower.
+fn route_covered(held: &Value, wanted: &Wanted) -> bool {
+    if ["mcp", "body", "websocket"].iter().any(|k| !held[k].is_null()) {
         return false;
     }
-    let (host, paths) = match target.split_once('/') {
-        Some((host, paths)) => (host, Some(format!("/{paths}"))),
-        None => (target, None),
-    };
-    let strings = |v: &Value| -> Vec<String> {
-        v.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
-    };
-    if !host.split(',').all(|h| strings(&held["hosts"]).iter().any(|x| x.eq_ignore_ascii_case(h))) {
+    let held_hosts = strings(&held["hosts"]);
+    if !wanted.hosts.iter().all(|h| held_hosts.iter().any(|x| x.eq_ignore_ascii_case(h))) {
         return false;
     }
     let held_methods = strings(&held["methods"]);
     if !held_methods.is_empty()
-        && !methods.is_some_and(|m| m.iter().all(|m| held_methods.iter().any(|h| h.eq_ignore_ascii_case(m))))
+        && (wanted.methods.is_empty()
+            || !wanted.methods.iter().all(|m| held_methods.iter().any(|h| h.eq_ignore_ascii_case(m))))
     {
         return false;
     }
     let held_paths = strings(&held["paths"]);
-    match paths {
-        None => held_paths.is_empty() || held_paths.iter().any(|p| p == "/**"),
-        Some(paths) => {
-            held_paths.is_empty()
-                || paths
-                    .split(",/")
-                    .map(|p| format!("/{}", p.trim_start_matches('/')))
-                    .all(|w| held_paths.iter().any(|h| path_covers(h, &w)))
+    let paths_ok = held_paths.is_empty()
+        || wanted.paths.as_ref().is_some_and(|w| w.iter().all(|w| held_paths.iter().any(|h| path_covers(h, w))))
+        || (wanted.paths.is_none() && held_paths.contains(&"/**"));
+    paths_ok && graphql_covered(&held["graphql"], wanted.graphql.as_ref())
+}
+
+fn graphql_covered(held: &Value, wanted: Option<&(Vec<&str>, Vec<&str>)>) -> bool {
+    match (held.is_null(), wanted) {
+        (true, None) => true,
+        (true, Some(_)) | (false, None) => false,
+        (false, Some((ops, fields))) => {
+            let (held_ops, held_fields) = (strings(&held["operations"]), strings(&held["fields"]));
+            let ops_ok = match held_ops.is_empty() {
+                true => true,
+                false => !ops.is_empty() && ops.iter().all(|o| held_ops.contains(o)),
+            };
+            let name_ok = |f: &str| {
+                held_fields.iter().any(|h| h.strip_suffix('*').map_or(*h == f, |prefix| f.starts_with(prefix)))
+            };
+            let fields_ok = held_fields.is_empty() || (!fields.is_empty() && fields.iter().all(|f| name_ok(f)));
+            ops_ok && fields_ok
         }
     }
 }
 
+/// Whether a carve-out could match something `wanted` asks for. Protocol blocks are not compared:
+/// a carve-out on the same host, methods and paths counts.
+fn route_overlaps(blocked: &Value, wanted: &Wanted) -> bool {
+    let hosts = strings(&blocked["hosts"]);
+    if !wanted.hosts.iter().any(|h| hosts.iter().any(|x| x.eq_ignore_ascii_case(h))) {
+        return false;
+    }
+    let methods = strings(&blocked["methods"]);
+    if !methods.is_empty()
+        && !wanted.methods.is_empty()
+        && !wanted.methods.iter().any(|m| methods.iter().any(|b| b.eq_ignore_ascii_case(m)))
+    {
+        return false;
+    }
+    let paths = strings(&blocked["paths"]);
+    paths.is_empty()
+        || wanted.paths.as_ref().is_none_or(|w| w.iter().any(|w| paths.iter().any(|b| paths_overlap(b, w))))
+}
+
+/// Path comparison is case-insensitive, as the server's is.
+fn paths_overlap(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<&str>, Vec<&str>) = (a.split('/').collect(), b.split('/').collect());
+    for i in 0..a.len().max(b.len()) {
+        match (a.get(i), b.get(i)) {
+            (Some(&"**"), _) | (_, Some(&"**")) => return true,
+            (Some(x), Some(y)) if *x == "*" || *y == "*" || x.eq_ignore_ascii_case(y) => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
 /// Whether the path pattern `held` allows every path the pattern `wanted` can match: `*` is one
-/// segment and a last `**` is any number.
+/// segment and a last `**` is any number. Segments compare ignoring case.
 fn path_covers(held: &str, wanted: &str) -> bool {
     let (h, w): (Vec<&str>, Vec<&str>) = (held.split('/').collect(), wanted.split('/').collect());
     for (i, seg) in h.iter().enumerate() {
@@ -348,7 +428,7 @@ fn path_covers(held: &str, wanted: &str) -> bool {
         }
         match w.get(i) {
             None | Some(&"**") => return false,
-            Some(want) if *seg == "*" || seg == want => {}
+            Some(want) if *seg == "*" || seg.eq_ignore_ascii_case(want) => {}
             _ => return false,
         }
     }
