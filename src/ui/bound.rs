@@ -48,4 +48,40 @@ mod tests {
         assert_ne!(suffix(&["a\u{2}b"]), suffix(&["a", "b"]));
         assert!(suffix(&[]).starts_with('~'));
     }
+
+    /// One Allow button for request `shown`, keyed by it or (`bound: false`) with a fixed key.
+    struct Ask {
+        shown: &'static str,
+        bound: bool,
+        allowed: Vec<&'static str>,
+    }
+
+    /// Presses Allow on request "a", swaps in "b" while the button is down, lets go, and returns
+    /// what was allowed.
+    fn allowed_by_a_press_held_across_a_redraw(bound: bool) -> Vec<&'static str> {
+        let view = |s: &Ask, _: &mut rune::Cx<Ask>| {
+            let shown = s.shown;
+            let key = if s.bound { format!("allow{}", suffix(&[shown])) } else { "allow".to_string() };
+            rune::col().child(rune::col().key(key).w(200.0).h(80.0).on_press(move |s: &mut Ask| s.allowed.push(shown)))
+        };
+        let ask = Ask { shown: "a", bound, allowed: Vec::new() };
+        let mut rt = rune::Runtime::new(ask, view, (200.0, 80.0), rune::Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.pointer_down(100.0, 40.0);
+        rt.frame(0.01);
+        rt.state.shown = "b";
+        rt.invalidate();
+        rt.frame(0.02);
+        rt.pointer_up(100.0, 40.0);
+        rt.frame(0.03);
+        rt.state.allowed
+    }
+
+    /// What P3 rests on, checked against the Rune we are pinned to. If the first half fails, Rune
+    /// changed which handler a release runs: reread docs/REVIEW.md before touching the keys.
+    #[test]
+    fn rune_sends_a_release_to_the_current_handler_and_drops_it_when_the_key_is_gone() {
+        assert_eq!(allowed_by_a_press_held_across_a_redraw(false), ["b"], "a fixed key hits the new request");
+        assert!(allowed_by_a_press_held_across_a_redraw(true).is_empty(), "a bound key drops the held press");
+    }
 }
