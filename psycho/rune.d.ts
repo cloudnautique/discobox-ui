@@ -2,7 +2,7 @@
 // app's host nodes. Rune ships no declarations yet, so this file is hand-written from its README
 // and `ui/props.rs`. `cargo test rune_types_match_the_engine` fails when a prop declared here is
 // one the engine doesn't read, and when a host node's props differ from src/ui/psycho/mod.rs.
-// The model and action types come from Rust (./model.ts, written by ts-rs).
+// The model and action types come from Rust (./model/, written by ts-rs).
 
 declare module "@rune/ui" {
   /** A node `@rune/ui` built. Opaque: scripts only pass it on. */

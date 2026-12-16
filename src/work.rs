@@ -41,7 +41,7 @@ impl Item {
 
 /// Sections in the order the inbox shows them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/work.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum WorkState {
     NeedsYou,

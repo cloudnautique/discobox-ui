@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// One row under *Needs you*, with the button that deals with it.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeNeed {
     /// Unique among the rows, for keys.
@@ -35,7 +35,7 @@ pub struct HomeNeed {
 
 /// One manager the question lists: its name and computer are what the box wrote, cleaned.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct RecogniseRow {
     pub key: boxes::BoxKey,
@@ -45,7 +45,7 @@ pub struct RecogniseRow {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(tag = "to", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum HomeGo {
     /// The approval sheet, on that request.
@@ -70,7 +70,7 @@ pub enum HomeGo {
 
 /// The newest request, as a card of its own (DESIGN.md, *Needs-you card*).
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct NeedCard {
     pub id: String,
@@ -106,7 +106,7 @@ pub struct NeedCard {
 
 /// An answered card, for the moment it stays to say what happened.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct AnsweredCard {
     pub title: String,
@@ -116,7 +116,7 @@ pub struct AnsweredCard {
 
 /// A worker under a manager's card.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeWorker {
     pub key: BoxKey,
@@ -140,7 +140,7 @@ pub struct HomeWorker {
 
 /// A manager's newest report.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeReport {
     pub title: String,
@@ -152,7 +152,7 @@ pub struct HomeReport {
 
 /// A manager's card.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeManager {
     pub key: BoxKey,
@@ -212,7 +212,7 @@ pub fn activity_bars(
 
 /// One row of *Since you were here*: a box's outcome, or the roll-up of the rest.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeFeedRow {
     /// Which row this is, whatever lands above it: the computer, the box (or the title for an
@@ -249,7 +249,7 @@ pub struct HomeFeedRow {
 
 /// One computer's row under *Your computers*: it opens Pool resources.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeComputer {
     pub host: String,
@@ -263,7 +263,7 @@ pub struct HomeComputer {
 
 /// The harness new managers run.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeHarness {
     pub name: String,
@@ -273,7 +273,7 @@ pub struct HomeHarness {
 
 /// A run of the briefing sentence: the key facts are `strong`, the rest `text-secondary`.
 #[derive(Clone, Debug, Hash, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct BriefingRun {
     pub text: String,
@@ -281,7 +281,7 @@ pub struct BriefingRun {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeModel {
     /// *Good morning.* before 12:00, *Good afternoon.* before 18:00, else *Good evening.*
@@ -333,7 +333,7 @@ pub struct HomeModel {
 
 /// What a script may ask of Home (`Action::Home`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/home.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum HomeAction {
     /// *Review* under a computer: selects its stopped boxes that hold a lot of disk.

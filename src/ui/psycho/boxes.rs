@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 /// A box's identity: the computer it is on and its id. Every box action names one.
 #[derive(Clone, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/boxes.ts"))]
 pub struct BoxKey {
     pub host: String,
     #[serde(rename = "box")]
@@ -29,7 +29,7 @@ impl BoxKey {
 
 /// The status light's colour (`widgets::status_light`).
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/boxes.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum Light {
     On,
@@ -53,7 +53,7 @@ impl From<IndicatorState> for Light {
 
 /// A repair badge: needed (filled, red) or in progress, with its tooltip.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/boxes.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Repair {
     pub needed: bool,
@@ -62,7 +62,7 @@ pub struct Repair {
 
 /// Everything about one box a view may show.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/boxes.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct BoxItem {
     pub key: BoxKey,
@@ -130,7 +130,7 @@ pub struct BoxItem {
 
 /// A box's avatar: its initials and whose work it is (`docs/design/act4/DESIGN.md` §Avatars).
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/boxes.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Avatar {
     /// `TM`, `T4`.
@@ -208,7 +208,7 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
 /// What a script may ask of the boxes and the sidebar's list of them (`Action::Boxes`). Each names
 /// its box by key, which must still resolve.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/boxes.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum BoxesAction {
     /// A press on a box row: `shift` extends the selection, `add` (⌘, or Ctrl off macOS)

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 /// The header's primary button: Start, Stop or Restore.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/workspace.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Primary {
     /// `start`, `stop` or `unarchive`.
@@ -25,7 +25,7 @@ pub struct Primary {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/workspace.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct EditorChoice {
     pub id: String,
@@ -36,7 +36,7 @@ pub struct EditorChoice {
 
 /// *Open in editor*: the preferred editor by name, and the menu of every editor.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/workspace.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct EditorPicker {
     /// The last editor used, or the only one installed.
@@ -49,7 +49,7 @@ pub struct EditorPicker {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/workspace.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceHeaderModel {
     #[serde(rename = "box")]
@@ -68,7 +68,7 @@ pub struct WorkspaceHeaderModel {
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/workspace.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum BoxStateKind {
     Working,
@@ -79,7 +79,7 @@ pub enum BoxStateKind {
 /// `StoppedBoxBar` (UX-SPEC §1.3) as a row of header B: how a start is going, why the box's
 /// repository never reached it, or that it is stopped.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/workspace.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct BoxState {
     pub kind: BoxStateKind,
@@ -90,7 +90,7 @@ pub struct BoxState {
 /// The pill bar of header B (§3). Slice 2 has the Needs and Ports pills; the panel's own
 /// pills (workers, usage, and the toggle with its chord) come with the panel.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/workspace.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct PillBar {
     /// Pending requests for this box.
@@ -118,7 +118,7 @@ pub struct PillBar {
 
 /// Header B for a box (§2): one 52-high row. A manager's own header comes with its page.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/workspace.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct BoxHeaderModel {
     pub header: WorkspaceHeaderModel,
@@ -154,7 +154,7 @@ pub struct BoxHeaderModel {
 
 /// The header's editor and workspace tools buttons, as room allows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/workspace.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum ToolsFit {
     /// Neither: they are in the box menu.
@@ -423,7 +423,7 @@ fn selected(s: &State, key: &BoxKey) -> bool {
 
 /// What a script may ask of the workspace header (`Action::Workspace`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/workspace.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum WorkspaceAction {
     /// Shows the Files pane, or the terminal again.

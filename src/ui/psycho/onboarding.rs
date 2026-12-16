@@ -10,7 +10,7 @@ use serde::Serialize;
 
 /// A harness to pick on step 1.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/onboarding.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Choice {
     pub host: String,
@@ -25,7 +25,7 @@ pub struct Choice {
 
 /// A computer a new manager can run on, on step 1.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/onboarding.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ComputerChoice {
     pub host: String,
@@ -35,7 +35,7 @@ pub struct ComputerChoice {
 
 /// A Getting started box on a computer other than the one picked.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/onboarding.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Elsewhere {
     pub host: String,
@@ -44,7 +44,7 @@ pub struct Elsewhere {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/onboarding.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HarnessStepModel {
     /// Several computers are in scope: pick the one the manager runs on.
@@ -209,7 +209,7 @@ fn start_button(s: &State, name: &str, ready: bool, computer: Option<&str>) -> (
 
 /// One line of *So far*.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/onboarding.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct SoFar {
     pub label: String,
@@ -221,7 +221,7 @@ pub struct SoFar {
 
 /// Step 2 of 2: what surrounds the onboarding box's terminal. The terminal is Rust's.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/onboarding.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentStepModel {
     /// The harness: *Getting started with <Agent>*.
@@ -256,7 +256,7 @@ pub struct AgentStepModel {
 /// The agent makes the manager: its draft configuration (read-only here), the manager's own
 /// repository copy, and the manager once it exists.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/onboarding.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HandOver {
     /// The manager's name, once the agent knows it.
@@ -275,7 +275,7 @@ pub struct HandOver {
 
 /// The manager the agent proposed, and where *Create it* stands.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/onboarding.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ProposalCard {
     /// A retry of the naming would only be refused: the button says *Dismiss* and drops it.
@@ -313,7 +313,7 @@ pub struct ProposalCard {
 
 /// How the manager gets GitHub, on the proposal card.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/onboarding.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubCard {
     pub choices: Vec<GithubChoice>,
@@ -340,7 +340,7 @@ pub struct GithubCard {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/onboarding.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubChoice {
     /// `none`, `paste`, or a secret's id.

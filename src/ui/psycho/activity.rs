@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 pub const SHOWN: usize = 20;
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/activity.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct StepRequest {
     pub host: String,
@@ -40,7 +40,7 @@ pub struct StepRequest {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/activity.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Step {
     /// `done`, `waiting` or `working`.
@@ -59,7 +59,7 @@ pub struct Step {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/activity.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Asked {
     pub avatar: Avatar,
@@ -71,7 +71,7 @@ pub struct Asked {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/activity.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct RailFact {
     pub key: String,
@@ -79,7 +79,7 @@ pub struct RailFact {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/activity.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ActivityModel {
     /// The steps showing, newest first.
@@ -227,7 +227,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
 
 /// What a script may ask of a worker's Activity (`Action::Activity`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/activity.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum ActivityAction {
     Tab {

@@ -10,7 +10,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// What a group of boxes is (`Grouping`), for its icon and how its name reads.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/boxes.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum GroupKind {
     Repository,
@@ -21,7 +21,7 @@ pub enum GroupKind {
 
 /// A group of boxes: a repository, a harness, a state or a tag's value.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/boxes.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct BoxGroup {
     pub name: String,
@@ -35,7 +35,7 @@ pub struct BoxGroup {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/boxes.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct FindModel {
     /// Search, a state or tags hide boxes: every section is open and an empty one isn't drawn.

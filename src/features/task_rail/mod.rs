@@ -10,7 +10,7 @@ mod read;
 
 /// What the open task shows.
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/tasks.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum TaskTab {
     #[default]

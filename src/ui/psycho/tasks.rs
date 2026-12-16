@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// An issue or pull request of a piece of work, opened in the browser.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/tasks.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct TaskLink {
     /// `Issue #12`, `PR #18`.
@@ -24,7 +24,7 @@ pub struct TaskLink {
 
 /// A task box's card.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/tasks.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct TaskCard {
     pub key: BoxKey,
@@ -43,7 +43,7 @@ pub struct TaskCard {
 
 /// One issue or pull request under the lead, with the task boxes that carry it.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/tasks.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct TaskWork {
     /// The work's title, above its links; none when it has no issue or pull request.
@@ -55,7 +55,7 @@ pub struct TaskWork {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/tasks.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct TaskListModel {
     /// Boxes other than the lead.
@@ -109,7 +109,7 @@ pub fn model(s: &State, family: &Family, animate_lights: bool) -> TaskListModel 
 
 /// The open task's *Start Box*; none while the box can't be started at all.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/tasks.ts"))]
 pub struct TaskStart {
     pub enabled: bool,
     /// Ends the button's key, so a held press never starts another task (`ui::bound`).
@@ -118,7 +118,7 @@ pub struct TaskStart {
 
 /// *Review approvals (2)* for the open task.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/tasks.ts"))]
 pub struct TaskReview {
     pub count: u32,
     pub bind: String,
@@ -126,7 +126,7 @@ pub struct TaskReview {
 
 /// The open task, over its terminal, files, changes or services.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/tasks.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct TaskHeaderModel {
     pub key: BoxKey,
@@ -184,7 +184,7 @@ pub fn escape(s: &mut State, tx: &mut Tx) -> bool {
 
 /// What a script may ask of the task rail (`Action::Tasks`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/tasks.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum TasksAction {
     /// The header's *Show tasks* / *Hide tasks*.

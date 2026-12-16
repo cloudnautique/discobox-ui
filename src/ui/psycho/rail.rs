@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 pub const WIDTH: f32 = 52.0;
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/rail.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct RailPort {
     pub port: u16,
@@ -29,7 +29,7 @@ pub struct RailPort {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/rail.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct RailModel {
     pub finding: bool,
@@ -93,7 +93,7 @@ pub fn menu(s: &State, key: (u16, bool), anchor: impl Into<PopupAnchor>, tx: &mu
 
 /// What a script may ask of the services rail (`Action::Rail`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/rail.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum RailAction {
     /// A press on a port of the rail: Desktop opens, a web port opens in the browser, another TCP

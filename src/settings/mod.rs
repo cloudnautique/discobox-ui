@@ -29,7 +29,7 @@ pub use window::{init, on_key, poll, setup};
 pub use windows::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts", rename = "SettingsTab"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts", rename = "SettingsTab"))]
 #[serde(rename_all = "camelCase")]
 pub enum Tab {
     Appearance,

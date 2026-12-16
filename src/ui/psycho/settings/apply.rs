@@ -6,7 +6,7 @@ use super::*;
 /// What a script may ask of the Settings pages with no area of their own (`SettingsAction::Page`):
 /// the tab bar, Appearance, Notifications and Diagnostics.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum PageAction {
     Tab {
@@ -51,7 +51,7 @@ pub fn apply_page(w: &mut Settings, action: PageAction, tx: Option<&mut Tx>) {
 
 /// What a script may ask of Keybindings (`SettingsAction::Keybindings`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum KeybindingsAction {
     Save {},
@@ -75,7 +75,7 @@ pub fn apply_keybindings(w: &mut Settings, action: KeybindingsAction, tx: Option
 
 /// What a script may ask of Connections and the connection editor (`SettingsAction::Connections`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum ConnectionsAction {
     /// Selects a computer, by id.
@@ -182,7 +182,7 @@ fn shown_peer(w: &Settings) -> Option<String> {
 /// What a script may ask of Harnesses, Credentials and the credential sheet
 /// (`SettingsAction::Catalog`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum CatalogAction {
     ComputerMenu {},

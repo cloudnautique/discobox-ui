@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 /// A lead box and its family's state.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/work.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Lead {
     pub key: BoxKey,
@@ -37,7 +37,7 @@ pub struct Lead {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/work.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct WorkSection {
     pub state: WorkState,
@@ -50,7 +50,7 @@ pub struct WorkSection {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/work.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct InboxModel {
     pub loaded: bool,
@@ -117,7 +117,7 @@ pub fn model(s: &State, animate_lights: bool) -> InboxModel {
 
 /// What a script may ask of the work inbox (`Action::Work`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/work.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum WorkAction {
     /// Opens a lead: its agent, with its tasks beside it.

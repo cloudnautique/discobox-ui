@@ -9,7 +9,7 @@ use crate::features::usage::card::{Agent, FIVE_HOUR};
 use serde::Serialize;
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/usage.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageCard {
     pub rows: Vec<UsageCardRow>,
@@ -22,7 +22,7 @@ pub struct UsageCard {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/usage.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageRest {
     /// Up to three of the hidden agents, for their glyphs (initials for an agent without one).
@@ -34,7 +34,7 @@ pub struct UsageRest {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/usage.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageRestAgent {
     pub agent: AgentKind,
@@ -42,7 +42,7 @@ pub struct UsageRestAgent {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/usage.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageCardRow {
     pub agent: AgentKind,

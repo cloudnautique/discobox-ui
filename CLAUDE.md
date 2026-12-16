@@ -37,7 +37,7 @@ one awake.
 
 ```sh
 cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
-npx -p typescript@5.9.3 tsc -p psycho   # after cargo test, which regenerates psycho/model.ts
+npx -p typescript@5.9.3 tsc -p psycho   # after cargo test, which regenerates psycho/model/
 ```
 
 Use one commit per coherent slice, and say in its message what a user can now do.

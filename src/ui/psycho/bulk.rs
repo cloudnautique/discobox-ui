@@ -10,7 +10,7 @@ use serde::Serialize;
 
 /// What the bar says and offers for the picked boxes.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/boxes.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct BulkBar {
     /// How many boxes are picked and drawn.
