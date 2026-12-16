@@ -58,6 +58,10 @@ pub enum HomeGo {
     Box {
         key: BoxKey,
     },
+    /// A manager's Reports page.
+    ManagerReports {
+        key: BoxKey,
+    },
     Harnesses {},
     /// *Recognise them*: the one-time question about managers this desktop didn't make.
     Recognise {},
@@ -119,6 +123,10 @@ pub struct HomeWorker {
     pub name: String,
     /// For its light, drawn as the sidebar draws it.
     pub item: BoxItem,
+    /// The live status written into its name, shown after it: *Running tests*.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doing: Option<String>,
     /// *working*, *done*, *idle*, *waiting*, *stopped*, …
     pub state: String,
     /// *ready* when it says its work is ready, else *—*: the listing carries no git state, so
@@ -161,7 +169,19 @@ pub struct HomeManager {
     pub files_loaded: bool,
     /// Stopped: its folders aren't read, and what was last read shows.
     pub stopped: bool,
+    /// *Running · 3 workers working*, *Running · 1 worker waiting on you*, *Running · nothing to do
+    /// until 18:00*, or *Stopped*.
+    pub status: String,
+    /// At most four, ordered waiting, failed, working, done, stopped.
     pub workers: Vec<HomeWorker>,
+    /// Workers past those four: *N more workers*, which opens the manager.
+    pub more_workers: usize,
+    /// A 44 px line rather than a card: with four or more managers, one with nothing going on.
+    pub quiet: bool,
+    /// *Last report 2 days ago*, or *No reports yet*, for its line.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_report: Option<String>,
     /// Events per hour over the last 24, oldest first, scaled so the busiest hour is 100. Events are
     /// the feed's, about this manager or its workers.
     pub activity: Vec<u8>,
@@ -190,33 +210,55 @@ pub fn activity_bars(
     (counts.iter().map(|c| (c * 100 / busiest) as u8).collect(), total)
 }
 
-/// One line of *Since you were here*.
+/// One row of *Since you were here*: a box's outcome, or the roll-up of the rest.
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeFeedRow {
-    pub text: String,
+    /// Which row this is, whatever lands above it: the computer, the box (or the title for an
+    /// entry about none) and whether it is a report; `rollup` for the roll-up. A held press stays
+    /// on its row (docs/REVIEW.md P3).
+    pub key: String,
+    /// `alert`, `bell`, `activity`, `check`, `doc`, `x` or `services`.
+    pub icon: String,
+    /// *web-manager wrote *.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lead: Option<String>,
+    /// The name or title: the only semibold part.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strong: Option<String>,
+    /// * finished*.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rest: Option<String>,
+    /// *by Codex, then archived*.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sub: Option<String>,
     /// *2 min*, *3 hr*.
     pub when: String,
     /// Newer than the last time Home was looked at.
     pub new: bool,
+    /// What the row opens; absent when there is nothing to open.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub go: Option<HomeGo>,
 }
 
-/// One computer under *Your computers*.
+/// One computer's row under *Your computers*: it opens Pool resources.
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeComputer {
     pub host: String,
     pub name: String,
-    /// *3 running · 7 stopped*.
-    pub counts: String,
-    /// *48.0 GiB across 10 boxes*.
-    pub disk: String,
-    /// *3 stopped boxes hold 21.0 GiB*, when some do.
-    #[cfg_attr(test, ts(optional))]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub held: Option<String>,
+    /// *6 running · 5 stopped · 39.9 GiB*, or *4 stopped · 2 of them hold 10.9 GiB* when stopped
+    /// boxes hold a lot. A zero count is left out.
+    pub line: String,
+    /// Stopped boxes hold a lot: *Review* selects them.
+    pub review: bool,
 }
 
 /// The harness new managers run.
@@ -269,14 +311,22 @@ pub struct HomeModel {
     /// Requests besides the card: *N more need you*.
     pub more: usize,
     pub managers: Vec<HomeManager>,
-    /// Newest first.
+    /// Every folded row, newest first, the roll-up last.
     pub feed: Vec<HomeFeedRow>,
+    /// How many rows show before *Show N more*: 6, or 3 in one column.
+    pub feed_shown: usize,
+    /// *Show N more* was pressed: all of them show.
+    pub feed_open: bool,
+    /// Every computer, those with *Review* first.
     pub computers: Vec<HomeComputer>,
+    /// *N more* under the computers was pressed: all of them show; else four.
+    pub computers_open: bool,
     /// A Getting started box already exists (found on the server): *Continue in Getting started*,
     /// not a new run through step 1.
     pub resume: bool,
-    /// The feed and the computers sit side by side.
-    pub wide: bool,
+    /// `one` under 860 wide, `two` up to 1279, `wide` from 1280: the right column is 400 and
+    /// manager cards go two across.
+    pub columns: String,
     /// Status lights may spin.
     pub animate: bool,
 }

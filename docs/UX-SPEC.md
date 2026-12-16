@@ -1546,7 +1546,6 @@ The strings the Act 4 visual direction (`docs/design/act4/DESIGN.md`) added or c
   - First run: *Let’s set up your first manager.* (the existing first-run content follows).
   - Loading and unreadable: no briefing.
 - Home sections: *Your managers* (was *Managers*), *Since you were here* — *Since yesterday* when the last visit was yesterday — and *Your computers*.
-- With nothing new in the feed, it shows the last four events in `text-secondary`.
 - The page is one column below 860 wide, managers first; otherwise managers on the left, the feed and the computers on the right.
 
 ### 9.2 Home: the needs-you card
@@ -1591,7 +1590,7 @@ The strings the Act 4 visual direction (`docs/design/act4/DESIGN.md`) added or c
 
 ### 9.6 Home: the two columns end on the same line
 
-- In the wide layout (the window is 860 or more wide, as before) the columns stretch to one height: the last manager card on the left and the last computer card on the right grow to fill, so both columns end on the same line, whether there are one or three managers and one or two computers. Content stays at the top of a card that has grown. Stacked below 860, nothing stretches.
+- Replaced by Act 5 (§10.1): cards end where their content ends, and the shorter column simply ends.
 
 ### 9.7 Settings ▸ Credentials ▸ GitHub: several apps, start over, a deleted app
 
@@ -1624,6 +1623,28 @@ The strings the Act 4 visual direction (`docs/design/act4/DESIGN.md`) added or c
 
 The strings and rules Act 5 (`docs/design/act5/SPEC.md`) adds, verbatim.
 
+### 10.1 Home under load: the feed
+
+- No card stretches: a manager card and a computer card are as tall as their content, and the columns align at the top.
+- *Since you were here* is one row per box, with the first outcome that applies, dated by the change that gave it:
+  - *{name} failed* (`alert`) when its latest state is *failed*; *{name} is waiting for you* (`bell`) when *waiting*; *{name} is working* (`activity`) when *working*.
+  - *{name} finished* (`check`) when it went to *done* at any point.
+  - *{manager} wrote {title}* (`doc`) for a manager’s new report; a manager’s reports are one row.
+  - *{name} deleted* (`x`) when it was deleted with none of the above.
+- A second line when there is something to add: *by {agent}*, *by {agent}, then archived* (*then archived* alone when the agent isn’t known), *and 1 earlier report* / *and {N} earlier reports*.
+- Boxes that only were created, started, stopped, went idle or were archived are one last row: *{N} other boxes started or stopped* (*1 other box started or stopped*), dated by the newest of them.
+- Six rows (three in one column), the roll-up kept as the last one shown, then *Show {N} more*, which opens the rest in place until Home is left.
+- A new row’s icon is `accent`, a seen one’s `text-secondary`; only the name or title is semibold.
+- A row opens its box, or a manager’s Reports for a report. A row for a box that is gone, and the roll-up, are not buttons.
+
+### 10.2 Names are names
+
+- Home and the sidebar show a box’s name without the live status the server writes into it: a leading spinner (Braille characters, U+2800–U+28FF, and the spaces after them) is dropped, and the name is split only at endings the server is known to write: *: Running …*, *: Writing …*, *: Reading …*, *: answer: …* and *: N monitor(s) still running*. Any other colon is part of the name (*Review PR #93: new-shell follow-ups*).
+- The status shows apart: in `text-secondary` after a worker’s name on a manager card (*Running tests*), and in a manager’s status line (*Running · 3 monitors still running*).
+- Avatars take their initials from the name, and the feed names a box by it, so a box that only changes what it is doing is the same box.
+- The sidebar shows the name only: the status is on Home. A stopped worker shows no status. Lists sort by the name, so a spinner doesn’t move a box; a name that is only a spinner keeps the stored name.
+- Renaming a box still shows and saves the full stored name.
+
 ### 10.3 Agent icons
 
 - Each harness shows its agent’s tile: a white glyph at 64% of the tile on the agent’s colour, radius 30% of its size, the same in light and dark. *Claude Code* (`#b0532f`), *Codex* (`#2f62c9`), *OpenCode* (`#57505f`), *GitHub Copilot* (`#a63d6f`), *Gemini* (`#0f7796`); anything else keeps its initials in `text-secondary` on `selection`.
@@ -1639,3 +1660,12 @@ The strings and rules Act 5 (`docs/design/act5/SPEC.md`) adds, verbatim.
 - Closest to its limit first. Rows reorder only when an agent comes or goes or one crosses its limit; an agent awaiting an update keeps its place.
 - Up to three agents get a row each. With four or more, the two closest, then the rest line: *N more, all fine*, *N more, 1 close to its limit* or *N more, N close to their limits* (semibold when one is close), with up to three of their glyphs and a chevron. A hidden agent awaiting an update counts as fine.
 - The whole card is one button that opens Harnesses › Usage. Its help is every window and its reset, *Codex: 81% of its 5-hour window, resets in 40 min. 24% of its week, resets Thu 09:00.*; its accessible name is the same after *Usage.*
+
+### 10.5 Home under load: managers, computers and widths
+
+- Up to three managers, a card each. With four or more, a card for each manager that needs you, is working, has a worker that is, or wrote a report since your last visit; the rest are 44 px lines in one card under the cards: avatar, name, status, and *Last report {when}* (*Last report 2 days ago*) or *No reports yet*. If all are quiet, all are lines.
+- Order: needs you, then working, then the rest, by name inside each. The order and which are cards are decided when Home opens, and change during a visit only when a manager starts to need you, or one comes or goes.
+- A manager’s status line: *Running · {N} workers working* (*1 worker working*), *Running · {N} workers waiting on you* (*1 worker waiting on you*), *Running · nothing to do until {when}* (*18:00* today, *tomorrow 09:00*, *Mon 09:00* within the week, else *20 Dec 09:00*), or *Stopped*. The manager itself comes first and second: *Running · waiting on you* when it asks you something, before its workers; *Running · working* when it works and no worker does (its name may already say at what, and then nothing is added). A manager that works or waits is never *nothing to do*.
+- A card lists four workers, waiting, failed, working, done, then stopped, then *{N} more workers* (*1 more worker*), which opens the manager. A card has no *No reports yet* line.
+- *Your computers* is one card with a row per computer: the computer icon, its name, then *{N} running · {N} stopped · {disk}*, a zero count left out (*No boxes* when it has none). When stopped boxes hold a lot: *{N} stopped · {N} of them hold {disk}* (*1 of them holds*) with *Review*. The row opens Pool resources and has a chevron. Past four computers, four show, those with *Review* first, then *{N} more*, which shows them all until Home is left.
+- Widths are Home’s own, beside the sidebar. Under 860: one column (needs you, managers, the feed’s three rows, computers), 28 from the sides. 860 to 1279: two columns, 1.25 : 1, 20 apart. From 1280: the right column is 400 and 24 from the managers; manager cards go two across, 14 apart, tops aligned, and quiet lines span both; one card alone stays one across, at most 720 wide. Content still stops at 1500 and centres.

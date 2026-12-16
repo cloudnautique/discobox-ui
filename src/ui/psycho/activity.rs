@@ -9,6 +9,7 @@ use super::boxes::{self, Avatar};
 use super::{Action, ShellAction};
 use crate::activity::{Activity, ActivityState};
 use crate::app::{BoxRef, Host, State};
+use crate::features::home::{FeedEntry, FeedKind};
 use crate::model::Sandbox;
 use crate::resources::{Sort, bytes};
 use serde::Serialize;
@@ -98,21 +99,24 @@ fn step(state: &str, title: impl Into<String>, when: String) -> Step {
 }
 
 /// A feed line about a box, as a step: *Triage went to done* is *Finished*.
-fn from_feed(title: &str, text: &str, when: String) -> Option<Step> {
-    let rest = text.strip_prefix(title).map(str::trim_start);
-    let (state, words) = match rest {
-        Some("created") => ("done", "Created".to_owned()),
-        Some("archived") => ("done", "Archived".to_owned()),
-        Some("deleted") => ("done", "Deleted".to_owned()),
-        Some("went to working") => ("done", "Started working".to_owned()),
-        Some("went to done") => ("done", "Finished its work".to_owned()),
-        Some("went to idle") => ("done", "Went idle".to_owned()),
-        Some("went to stopped") => ("done", "Stopped".to_owned()),
-        Some("went to waiting") => ("done", "Waited for you".to_owned()),
-        Some(other) => ("done", other.to_owned()),
-        None => ("done", format!("Wrote the report {}", text.strip_prefix("Report: ")?)),
+/// A feed entry about this box as a step, read from what kind of change it is, not from its line:
+/// the line names the box as it was then, which a status or a rename changes.
+fn from_feed(e: &FeedEntry, when: String) -> Step {
+    let words = match &e.kind {
+        FeedKind::Created => "Created".to_owned(),
+        FeedKind::Archived => "Archived".to_owned(),
+        FeedKind::Deleted => "Deleted".to_owned(),
+        FeedKind::Report => format!("Wrote the report {}", e.title),
+        FeedKind::State(state) => match state.as_str() {
+            "working" => "Started working".to_owned(),
+            "done" => "Finished its work".to_owned(),
+            "idle" => "Went idle".to_owned(),
+            "stopped" => "Stopped".to_owned(),
+            "waiting" => "Waited for you".to_owned(),
+            other => format!("went to {other}"),
+        },
     };
-    Some(step(state, words, when))
+    step("done", words, when)
 }
 
 pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
@@ -169,7 +173,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
     }
 
     // What the feed saw happen to it, newest first.
-    let mut events: Vec<&crate::features::home::FeedEntry> =
+    let mut events: Vec<&FeedEntry> =
         s.home.feed().iter().filter(|e| e.host == h.id() && e.box_id.as_deref() == Some(b.id.as_str())).collect();
     events.sort_by(|a, b| b.at.total_cmp(&a.at));
     let created = b
@@ -179,9 +183,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
         .map(|t| t.timestamp() as f64);
     for e in events {
         let when = super::home::short_ago((wall - e.at).max(0.0) as i64);
-        if let Some(st) = from_feed(b.title(), &e.text, when) {
-            steps.push(st);
-        }
+        steps.push(from_feed(e, when));
     }
     // It was made, with where it works.
     let chips: Vec<String> = [b.repository(), b.branch()].into_iter().flatten().collect();

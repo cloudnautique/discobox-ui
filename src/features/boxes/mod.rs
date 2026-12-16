@@ -14,6 +14,7 @@ pub mod actions;
 mod archive;
 pub mod destroy;
 mod flow;
+pub mod names;
 mod sheet;
 
 #[cfg(test)]

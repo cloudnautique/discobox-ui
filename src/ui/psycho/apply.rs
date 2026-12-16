@@ -126,9 +126,11 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
                 | ShellAction::ReloadTerminals {}
                 | ShellAction::Reconnect { .. }),
         } => statusbar::apply(s, action),
-        Action::HomeReview { .. } | Action::HomeRecognise { .. } | Action::HomeRecogniseToggle { .. } => {
-            home::apply(s, action)
-        }
+        Action::HomeReview { .. }
+        | Action::HomeFeedMore {}
+        | Action::HomeComputersMore {}
+        | Action::HomeRecognise { .. }
+        | Action::HomeRecogniseToggle { .. } => home::apply(s, action),
         Action::OnboardingCancel {} | Action::Onboarding { .. } | Action::Github { .. } => onboarding::apply(s, action),
         Action::Shell { action: ShellAction::HarnessesTab { .. } }
         | Action::HarnessMakeDefault { .. }

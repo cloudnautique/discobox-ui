@@ -6,6 +6,8 @@
 //! `ShellNewManager`); `HomeReview` is its own.
 
 mod build;
+mod cards;
+mod feed;
 mod types;
 mod words;
 pub use build::*;

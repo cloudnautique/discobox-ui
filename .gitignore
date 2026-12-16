@@ -3,6 +3,7 @@
 /dist/
 *.png
 !/assets/**/*.png
+!/docs/design/*/boards/png/*.png
 
 # Machine-local settings and agent state
 .DS_Store

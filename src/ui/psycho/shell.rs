@@ -216,7 +216,11 @@ pub fn approval_short(item: &Item) -> String {
 
 /// A pending request as a row: what it asks and which box it's for.
 pub fn need_of(h: &crate::app::Host, item: &Item) -> Need {
-    let box_name = crate::activity::clean_text(h.find(item.sandbox()).map_or(item.sandbox(), |b| b.title()), 60);
+    let box_name = crate::activity::clean_text(
+        &h.find(item.sandbox())
+            .map_or_else(|| item.sandbox().to_owned(), |b| crate::features::boxes::names::shown(b.title()).name),
+        60,
+    );
     let Key { host, kind, id } = item.key.clone();
     Need { host, kind, id, short: approval_short(item), box_name }
 }
@@ -224,7 +228,9 @@ pub fn need_of(h: &crate::app::Host, item: &Item) -> Need {
 /// The agent's ready proposal, while its sheet is closed (*Not now*): a request like the rest.
 pub fn proposal_need(s: &State) -> Option<Need> {
     let (agent, name) = s.proposal_waiting()?;
-    let box_name = s.find_box(&agent).map_or_else(|| "Getting started".to_owned(), |b| b.title().to_owned());
+    let box_name = s
+        .find_box(&agent)
+        .map_or_else(|| "Getting started".to_owned(), |b| crate::features::boxes::names::shown(b.title()).name);
     Some(Need {
         host: agent.host,
         kind: "proposal".into(),

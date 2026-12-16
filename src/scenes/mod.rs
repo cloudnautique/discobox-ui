@@ -291,6 +291,8 @@ pub(crate) fn home_scene(s: &mut State) {
             "demo-worker-triage"
         } else if text.starts_with("Nudge") {
             "demo-worker-reviews"
+        } else if text.starts_with("Report: ") {
+            "demo-manager"
         } else {
             ""
         };
@@ -407,6 +409,7 @@ pub(crate) fn file_preview_scene(s: &mut State, name: &str) {
 pub(crate) type Scene<S> = (&'static str, fn(&mut S));
 pub(crate) type Scenes<S> = &'static [Scene<S>];
 
+mod home;
 mod main_1;
 mod main_2;
 mod main_3;
