@@ -187,11 +187,7 @@ mod tests {
     #[test]
     fn demo_usage_stays_attached_to_the_recording_harness() {
         let mut state = State::new(vec![crate::hosts::demo()], Default::default());
-        state.jobs.set_inline(true);
-        state.connect_all();
-        for _ in 0..6 {
-            state.tick(0.0);
-        }
+        crate::scenes::fixtures::connect_demo(&mut state, 6);
         let c = &state.usage.computers["demo"];
         let reading = &c.snapshot.readings["demo-harness"];
         assert_eq!(reading.windows.iter().map(|w| w.used).collect::<Vec<_>>(), vec![38.0, 62.0]);
@@ -202,11 +198,7 @@ mod tests {
     #[test]
     fn usage_is_read_whenever_the_window_shows_unless_reads_are_manual_or_paused() {
         let mut state = State::new(vec![crate::hosts::demo()], Default::default());
-        state.jobs.set_inline(true);
-        state.connect_all();
-        for _ in 0..6 {
-            state.tick(0.0);
-        }
+        crate::scenes::fixtures::connect_demo(&mut state, 6);
         assert!(state.usage_wake().is_some(), "a normal window reads usage");
         state.prefs.sidebar_visible = false;
         assert!(state.usage_wake().is_some(), "a hidden sidebar doesn't pause it");

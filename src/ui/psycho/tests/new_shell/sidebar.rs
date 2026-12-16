@@ -1,4 +1,5 @@
 use super::*;
+use crate::scenes::fixtures::connect_demo;
 
 /// Running is green in the sidebar, not the ink that stopped rows and
 /// text use. (Pixels: the box list is the only thing in the sidebar column that can be green.)
@@ -77,11 +78,7 @@ fn nothing_needing_you_no_manager_and_no_harness_say_so() {
         std::sync::Arc::new(crate::client::DemoClient::new(false)),
     );
     let mut s = State::new(vec![host], Prefs::default());
-    s.jobs.set_inline(true);
-    s.connect_all();
-    for _ in 0..8 {
-        s.tick(0.0);
-    }
+    connect_demo(&mut s, 8);
     s.hosts[0]
         .boxes_mut()
         .retain(|b| b.id != "demo-manager" && b.id != "demo-worker-triage" && b.id != "demo-worker-reviews");

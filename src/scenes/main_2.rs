@@ -28,54 +28,18 @@ pub(super) const SCENES: Scenes<State> = &[
         s.github.set_secrets(vec![("demo-github".into(), "github-acme".into())], false);
         s.act_github(crate::features::github::GithubAction::Choose { choice: "demo-github".into() });
         s.create_proposed_manager();
-        for t in 0..8 {
-            s.tick(300.0 + f64::from(t) * 6.0);
-        }
+        advance(s, 300.0, 6.0, 8);
         s.jobs.set_inline(false);
     }),
     ("shell-harnesses-resume", |s| {
-        managers_scene(s, None);
-        s.jobs.set_inline(true);
-        s.open_onboarding(features::onboarding::Step::Harness);
-        s.run_harness_check("demo", "demo-harness");
-        for t in 0..30 {
-            s.tick(10.0 + f64::from(t));
-        }
-        s.start_onboarding();
-        for t in 0..8 {
-            s.tick(60.0 + f64::from(t) * 5.0);
-        }
+        getting_started(s);
         s.jobs.set_inline(false);
         s.open_harnesses(crate::features::shell::HarnessTab::Harnesses);
     }),
     ("shell-onboarding-created", |s| {
-        managers_scene(s, None);
-        s.jobs.set_inline(true);
-        s.open_onboarding(features::onboarding::Step::Harness);
-        s.run_harness_check("demo", "demo-harness");
-        for t in 0..30 {
-            s.tick(10.0 + f64::from(t));
-        }
-        s.start_onboarding();
-        for t in 0..8 {
-            s.tick(60.0 + f64::from(t) * 5.0);
-        }
-        let key = s.approvals.rows().find(|r| r.key.id == "demo-onboarding-read").map(|r| r.key.clone());
-        if let Some(key) = key {
-            s.review_approval_row(key);
-            for t in 0..6 {
-                s.tick(120.0 + f64::from(t) * 5.0);
-            }
-            s.answer_approval(false);
-            s.close_approvals();
-        }
-        for t in 0..12 {
-            s.tick(160.0 + f64::from(t) * 6.0);
-        }
+        proposal_ready(s);
         s.create_proposed_manager();
-        for t in 0..4 {
-            s.tick(300.0 + f64::from(t) * 6.0);
-        }
+        advance(s, 300.0, 6.0, 4);
         s.jobs.set_inline(false);
     }),
     ("shell-refused-home", |s| {
@@ -93,18 +57,14 @@ pub(super) const SCENES: Scenes<State> = &[
         s.select(app::BoxRef::new("demo", "demo-manager"));
         s.set_manager_tab(crate::features::shell::ManagerTab::Files);
         s.jobs.set_inline(true);
-        for t in 0..4 {
-            s.tick(40.0 + f64::from(t));
-        }
+        advance(s, 40.0, 1.0, 4);
         s.jobs.set_inline(false);
     }),
     ("shell-refused-box", |s| {
         refused_scene(s);
         s.select(app::BoxRef::new("demo", "demo-ui"));
         s.jobs.set_inline(true);
-        for t in 0..4 {
-            s.tick(40.0 + f64::from(t));
-        }
+        advance(s, 40.0, 1.0, 4);
         s.jobs.set_inline(false);
     }),
     ("shell-own-box", |s| {
@@ -112,9 +72,7 @@ pub(super) const SCENES: Scenes<State> = &[
         s.own_box = Some("demo-ui".into());
         s.select(app::BoxRef::new("demo", "demo-ui"));
         s.jobs.set_inline(true);
-        for t in 0..4 {
-            s.tick(40.0 + f64::from(t));
-        }
+        advance(s, 40.0, 1.0, 4);
         s.jobs.set_inline(false);
     }),
     ("shell-refused-usage", |s| {
@@ -129,9 +87,7 @@ pub(super) const SCENES: Scenes<State> = &[
         managers_scene(s, None);
         // Both harnesses' readings, read a few polls apart.
         s.jobs.set_inline(true);
-        for t in 0..6 {
-            s.tick(5.0 + f64::from(t) * 25.0);
-        }
+        advance(s, 5.0, 25.0, 6);
         s.jobs.set_inline(false);
         s.open_harnesses(crate::features::shell::HarnessTab::Usage);
     }),
@@ -141,9 +97,7 @@ pub(super) const SCENES: Scenes<State> = &[
         // Two steps in, the third running; never reaches the server.
         s.jobs.set_inline(true);
         s.run_harness_check("demo", "demo-harness");
-        for t in 0..2 {
-            s.tick(10.0 + f64::from(t));
-        }
+        advance(s, 10.0, 1.0, 2);
         s.jobs.set_inline(false);
     }),
     ("terminal", |s| {

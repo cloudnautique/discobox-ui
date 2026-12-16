@@ -228,14 +228,13 @@ mod tests {
     use crate::features::harness::Health;
     use crate::hosts;
     use crate::prefs::Prefs;
+    use crate::scenes::fixtures::advance;
 
     fn shell_state() -> State {
         let mut s = State::new(vec![hosts::demo()], Prefs::default());
         s.jobs.set_inline(true);
         s.connect_all();
-        for t in 0..4 {
-            s.tick(f64::from(t));
-        }
+        advance(&mut s, 0.0, 1.0, 4);
         s
     }
 
@@ -244,9 +243,7 @@ mod tests {
         let mut s = State::new(vec![hosts::demo()], Prefs::default());
         s.jobs.set_inline(true);
         s.connect_all();
-        for t in 0..8 {
-            s.tick(f64::from(t));
-        }
+        advance(&mut s, 0.0, 1.0, 8);
         assert_eq!(s.harness_health(), Health::Ready, "the demo has configured harnesses");
     }
 
@@ -255,9 +252,7 @@ mod tests {
         let mut s = State::new(vec![hosts::demo_refused()], Prefs::default());
         s.jobs.set_inline(true);
         s.connect_all();
-        for t in 0..8 {
-            s.tick(f64::from(t));
-        }
+        advance(&mut s, 0.0, 1.0, 8);
         assert_eq!(s.harness_health(), Health::Unreadable);
         s.shell_wake().expect("it asks again, eventually");
         let harnesses = s.harness.configs_wake().unwrap_or(f64::INFINITY);
@@ -278,9 +273,7 @@ mod tests {
             s.prefs.discobox_refresh_policy.pause_details = pause_details;
             s.jobs.set_inline(true);
             s.connect_all();
-            for t in 0..6 {
-                s.tick(f64::from(t));
-            }
+            advance(&mut s, 0.0, 1.0, 6);
             assert!(s.home_showing());
             let reads = s.manager_files_wake().is_some();
             assert_eq!(reads, !manual && !pause_details, "manual {manual}, paused details {pause_details}");
@@ -292,9 +285,7 @@ mod tests {
         let mut s = State::new(vec![hosts::demo_refused()], Prefs::default());
         s.jobs.set_inline(true);
         s.connect_all();
-        for t in 0..8 {
-            s.tick(f64::from(t));
-        }
+        advance(&mut s, 0.0, 1.0, 8);
         s.select(crate::app::BoxRef::new("demo", "demo-ui"));
         for t in 8..16 {
             s.tick(f64::from(t));
