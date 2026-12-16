@@ -6,13 +6,14 @@
 import { dispatch } from "@app";
 import type { UiEvent } from "@rune/ui";
 import type { Child } from "@rune/ui";
-import type { ArchivedRow, ArchivedSection, BoxItem, FootCard, ManagerRow, Need, ShellSidebarModel, TreeBox } from "../model";
+import type { ArchivedRow, ArchivedSection, BoxItem, ManagerRow, Need, ShellSidebarModel, TreeBox, UsageCard } from "../model";
 import { Label, T } from "../kit/text";
 import { Link } from "../kit/buttons";
 import { Badge, Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
 import { Empty } from "../kit/empty";
 import { Hairline, NavRow, SelectableRow } from "../kit/rows";
 import { Avatar } from "../kit/avatar";
+import { UsageAgentRow, UsageRestLine } from "../kit/usage";
 
 type LightState = "attention" | "working" | "done" | "idle";
 
@@ -195,21 +196,17 @@ function Add(p: { k: string; label: string; onPress: () => void }) {
   );
 }
 
-/** The harness at the foot: its avatar, how much of its 5-hour window is used, and a 4 px meter. */
-function HarnessCardView({ c }: { c: FootCard }) {
+/** The usage card (Act 5 §1): a row per agent, closest to its limit first, at most three lines.
+ * The whole card is one button that opens Harnesses › Usage. */
+function UsageCardView({ c }: { c: UsageCard }) {
   return (
-    <col key="side-harness-card" w="full" pad={10} gap={8} radius={10} fill="surface" shadow="card"
-      role="group" label={`${c.name}: ${c.percent} ${c.window}`}>
-      <row w="full" gap={9} align="center">
-        <Avatar agent={c.agent} name={c.name} size={22} />
-        <col grow={1} minW={0} gap={1}>
-          <text size={12.5} weight={600} color="text" noWrap truncate>{c.name}</text>
-          <text {...T.caption} noWrap truncate>{`${c.percent} ${c.window}`}</text>
-        </col>
-      </row>
-      <row w="full" h={4} radius={2} fill="selection" clip>
-        <box h={4} radius={2} w={`${Math.max(2, Math.round(c.used * 100))}%`} fill={c.hot ? "warning" : "accent"} />
-      </row>
+    <col key="side-usage-card" w="full" pad={10} gap={11} radius={10} fill="surface" shadow="card"
+      role="button" label={`Usage. ${c.label}`} help={c.label} focusable cursor="pointer" hover="hover"
+      onPress={() => dispatch({ type: "shell", action: { what: "harnessesTab", tab: "usage" } })}>
+      {c.rows.map((r, i) => (
+        <UsageAgentRow k={`usage-row-${i}`} agent={r.agent} name={r.name} percent={r.percent} window={r.window} used={r.used} close={r.close} {...(r.note !== undefined ? { note: r.note } : {})} />
+      ))}
+      {c.rest !== undefined && <UsageRestLine agents={c.rest.agents} text={c.rest.text} close={c.rest.close} />}
     </col>
   );
 }
@@ -275,7 +272,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
         <NavRow k="nav-credentials" icon="key" label="Credentials" onPress={() => dispatch({ type: "shell", action: { what: "setup", target: "credentials" } })} />
         <NavRow k="nav-settings" icon="gear" label="Settings" onPress={() => dispatch({ type: "shell", action: { what: "setup", target: "settings" } })} />
       </col>
-      {m.harnessCard !== undefined && <HarnessCardView c={m.harnessCard} />}
+      {m.usage !== undefined && <UsageCardView c={m.usage} />}
     </col>
   );
 }

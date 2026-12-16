@@ -30,7 +30,7 @@ struct Harness {
     name: String,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Window {
     pub(crate) title: String,
     pub(crate) used: f64,
@@ -42,6 +42,13 @@ pub struct Reading {
     pub(crate) timestamp: i64,
     pub(crate) windows: Vec<Window>,
     sequence: (String, u64),
+}
+
+impl Reading {
+    /// A reading taken at `timestamp`, outside any read's sequence (tests and snap scenes).
+    pub(super) fn of(timestamp: i64, windows: Vec<Window>) -> Self {
+        Reading { timestamp, windows, sequence: (String::new(), 0) }
+    }
 }
 
 #[derive(Clone, Default)]

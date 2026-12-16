@@ -1630,3 +1630,12 @@ The strings and rules Act 5 (`docs/design/act5/SPEC.md`) adds, verbatim.
 - The agent is decided from the harness config: its id, then its name, lowercased and matched on whole words (*claude*, *codex*, *opencode*, *copilot*, *gemini*). *Codex (team)* is Codex; a usage reading’s provider is never used.
 - Sizes: 22 on the sidebar’s usage card, 28 on Harnesses, Usage and setup.
 - The tile is decorative: the name is always beside it, and *Default for new managers*, the verdict and the radio still say what the dark letter tile used to.
+
+### 10.4 The usage card
+
+- The card at the sidebar’s foot shows every agent you are running, and any agent close to a limit even when no box runs it; with none of those, the default harness’s reading; with no reading, no card. The same agent and name on two computers is one row, with the reading closer to its limit.
+- A row shows the window closest to its own limit (5-hour at 75%, any other at 90%; the 5-hour one on a tie): *81%* then *5h* or *week*. A window whose reset has passed counts for nothing; when all have, the row reads *—* with *Awaiting update* under an empty meter.
+- Close: the value semibold, the meter `warning`, and *resets in 40 min* under it.
+- Closest to its limit first. Rows reorder only when an agent comes or goes or one crosses its limit; an agent awaiting an update keeps its place.
+- Up to three agents get a row each. With four or more, the two closest, then the rest line: *N more, all fine*, *N more, 1 close to its limit* or *N more, N close to their limits* (semibold when one is close), with up to three of their glyphs and a chevron. A hidden agent awaiting an update counts as fine.
+- The whole card is one button that opens Harnesses › Usage. Its help is every window and its reset, *Codex: 81% of its 5-hour window, resets in 40 min. 24% of its week, resets Thu 09:00.*; its accessible name is the same after *Usage.*

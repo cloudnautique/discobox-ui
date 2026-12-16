@@ -134,6 +134,7 @@ pub(super) const SCENES: Scenes<State> = &[
     ("shell-signin-waiting", |s| signin_scene(s, 2)),
     ("shell-signin-ready", |s| signin_scene(s, 6)),
     ("shell-home", home_scene),
+    ("shell-usage-card", usage::four_agents),
     ("shell-home-quiet", |s| {
         // Nothing waits: no requests and no box in error, and nothing has changed yet.
         managers_scene(s, None);

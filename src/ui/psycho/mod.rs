@@ -42,6 +42,7 @@ pub mod shell;
 pub mod signin;
 pub mod statusbar;
 pub mod usage;
+pub mod usage_card;
 pub mod workspace;
 
 pub use model::{Action, BoxesAction, ShellAction};

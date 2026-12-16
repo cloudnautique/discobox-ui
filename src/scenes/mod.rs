@@ -411,6 +411,7 @@ mod main_1;
 mod main_2;
 mod main_3;
 mod settings_table;
+mod usage;
 
 /// Every scene of the main window, in the order `--snap` knows them.
 pub(crate) fn main() -> Scenes<State> {

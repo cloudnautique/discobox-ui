@@ -59,25 +59,6 @@ pub enum HarnessState {
     Ready,
 }
 
-/// The harness card at the sidebar's foot: the harness and how much of its 5-hour window is used.
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct FootCard {
-    pub name: String,
-    /// Which agent it runs, for its icon.
-    pub agent: crate::features::harness::AgentKind,
-    /// `38%`.
-    pub percent: String,
-    /// *of its 5-hour window*, or the window's own title.
-    pub window: String,
-    /// Used, from 0 to 1.
-    #[cfg_attr(test, ts(type = "number"))]
-    pub used: super::usage::Number,
-    /// At or over 75%: the meter turns warm.
-    pub hot: bool,
-}
-
 /// An archived box in the Archived section.
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
@@ -195,10 +176,10 @@ pub struct ShellSidebarModel {
     /// Collapsed at the bottom of the list; closed boxes the server purges after a day.
     pub archived: ArchivedSection,
     pub harness: HarnessState,
-    /// The first harness that reports a 5-hour window, when one does.
+    /// The usage card at the sidebar's foot (Act 5 §1): none when no agent has a reading.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub harness_card: Option<FootCard>,
+    pub usage: Option<super::usage_card::UsageCard>,
     /// The brand row opens the app menu (Settings and the rest of the app menu): no menu bar here.
     pub menu: bool,
     /// Status lights may spin.
@@ -325,25 +306,11 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
             Health::None => HarnessState::None,
             Health::Ready => HarnessState::Ready,
         },
-        harness_card: harness_card(s),
+        usage: super::usage_card::card(s),
         menu: !cfg!(target_os = "macos"),
         animate,
         width: super::usage::Number(f64::from(crate::ui::shell_sidebar::WIDTH)),
     }
-}
-
-fn harness_card(s: &State) -> Option<FootCard> {
-    let page = super::harnesses::usage_page(s);
-    let card = page.cards.iter().find(|c| c.windows.iter().any(|w| w.title == "5-hour window"))?;
-    let w = card.windows.iter().find(|w| w.title == "5-hour window")?;
-    Some(FootCard {
-        name: card.name.clone(),
-        agent: card.agent,
-        percent: w.percent.clone(),
-        window: "of its 5-hour window".into(),
-        used: super::usage::Number(w.used.0),
-        hot: w.hot,
-    })
 }
 
 /// Runs a sidebar action. Each names its target, which must still resolve.
