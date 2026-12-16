@@ -69,8 +69,7 @@ fn the_shells_button_shows_and_hides_the_shells_it_counts() {
     assert!(!shown(&rt.state));
 }
 
-/// A stopped box with no shells can't have one: the button is off, says why, and a script that
-/// asks anyway gets nothing.
+/// A stopped box with no shells can't have one: the button is off and says why.
 #[test]
 fn a_stopped_box_offers_no_new_shell() {
     // With terminal reads paused, no saved shell is known either.
@@ -81,12 +80,37 @@ fn a_stopped_box_offers_no_new_shell() {
     let control = statusbar::model(&s).shells.expect("its terminal shows");
     assert_eq!((control.title.as_str(), control.enabled), ("New shell", false));
     assert_eq!(control.help.as_deref(), Some("Start this box to open a new shell."));
-    apply(
-        &mut s,
-        json_action(r#"{"type":"shell","action":{"what":"newShell","key":{"host":"demo","box":"demo-tests"}}}"#),
-        None,
-    );
-    assert!(!s.shell_busy());
+}
+
+/// A manager's Overview shows no terminals, so the bar has no shells controls there, and a script
+/// that asks anyway makes no shell and shows none, though the box is running and could.
+#[test]
+fn a_page_without_terminals_takes_no_shell_action() {
+    let act = |s: &mut State, what: &str| {
+        let text =
+            format!(r#"{{"type":"shell","action":{{"what":"{what}","key":{{"host":"demo","box":"demo-manager"}}}}}}"#);
+        apply(s, json_action(&text), None);
+    };
+    let shown = |s: &State| s.shell_layout().is_some_and(|l| l.selected().is_some());
+    for (known, what) in [(false, "newShell"), (true, "toggleShells")] {
+        let mut s = shell();
+        s.select(BoxRef::new("demo", "demo-manager"));
+        s.set_manager_tab(crate::features::shell::ManagerTab::Terminal);
+        // Its one shell is known once its terminals are read.
+        for _ in 0..if known { 4 } else { 1 } {
+            s.tick(0.0);
+        }
+        assert_eq!(statusbar::model(&s).shells.map(|c| c.any), Some(known));
+        s.jobs.set_inline(false);
+        s.set_manager_tab(crate::features::shell::ManagerTab::Overview);
+        assert!(s.can_new_shell(), "the box itself could have one");
+        assert!(statusbar::model(&s).shells.is_none());
+        act(&mut s, what);
+        assert!(!s.shell_busy() && !shown(&s), "{what} from Overview");
+        s.set_manager_tab(crate::features::shell::ManagerTab::Terminal);
+        act(&mut s, what);
+        assert!(s.shell_busy() || shown(&s), "{what} works where the bar offers it");
+    }
 }
 
 /// While a shell is made the bar says so: the button is off with a reason, beside a spinner.
