@@ -100,6 +100,18 @@ impl State {
         self.shell.files_cover_terminal(&self.view())
     }
 
+    /// The selected box's terminals are on screen (and beside them, Audit or a tool session).
+    pub fn terminals_showing(&self) -> bool {
+        self.on_signin() || self.on_onboarding_agent() || self.shell.terminals_showing(&self.view())
+    }
+
+    /// Leaves a page or maximized Files for the terminals.
+    pub fn show_terminals(&mut self) {
+        if !self.terminals_showing() {
+            self.shelling(|sh, cx| sh.show_terminals(cx));
+        }
+    }
+
     pub fn toggle_files_max(&mut self) {
         self.shelling(|sh, cx| sh.toggle_files_max(cx));
     }

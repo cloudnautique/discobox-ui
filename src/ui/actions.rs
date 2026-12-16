@@ -27,11 +27,19 @@ pub fn menu(s: &State, target: &BoxRef, at: impl Into<rune::PopupAnchor>, tx: &m
     if count > 0 {
         menu = menu.separator().item(PopupItem::new("review-approvals", format!("Review approvals ({count})")));
     }
+    menu =
+        menu.separator().submenu_enabled("Open in Editor", super::editor::items(s, target), s.can_open_editor(target));
+    // Audit and Tools act on the open box, so only its menu has them.
+    if s.selection.selected() == Some(target) {
+        menu = super::audit_tools::items(menu);
+    }
     menu = menu.separator().item(PopupItem::new("copy-id", "Copy Box ID"));
     let target = target.clone();
     tx.popup_menu(menu, at, move |s: &mut State, picked, tx| match picked {
         Some("copy-id") => tx.copy(target.id.clone()),
         Some("review-approvals") => s.open_box_approvals(target.host.clone(), target.id.clone()),
+        Some(id @ ("audit" | "tools")) => super::audit_tools::pick(s, &target, id, tx),
+        Some(id) if super::editor::pick(s, &target, id, tx) => {}
         action => {
             if let Some(action) = action.and_then(Action::parse) {
                 s.open_box_action(action, vec![target.clone()]);

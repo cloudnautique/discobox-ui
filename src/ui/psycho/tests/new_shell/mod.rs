@@ -55,6 +55,21 @@ fn find_port(rt: &Runtime<State>, prefix: &str, part: &str) -> Option<(f32, f32)
     rt.find(&format!("{key}{part}"))
 }
 
+/// Right edge of a node in the a11y tree, by the tail of its path.
+fn right_edge(a11y: &str, key: &str) -> Option<f64> {
+    let nodes: serde_json::Value = serde_json::from_str(a11y).unwrap();
+    nodes.as_array().unwrap().iter().find(|n| n["p"].as_str().is_some_and(|p| p.ends_with(key))).map(|n| {
+        let r = n["r"].as_array().unwrap();
+        r[0].as_f64().unwrap() + r[2].as_f64().unwrap()
+    })
+}
+
+/// Presses header B's Start, Stop, Restore or Repair, whose key is bound to its box and action.
+fn press_primary(rt: &mut Runtime<State>) {
+    let key = key_starting(rt, "box-primary~").expect("the primary action");
+    press(rt, &key);
+}
+
 fn scene_of(s: &mut State) -> String {
     let taken = std::mem::replace(s, State::new(Vec::new(), Prefs::default()));
     let mut rt = Runtime::new(taken, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
@@ -267,6 +282,7 @@ fn inline_state() -> State {
 mod agents;
 mod approvals;
 mod approvals_bound;
+mod editor;
 mod find_tests;
 mod harnesses_tests;
 mod header;

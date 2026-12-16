@@ -27,6 +27,22 @@ pub(super) const SCENES: Scenes<State> = &[
         s.open_box_action(features::boxes::Action::Purge, targets);
         s.jobs.set_inline(false);
     }),
+    ("editor", |s| editor_scene(s, "demo-ui", &[editor::Editor::VSCode])),
+    ("editor-light", |s| {
+        editor_scene(s, "demo-ui", &[editor::Editor::VSCode]);
+        s.prefs.app_appearance = theme::Appearance::Light;
+    }),
+    ("editor-stopped", |s| editor_scene(s, "demo-api", &editor::Editor::ALL)),
+    ("editor-manager", |s| editor_scene(s, "demo-manager", &[editor::Editor::Zed])),
+    ("editor-start", |s| {
+        demo_box_scene(s, "demo-api");
+        s.demo_editor_confirmation(crate::features::box_editor::Stage::Start);
+    }),
+    ("editor-start-light", |s| {
+        demo_box_scene(s, "demo-api");
+        s.prefs.app_appearance = theme::Appearance::Light;
+        s.demo_editor_confirmation(crate::features::box_editor::Stage::Start);
+    }),
     ("editor-ssh", |s| {
         demo_scene(s);
         s.select(app::BoxRef::new("demo", "demo-ui"));

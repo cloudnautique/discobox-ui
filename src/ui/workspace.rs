@@ -194,6 +194,12 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
                 p.dark,
                 s.psycho.version(),
             ),
+            (
+                s.editor.revision,
+                s.editor.looking_for_editors(),
+                &s.prefs.last_box_editor,
+                s.can_open_editor(&crate::app::BoxRef::new(h.id(), &b.id)),
+            ),
         ),
         || {
             let header = s.psycho.render(

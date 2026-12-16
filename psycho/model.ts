@@ -43,7 +43,7 @@ bind: string, };
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "railPort", port: number, udp: boolean, } | { "type": "railServices", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "toggleSidebar", key: string, } | { "type": "openPoolResources", host: string, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "showEarlierSteps", } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "openDesktopWindow", } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "revealDiagnosticsLog", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "compactRailMenu", } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "homeReview", host: string, } | { "type": "homeRecognise", ids: Array<BoxKey>, } | { "type": "homeFeedMore", } | { "type": "homeComputersMore", } | { "type": "homeRecogniseToggle", key: BoxKey, } | { "type": "approvals", action: ApprovalsAction, } | { "type": "identityConnect", bot: boolean, } | { "type": "identityOpenDevice", } | { "type": "identityApprove", } | { "type": "identityCancel", } | { "type": "identityAddToken", } | { "type": "identitySaveToken", } | { "type": "identityBreak", } | { "type": "identityAppStep", } | { "type": "identityAppReset", } | { "type": "identityAddApp", } | { "type": "identityUseExisting", } | { "type": "identityAddExisting", } | { "type": "identityToggleExistingOrg", } | { "type": "identityCloseCard", } | { "type": "identityTogglePublic", } | { "type": "identityToggleAdmin", } | { "type": "identityContinueApp", clientId: string, } | { "type": "identityRemoveApp", clientId: string, } | { "type": "identitySetUpAgain", clientId: string, } | { "type": "identityCheckAgain", clientId: string, } | { "type": "identityConnectWith", clientId: string, bot: boolean, again: string | null, scope: string, login: string, question: number, } | { "type": "identityReconnect", id: string, scope: string, } | { "type": "identityRemove", id: string, scope: string, } | { "type": "identityOpenSettings", } | { "type": "identityOpenInstall", } | { "type": "onboardingCancel", } | { "type": "work", action: WorkAction, } | { "type": "tasks", action: TasksAction, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "boxes", action: BoxesAction, } | { "type": "shell", action: ShellAction, } | { "type": "onboarding", action: OnboardingAction, } | { "type": "github", action: GithubAction, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harness", action: HarnessAction, } | { "type": "harnessManage", } | { "type": "harnessSettings", host: string, id: string, } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "railPort", port: number, udp: boolean, } | { "type": "railServices", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "toggleSidebar", key: string, } | { "type": "openPoolResources", host: string, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "showEarlierSteps", } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "openDesktopWindow", } | { "type": "openEditor", key: BoxKey, editor: string, } | { "type": "editorMenu", key: BoxKey, } | { "type": "toolsMenu", key: BoxKey, } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "revealDiagnosticsLog", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "compactRailMenu", } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "homeReview", host: string, } | { "type": "homeRecognise", ids: Array<BoxKey>, } | { "type": "homeFeedMore", } | { "type": "homeComputersMore", } | { "type": "homeRecogniseToggle", key: BoxKey, } | { "type": "approvals", action: ApprovalsAction, } | { "type": "identityConnect", bot: boolean, } | { "type": "identityOpenDevice", } | { "type": "identityApprove", } | { "type": "identityCancel", } | { "type": "identityAddToken", } | { "type": "identitySaveToken", } | { "type": "identityBreak", } | { "type": "identityAppStep", } | { "type": "identityAppReset", } | { "type": "identityAddApp", } | { "type": "identityUseExisting", } | { "type": "identityAddExisting", } | { "type": "identityToggleExistingOrg", } | { "type": "identityCloseCard", } | { "type": "identityTogglePublic", } | { "type": "identityToggleAdmin", } | { "type": "identityContinueApp", clientId: string, } | { "type": "identityRemoveApp", clientId: string, } | { "type": "identitySetUpAgain", clientId: string, } | { "type": "identityCheckAgain", clientId: string, } | { "type": "identityConnectWith", clientId: string, bot: boolean, again: string | null, scope: string, login: string, question: number, } | { "type": "identityReconnect", id: string, scope: string, } | { "type": "identityRemove", id: string, scope: string, } | { "type": "identityOpenSettings", } | { "type": "identityOpenInstall", } | { "type": "onboardingCancel", } | { "type": "work", action: WorkAction, } | { "type": "tasks", action: TasksAction, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "boxes", action: BoxesAction, } | { "type": "shell", action: ShellAction, } | { "type": "onboarding", action: OnboardingAction, } | { "type": "github", action: GithubAction, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harness", action: HarnessAction, } | { "type": "harnessManage", } | { "type": "harnessSettings", host: string, id: string, } | { "type": "runCommand", command: Command, };
 
 /**
  * One line of the panel's Activity: what the manager wrote, when.
@@ -266,7 +266,12 @@ tasks?: boolean,
 /**
  * *Maximize Agent* is on: the header offers the way back.
  */
-maximized: boolean, pills: PillBar, 
+maximized: boolean, 
+/**
+ * How much of the editor and workspace tools buttons the header has room for. The box menu
+ * always has both.
+ */
+tools: ToolsFit, pills: PillBar, 
 /**
  * The row under the header while the box isn't running.
  */
@@ -593,6 +598,12 @@ export type Diff = { "diff": "lines", lines: Array<DiffLine>, } | { "diff": "who
 
 export type DiffLine = { change: LineChange, text: string, };
 
+export type EditorChoice = { id: string, name: string, 
+/**
+ * Key suffix (`ui::bound::suffix`): the box and the editor.
+ */
+bind: string, };
+
 export type EditorModel = { 
 /**
  * Editing a saved connection rather than adding one.
@@ -606,6 +617,19 @@ kindTitle: string, enrollment: boolean, loadingIdentity: boolean, peerId?: strin
  * The name a test verified.
  */
 tested?: string, error?: string, };
+
+/**
+ * *Open in editor*: the preferred editor by name, and the menu of every editor.
+ */
+export type EditorPicker = { 
+/**
+ * The last editor used, or the only one installed.
+ */
+preferred?: EditorChoice, 
+/**
+ * Still discovering installed editors.
+ */
+looking: boolean, enabled: boolean, };
 
 /**
  * A Getting started box on a computer other than the one picked.
@@ -1964,7 +1988,11 @@ export type Primary = {
 /**
  * `start`, `stop` or `unarchive`.
  */
-id: string, title: string, enabled: boolean, };
+id: string, title: string, enabled: boolean, 
+/**
+ * Key suffix (`ui::bound::suffix`): the box and the action.
+ */
+bind: string, };
 
 /**
  * The manager the agent proposed, and where *Create it* stands.
@@ -2496,6 +2524,11 @@ export type TasksAction = { "op": "toggle", } | { "op": "close", } | { "op": "ma
 export type Theme = "system" | "light" | "dark";
 
 /**
+ * The header's editor and workspace tools buttons, as room allows.
+ */
+export type ToolsFit = "menu" | "editor" | "icons" | "named";
+
+/**
  * A box in a tree: its depth under the tree's root (0 for a root).
  */
 export type TreeBox = { item: BoxItem, depth: number, };
@@ -2640,7 +2673,7 @@ filesVisible: boolean, desktopOpening: boolean,
 /**
  * The desktop can open: running, reachable, nothing pending.
  */
-desktopEnabled: boolean, primary?: Primary, 
+desktopEnabled: boolean, primary?: Primary, editor: EditorPicker, 
 /**
  * Status lights may spin: the window is active and motion isn't reduced.
  */

@@ -12,9 +12,9 @@ impl State {
         r
     }
 
-    /// Details are polled for the open box.
+    /// A session's screen is read again while details are polled and it is drawn.
     fn extras_polling(&self) -> bool {
-        self.details_interval(true).is_some()
+        self.terminals_showing() && self.details_interval(true).is_some()
     }
 
     pub fn open_audit(&mut self) {
@@ -58,11 +58,11 @@ impl State {
     }
 
     pub(super) fn tick_extras(&mut self) -> bool {
-        let polling = self.extras_polling();
-        self.extra(|e, cx| e.tick(cx, polling))
+        let (drawn, polling) = (self.terminals_showing(), self.extras_polling());
+        self.extra(|e, cx| e.tick(cx, drawn, polling))
     }
 
     pub(super) fn extras_wake(&self) -> Option<f64> {
-        self.extras.wake(&self.view(), self.extras_polling())
+        self.extras.wake(&self.view(), self.terminals_showing(), self.extras_polling())
     }
 }

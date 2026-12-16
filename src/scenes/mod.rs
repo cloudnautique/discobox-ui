@@ -351,6 +351,19 @@ pub(crate) fn box_state_scene(s: &mut State, runtime: &str) {
     b.runtime = serde_json::from_str(runtime).expect("a runtime");
 }
 
+/// A box on a computer whose boxes open in an editor, with these editors installed.
+pub(crate) fn editor_scene(s: &mut State, box_id: &str, installed: &[editor::Editor]) {
+    demo_box_scene(s, box_id);
+    for mut h in s.hosts.each_edit() {
+        *h.client_mut() = Arc::new(DemoClient::new(true).posing_as_computer());
+        let host = std::mem::replace(&mut *h, hosts::demo());
+        let address = host.address().to_owned();
+        let server = editor::Server { address, remote: false, relays: String::new(), direct_only: false };
+        *h = host.configured(String::new(), server);
+    }
+    s.editor.demo_installed(installed);
+}
+
 pub(crate) fn extras_scene(s: &mut State) {
     demo_box_scene(s, "demo-ui");
     s.jobs.set_inline(true);

@@ -18,6 +18,10 @@ fn link_parser_accepts_local_and_remote_and_rejects_credentials_or_nested_paths(
     }
 }
 
+fn fixture_box() -> BoxRef {
+    BoxRef::new("fixture", "box")
+}
+
 fn editor_fixture() -> State {
     use crate::app::Host;
     use crate::client::{Client, Request, Result};
@@ -56,7 +60,7 @@ fn editor_fixture() -> State {
 #[test]
 fn editor_open_waits_for_the_first_snapshot() {
     let mut state = editor_fixture();
-    state.begin_editor(Editor::Zed);
+    state.begin_editor(fixture_box(), Editor::Zed);
     assert!(state.editor.looking_for_editors());
     assert!(state.editor.intent.is_none());
     let id = state.editor.discovery_id;
@@ -73,7 +77,7 @@ fn editor_open_waits_for_the_first_snapshot() {
 #[test]
 fn an_empty_first_snapshot_finishes_loading_and_reports_the_missing_editor() {
     let mut state = editor_fixture();
-    state.begin_editor(Editor::Zed);
+    state.begin_editor(fixture_box(), Editor::Zed);
     let id = state.editor.discovery_id;
     assert!(discover(&mut state, id, Vec::new(), None));
     assert!(!state.editor.looking_for_editors());
@@ -85,7 +89,7 @@ fn an_empty_first_snapshot_finishes_loading_and_reports_the_missing_editor() {
 #[test]
 fn queued_open_is_discarded_if_the_selected_box_changes() {
     let mut state = editor_fixture();
-    state.begin_editor(Editor::Zed);
+    state.begin_editor(fixture_box(), Editor::Zed);
     state.selection.deselect();
     let id = state.editor.discovery_id;
     discover(&mut state, id, vec![(Editor::Zed, "/fixture/zed".into())], None);
@@ -160,4 +164,103 @@ fn a_late_launch_answer_leaves_a_newer_launch_alone() {
     s.editor.intent = Some(make(s.hosts[0].generation(), Stage::Running));
     assert!(s.apply(crate::app::Msg::Editor(Box::new(Update::Opened { intent: old, result: Ok(()) })), 0.0));
     assert!(s.editor.intent.is_some(), "the launch on the new connection is still running");
+}
+
+/// The box menu opens any box it is for, not only the open one, and a queued open lasts as long as
+/// the person stays where they asked.
+#[test]
+fn a_box_that_is_not_open_can_be_opened_in_an_editor() {
+    let mut s = editor_fixture();
+    s.selection.deselect();
+    s.begin_editor(fixture_box(), Editor::Zed);
+    let id = s.editor.discovery_id;
+    discover(&mut s, id, vec![(Editor::Zed, "/fixture/zed".into())], None);
+    assert_eq!(s.editor.intent.as_ref().map(|i| i.target.clone()), Some(fixture_box()));
+}
+
+#[test]
+fn only_a_connected_startable_idle_box_opens_in_an_editor() {
+    let ready = |change: fn(&mut State)| {
+        let mut s = editor_fixture();
+        change(&mut s);
+        s.can_open_editor(&fixture_box())
+    };
+    assert!(ready(|_| {}));
+    assert!(!ready(|s| *s.hosts[0].connection_mut() = Connection::Connecting));
+    assert!(!ready(|s| *s.hosts[0].editor_server_mut() = None));
+    assert!(!ready(|s| s.boxes.put_pending(&fixture_box(), "stop")));
+    assert!(!ready(|s| s.hosts[0].boxes_mut().clear()));
+    let s = editor_fixture();
+    assert!(!s.can_open_editor(&BoxRef::new("fixture", "another")));
+}
+
+#[test]
+fn the_preferred_editor_is_the_last_used_else_the_only_one() {
+    let mut e = EditorState::default();
+    assert_eq!(e.preferred(Some("zed")), None, "nothing is installed");
+    e.demo_installed(&Editor::ALL);
+    assert_eq!(e.preferred(None), None, "two, and neither was used");
+    assert_eq!(e.preferred(Some("zed")), Some(Editor::Zed));
+    e.demo_installed(&[Editor::VSCode]);
+    assert_eq!(e.preferred(Some("zed")), Some(Editor::VSCode), "the last one used is gone");
+}
+
+/// P3: the confirmations carry what they were drawn for, and any other press does nothing.
+#[test]
+fn a_confirmation_drawn_for_another_launch_does_nothing() {
+    let mut s = editor_fixture();
+    let intent = |id: &str, stage| Intent {
+        target: BoxRef::new("fixture", id),
+        title: "Fixture box".into(),
+        computer: "Fixture".into(),
+        editor: Editor::VSCode,
+        launcher: PathBuf::new(),
+        generation: s.hosts[0].generation(),
+        project: "project".into(),
+        cli: None,
+        stage,
+    };
+    let (shown, other) = (intent("box", Stage::Start), intent("other", Stage::Start));
+    let (ssh, zed) = (intent("box", Stage::Ssh), Intent { editor: Editor::Zed, ..shown.clone() });
+    assert_ne!(shown.bind(), other.bind());
+    assert_ne!(shown.bind(), zed.bind());
+
+    s.editor.intent = Some(shown);
+    s.editor_start_and_open(&other.bind());
+    assert!(matches!(s.editor.intent.as_ref().unwrap().stage, Stage::Start), "still asking");
+    assert!(s.boxes.pending().is_empty());
+
+    s.editor.intent = Some(ssh);
+    s.editor_ssh_ready(&other.bind());
+    assert!(!s.prefs.editor_ssh_configured);
+    assert!(matches!(s.editor.intent.as_ref().unwrap().stage, Stage::Ssh), "still asking");
+}
+
+/// A launch that worked is what the header and a linked box offer next; one that failed is not.
+#[test]
+fn a_launch_that_worked_is_remembered() {
+    let mut s = editor_fixture();
+    s.editor.demo_installed(&Editor::ALL);
+    // A finished launch reads its computer's boxes again: answered in process.
+    *s.hosts[0].client_mut() = std::sync::Arc::new(crate::client::DemoClient::new(false).posing_as_computer());
+    let answer = |s: &mut State, editor, result| {
+        let intent = Intent {
+            target: fixture_box(),
+            title: "Fixture box".into(),
+            computer: "Fixture".into(),
+            editor,
+            launcher: PathBuf::new(),
+            generation: s.hosts[0].generation(),
+            project: "project".into(),
+            cli: None,
+            stage: Stage::Running,
+        };
+        s.editor.intent = Some(intent.clone());
+        s.apply(crate::app::Msg::Editor(Box::new(Update::Opened { intent, result })), 0.0);
+        s.editor.preferred(s.prefs.last_box_editor.as_deref())
+    };
+    assert_eq!(answer(&mut s, Editor::Zed, Err(Stage::Error("no".into()))), None);
+    assert_eq!(answer(&mut s, Editor::Zed, Ok(())), Some(Editor::Zed));
+    assert_eq!(s.prefs.last_box_editor.as_deref(), Some("zed"));
+    assert_eq!(answer(&mut s, Editor::VSCode, Ok(())), Some(Editor::VSCode));
 }
