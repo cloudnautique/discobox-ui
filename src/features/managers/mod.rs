@@ -176,7 +176,13 @@ impl Managers {
     /// A read of one report, as the job brings it back, and a read marked as in flight (tests).
     #[cfg(test)]
     pub fn reply_for_test(target: &BoxRef, generation: u64, report: &str) -> ManagersMsg {
-        let report = files::Report { name: report.into(), path: report.into(), modified: None };
+        Self::reply_at_for_test(target, generation, report, None)
+    }
+
+    /// The same, the report written at `modified`.
+    #[cfg(test)]
+    pub fn reply_at_for_test(target: &BoxRef, generation: u64, report: &str, modified: Option<f64>) -> ManagersMsg {
+        let report = files::Report { name: report.into(), path: report.into(), modified };
         let read =
             files::Read { reports: vec![report], wakes: Vec::new(), latest: Some("an old report".into()), body: None };
         ManagersMsg::Files(Reply { target: target.clone(), generation, result: Ok(read) })

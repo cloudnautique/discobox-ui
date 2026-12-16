@@ -4,14 +4,13 @@ use super::super::Action;
 use super::super::boxes::{self, BoxKey};
 use super::*;
 use crate::activity::Activity;
+use crate::app::Host;
 use crate::app::State;
-use crate::app::{BoxRef, Host};
 use crate::features::harness::Health;
 use crate::features::harness::Outcome;
-use crate::features::home::{FeedKind, agent_state, totals};
+use crate::features::home::{FeedKind, agent_state};
 use crate::features::managers;
 use crate::model::Sandbox;
-use crate::resources::{Sort, bytes};
 
 /// Home is the page showing: chosen from the sidebar, or what is left when no box is open.
 pub fn shown(s: &State) -> bool {
@@ -277,92 +276,27 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
     (Some(card), more)
 }
 
-pub(super) fn worker(s: &State, h: &Host, b: &Sandbox, wall: f64) -> HomeWorker {
-    HomeWorker {
-        key: BoxKey::of(h, b),
-        name: crate::features::boxes::names::shown(b.title()).name,
-        // A stopped worker is doing nothing, whatever its name last said.
-        doing: crate::features::boxes::names::shown(b.title()).doing.filter(|_| b.has_running_runtime()),
-        item: boxes::item(s, h, b),
-        state: agent_state(b, wall).into(),
-        diff: if b.tag("ready").is_some() { "ready".into() } else { "\u{2014}".into() },
-        disk: Sort::Disk.reading(b).map(|n| bytes(Some(n))),
+/// Home's width, beside the sidebar, from which it has two columns: a 1100 px window with the
+/// sidebar showing.
+pub const TWO_COLUMNS: f32 = 860.0;
+
+/// Home's width from which the right column is 400 and manager cards go two across.
+pub const WIDE: f32 = 1280.0;
+
+/// `one`, `two` or `wide` (Act 5 SPEC, rule 6).
+pub fn columns(width: f32) -> &'static str {
+    if width >= WIDE {
+        "wide"
+    } else if width >= TWO_COLUMNS {
+        "two"
+    } else {
+        "one"
     }
 }
-
-pub(super) fn manager(s: &State, m: &managers::Manager, wall: f64) -> HomeManager {
-    let files = s.manager_files(&BoxRef::new(m.host.id(), &m.b.id));
-    let next = files.and_then(|f| {
-        let w = f.wakes.iter().find(|w| w.modified.is_some_and(|at| at >= wall)).or_else(|| f.wakes.first())?;
-        Some(match w.modified {
-            Some(at) if at >= wall => {
-                format!("Next: {} \u{b7} {}", super::super::managers::wake_when(at, wall), w.title)
-            }
-            Some(at) => format!("Due {} \u{b7} {}", super::super::managers::ago((wall - at) as i64), w.title),
-            None => format!("Next: {}", w.title),
-        })
-    });
-    let report = files.and_then(|f| {
-        let r = f.reports.first()?;
-        let text = f.latest.as_deref().unwrap_or("");
-        let when = r.modified.map_or_else(
-            || "Report".to_owned(),
-            |at| format!("Report \u{b7} {}", super::super::managers::ago((wall - at).max(0.0) as i64)),
-        );
-        Some(HomeReport {
-            title: super::super::managers::report_title(text, &r.name),
-            summary: super::super::managers::report_summary(text),
-            when,
-        })
-    });
-    let feed: Vec<_> = s.home.feed().iter().cloned().collect();
-    let ids: Vec<&str> = std::iter::once(m.b.id.as_str()).chain(m.workers.iter().map(|w| w.b.id.as_str())).collect();
-    let (activity, activity_events) = activity_bars(&feed, m.host.id(), &ids, wall);
-    HomeManager {
-        activity,
-        activity_events,
-        key: BoxKey::of(m.host, m.b),
-        name: crate::features::boxes::names::shown(m.b.title()).name,
-        item: boxes::item(s, m.host, m.b),
-        next,
-        report,
-        files_loaded: files.is_some_and(|f| f.loaded),
-        stopped: !m.b.has_running_runtime(),
-        workers: m.workers.iter().map(|w| worker(s, w.host, w.b, wall)).collect(),
-    }
-}
-
-pub(super) fn computers(s: &State) -> Vec<HomeComputer> {
-    s.scoped_hosts()
-        .filter(|h| h.connection().is_connected() && h.loaded())
-        .map(|h| {
-            let t = totals(h);
-            HomeComputer {
-                host: h.id().to_owned(),
-                name: h.name().to_owned(),
-                counts: format!("{} running \u{b7} {} stopped", t.running, t.stopped),
-                disk: format!("{} across {}", bytes(Some(t.disk)), plural(t.boxes as usize, "box", "boxes")),
-                held: (!t.held.is_empty()).then(|| {
-                    format!(
-                        "{} {} {}",
-                        plural(t.held.len(), "stopped box", "stopped boxes"),
-                        if t.held.len() == 1 { "holds" } else { "hold" },
-                        bytes(Some(t.held_disk))
-                    )
-                }),
-            }
-        })
-        .collect()
-}
-
-/// Home's width, beside the sidebar, at which the feed and the computers sit side by side: a
-/// 1100 px window with the sidebar showing.
-pub const WIDE: f32 = 860.0;
 
 pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
     let wall = crate::activity::now();
-    let tree = managers::derive(s.scoped_hosts());
-    let managers: Vec<HomeManager> = tree.managers.iter().map(|m| manager(s, m, wall)).collect();
+    let managers = super::cards::managers(s, wall);
     let state = match (s.harness_health(), managers.is_empty()) {
         (Health::Loading, _) => "loading",
         (Health::Unreadable, _) => "unreadable",
@@ -407,11 +341,12 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
         more,
         managers,
         feed: super::feed::rows(s, wall),
-        feed_shown: if width >= WIDE { 6 } else { 3 },
+        feed_shown: if width >= TWO_COLUMNS { 6 } else { 3 },
         feed_open: s.home.feed_open(),
-        computers: computers(s),
+        computers: super::cards::computers(s),
+        computers_open: s.home.computers_open(),
         resume: s.onboarding_box().is_some(),
-        wide: width >= WIDE,
+        columns: columns(width).into(),
         animate,
     }
 }
@@ -421,6 +356,7 @@ pub fn apply(s: &mut State, action: Action) {
     match action {
         Action::HomeReview { host } => s.review_held_boxes(&host),
         Action::HomeFeedMore {} => s.home.open_feed(),
+        Action::HomeComputersMore {} => s.home.open_computers(),
         Action::HomeRecognise { ids } => s.recognise_managers(ids.into_iter().map(|k| (k.host, k.id)).collect()),
         Action::HomeRecogniseToggle { key } => s.toggle_recognise_manager(key.host, key.id),
         _ => {}

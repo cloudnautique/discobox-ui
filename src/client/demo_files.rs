@@ -70,35 +70,13 @@ impl DemoFiles {
             format!("{workdir}/large.log"),
             (Some(b"Build output: waiting for the next job.\n".repeat(140_000)), 1),
         );
-        if sandbox == "demo-manager" {
+        if let Some(files) = manager_files(sandbox) {
             // What a manager leaves in its box: reports it wrote, and the wakes it set.
             let home = |path: &str| format!("{HOME}/{path}");
             for dir in ["", "reports", ".discobox", ".discobox/wake", ".discobox/wake/.done"] {
                 data.insert(home(dir).trim_end_matches('/').to_owned(), (None, 1));
             }
-            for (path, text, at) in [
-                (
-                    "reports/first-assessment.md",
-                    include_str!("../../assets/demo/manager/first-assessment.md"),
-                    Change::From(-3 * 86_400 - 7_200),
-                ),
-                (
-                    "reports/2026-w50-review-queue.md",
-                    include_str!("../../assets/demo/manager/review-queue.md"),
-                    Change::From(-5_400),
-                ),
-                (
-                    ".discobox/wake/triage-new-issues",
-                    "Triage new issues\nLabel what came in overnight and start a worker for each.\n",
-                    Change::At { days: 1, hour: 9, minute: 0 },
-                ),
-                (
-                    ".discobox/wake/nudge-reviews",
-                    "Nudge reviews that have waited over 7 days\nAsk the author or a maintainer, once.\n",
-                    Change::At { days: 3, hour: 9, minute: 0 },
-                ),
-                (".discobox/wake/.done/triage-last-week", "Triage new issues\n", Change::From(-86_400)),
-            ] {
+            for (path, text, at) in files {
                 data.insert(home(path), (Some(text.as_bytes().to_vec()), 1));
                 changed.insert(home(path), at);
             }
@@ -235,4 +213,52 @@ fn canonical(path: &str) -> Result<String> {
 
 fn parent(path: &str) -> &str {
     path.rsplit_once('/').map_or("/", |(parent, _)| if parent.is_empty() { "/" } else { parent })
+}
+
+/// A manager a snap scene adds (`src/scenes/home.rs`): not in the demo's list, but with files.
+pub(super) fn scene_manager(sandbox: &str) -> bool {
+    sandbox.starts_with("snap-") && manager_files(sandbox).is_some()
+}
+
+/// The files in a manager's box: the demo's own manager, and the managers the snap scenes add
+/// (`src/scenes/home.rs`), so their lines read *Last report …* and *nothing to do until …*.
+fn manager_files(sandbox: &str) -> Option<Vec<(&'static str, &'static str, Change)>> {
+    Some(match sandbox {
+        "demo-manager" => vec![
+            (
+                "reports/first-assessment.md",
+                include_str!("../../assets/demo/manager/first-assessment.md"),
+                Change::From(-3 * 86_400 - 7_200),
+            ),
+            (
+                "reports/2026-w50-review-queue.md",
+                include_str!("../../assets/demo/manager/review-queue.md"),
+                Change::From(-5_400),
+            ),
+            (
+                ".discobox/wake/triage-new-issues",
+                "Triage new issues\nLabel what came in overnight and start a worker for each.\n",
+                Change::At { days: 1, hour: 9, minute: 0 },
+            ),
+            (
+                ".discobox/wake/nudge-reviews",
+                "Nudge reviews that have waited over 7 days\nAsk the author or a maintainer, once.\n",
+                Change::At { days: 3, hour: 9, minute: 0 },
+            ),
+            (".discobox/wake/.done/triage-last-week", "Triage new issues\n", Change::From(-86_400)),
+        ],
+        "snap-web" => vec![(
+            "reports/hourly-2027-2130.md",
+            "# Hourly, 20:27\u{2013}21:30\n\nThe new shell builds; two screens left to port.\n",
+            Change::From(-18 * 60),
+        )],
+        "snap-docs" => vec![
+            ("reports/docs-weekly.md", "# Docs, weekly\n\nTwo pages updated.\n", Change::From(-2 * 86_400)),
+            (".discobox/wake/docs-weekly", "Check the docs\n", Change::At { days: 4, hour: 9, minute: 0 }),
+        ],
+        "snap-qa" => {
+            vec![(".discobox/wake/qa-nightly", "Run the nightly suite\n", Change::At { days: 1, hour: 18, minute: 0 })]
+        }
+        _ => return None,
+    })
 }

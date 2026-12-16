@@ -128,6 +128,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         } => statusbar::apply(s, action),
         Action::HomeReview { .. }
         | Action::HomeFeedMore {}
+        | Action::HomeComputersMore {}
         | Action::HomeRecognise { .. }
         | Action::HomeRecogniseToggle { .. } => home::apply(s, action),
         Action::OnboardingCancel {} | Action::Onboarding { .. } | Action::Github { .. } => onboarding::apply(s, action),
