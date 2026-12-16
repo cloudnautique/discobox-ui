@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+mod describe;
 mod flow;
 mod inline;
 mod item;
@@ -19,6 +20,8 @@ mod review;
 #[cfg(test)]
 mod tests;
 
+pub use describe::{RequestFacts, describe};
+pub(crate) use describe::{WHO_LIMIT, clip};
 pub use inline::{Answered, InlineAnswer};
 pub use item::*;
 use queue::Queue;
@@ -34,7 +37,7 @@ pub enum ApprovalsAction {
     /// *Review approvals* on a box: its pending requests.
     ReviewBox { host: String, id: String },
     /// *Allow once* (`deny` false) or *Deny* on Home's card, for a repository-scoped GitHub request.
-    /// `shown` is what the card showed (`home::card_fingerprint`): the answer is made only if that is still
+    /// `shown` is what the card showed (`RequestFacts::shown`): the answer is made only if that is still
     /// what would be drawn for the request.
     AnswerInline { host: String, kind: String, id: String, deny: bool, shown: String },
 }
@@ -211,14 +214,14 @@ impl Approvals {
         self.revision = self.revision.wrapping_add(1);
     }
 
-    /// What a person asked for. `title` and `credential` are the words Home's card showed for the
-    /// request an inline answer is about (see `Review::shown`).
-    pub fn act(&mut self, cx: &mut Cx, action: ApprovalsAction, shown: Option<(String, Option<(String, String)>)>) {
+    /// What a person asked for. `facts` is what the card showed for the request an inline answer
+    /// is about (see `Review::shown`).
+    pub fn act(&mut self, cx: &mut Cx, action: ApprovalsAction, facts: Option<RequestFacts>) {
         match action {
             ApprovalsAction::Inbox {} => self.open_inbox(cx),
             ApprovalsAction::ReviewBox { host, id } => self.open_box_inbox(cx, host, id),
             ApprovalsAction::AnswerInline { host, kind, id, deny, .. } => {
-                self.answer_inline(cx, Key { host, kind, id }, deny, shown)
+                self.answer_inline(cx, Key { host, kind, id }, deny, facts)
             }
         }
     }

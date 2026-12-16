@@ -5,6 +5,7 @@
 import { send } from "../send";
 import type { Child, IconName } from "@rune/ui";
 import type { BoxItem, BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker, NeedCard, AnsweredCard } from "../model";
+import { AnswerError, Answering, RequestActions, requestId } from "../asks/request";
 import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
@@ -118,18 +119,11 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
   );
 }
 
-/** The newest request: who asks, what for and of what; Deny, Review and Allow once. A request that
- * isn't a repository-scoped GitHub one has Review only, which opens the sheet. */
+/** The newest request: who asks, what for and of what, and what answers it. */
 function NeedCardView({ c }: { c: NeedCard }) {
-  const busy = c.busy !== undefined;
-  const g = c.go;
-  const answer = (deny: boolean) => () => g.to === "request" && send.approvals({ op: "answerInline", host: g.host, kind: g.kind, id: g.id, deny, shown: c.shown });
-  const review = go(g);
-  // Everything that answers is keyed by the request it was drawn for, so a press made on one
-  // request's controls can never land on the next request that takes their place.
-  const rid = g.to === "request" ? `${g.host}-${g.kind}-${g.id}` : "none";
+  const r = c.request;
   return (
-    <col key={`home-needs-card-${rid}`} w="full" px={18} py={16} gap={10} radius={16} fill="surface" border="activity-attention" borderWidth={1.5}
+    <col key={`home-needs-card-${requestId(r)}`} w="full" px={18} py={16} gap={10} radius={16} fill="surface" border="activity-attention" borderWidth={1.5}
       shadow="disco-glow" role="region" label={c.title}>
       <row w="full" gap={14} align="center">
         <Avatar {...(c.avatar !== undefined ? { avatar: c.avatar } : { initials: "!" })} size={36} />
@@ -144,14 +138,10 @@ function NeedCardView({ c }: { c: NeedCard }) {
             </row>
           )}
         </col>
-        <row gap={8} align="center">
-          {c.inline && <Button key={`home-card-deny-${rid}${c.bind}`} variant="ghost" disabled={busy} label={`Deny: ${c.title}`} onPress={answer(true)} title="Deny" />}
-          {review !== undefined && <Button key={`home-card-review-${rid}${c.bind}`} variant={c.inline ? "secondary" : "primary"} disabled={busy} onPress={review} title="Review" />}
-          {c.inline && <Button key={`home-card-allow-${rid}${c.bind}`} variant="primary" disabled={busy} label={`Allow once: ${c.title}`} onPress={answer(false)} title="Allow once" />}
-        </row>
+        <RequestActions r={r} title={c.title} layout="card" />
       </row>
-      {busy && <text {...T.caption}>{c.busy === "deny" ? "Denying…" : "Allowing…"}</text>}
-      {c.error !== undefined && <text size={12} color="warning" wrap>{c.error}</text>}
+      {r.busy !== undefined && <Answering r={r} />}
+      {r.error !== undefined && <AnswerError why={r.error} />}
     </col>
   );
 }

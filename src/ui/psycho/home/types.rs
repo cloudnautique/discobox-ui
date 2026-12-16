@@ -1,5 +1,6 @@
 //! What Home shows: the rows, cards and the model the script draws.
 
+use super::super::asks::RequestCard;
 use super::super::boxes::{self, BoxItem, BoxKey};
 use serde::{Deserialize, Serialize};
 
@@ -86,22 +87,17 @@ pub struct NeedCard {
     pub chips: Vec<String>,
     /// What *Review* does.
     pub go: HomeGo,
-    /// Allow once and Deny answer here: a repository-scoped GitHub request. Anything else shows
-    /// only *Review*, which opens the sheet.
-    pub inline: bool,
-    /// What the card shows (`words::card_fingerprint`): Allow once and Deny carry it back.
-    pub shown: String,
-    /// Key suffix of the card's controls (`ui::bound::suffix`): another request, or the same one
-    /// drawn with other content, gets other keys.
-    pub bind: String,
-    /// An answer is on its way: `allow` or `deny`.
-    #[cfg_attr(test, ts(optional))]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub busy: Option<String>,
-    /// Why the last answer didn't go through.
-    #[cfg_attr(test, ts(optional))]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
+    /// What answers it.
+    pub request: RequestCard,
+}
+
+/// A card is its request and what Home says around it, so `card.shown` is the request's.
+impl std::ops::Deref for NeedCard {
+    type Target = RequestCard;
+
+    fn deref(&self) -> &RequestCard {
+        &self.request
+    }
 }
 
 /// An answered card, for the moment it stays to say what happened.

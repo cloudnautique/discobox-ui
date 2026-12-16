@@ -169,7 +169,7 @@ State a module owns is private to it.
 | `features/github/` | `accounts/{mod,manage,flow,update,secrets}`, `app/{mod,listener}` (Apps and the manifest listener), `access`, `flows` (`FlowLease`), `settings` |
 | `features/onboarding/` | `computer`, `conversation`, `proposal`, `create`, `staging`, `prompts` |
 | `features/harness/` | harness cards, `check/`, `signin/`, `configs` |
-| `features/approvals/` | secret requests: `queue`, `item`, `inline`, `review`, `flow` |
+| `features/approvals/` | secret requests: `queue`, `item`, `inline`, `review`, `flow`; `describe` says what a request is in words, and every surface draws it and checks an answer from that |
 | `features/shell/`, `home/`, `managers/`, `sidebar/`, `selection/`, `details/`, `chooser/`, `window/` | the new shell's pages, tabs, panel and what each shows; private fields, readers on `&View`, writers on `&mut Cx`. Selection is its own feature because sidebar clicks, details, terminals, onboarding and host loss all move it |
 | `features/hosts/` | the computers, their connections and polling (`connect`, `answers`, `model`) |
 | `features/{services,terminals,shells,files,box_editor,new_box,pool_resources,audit_tools,usage,notifications}/`, and `focus.rs` (the focus-mode flag and what takes the keyboard) | their own session state |

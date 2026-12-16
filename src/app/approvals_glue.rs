@@ -1,10 +1,10 @@
 //! `State`'s side of the approvals feature (`features/approvals`): each entry point lends it a `Cx`
-//! (without the feature itself in it) and applies what it asked for afterwards. The words Home's
-//! card shows for a request are worked out here, where the computers and credentials are at hand.
+//! (without the feature itself in it) and applies what it asked for afterwards. A request is
+//! described here, where the computers and credentials are at hand.
 
 use super::State;
 use crate::cx::Cx;
-use crate::features::approvals::{Approvals, ApprovalsAction, ApprovalsMsg, Item, Key};
+use crate::features::approvals::{Approvals, ApprovalsAction, ApprovalsMsg, Item, Key, RequestFacts, describe};
 
 impl State {
     /// Runs `f` on the approvals with a `Cx` over the rest of the app, then applies its effects.
@@ -17,30 +17,25 @@ impl State {
 
     /// What a person asked of the approval queue.
     pub fn act_approvals(&mut self, action: ApprovalsAction) {
-        let mut words = None;
+        let mut facts = None;
         if let ApprovalsAction::AnswerInline { host, kind, id, shown, .. } = &action {
             // The card was drawn for one request, one recipient and one credential: the answer
             // goes only if what would be drawn now is the same (P1). It looks nothing up afresh.
             let key = Key { host: host.clone(), kind: kind.clone(), id: id.clone() };
-            let item = self.approvals.rows().find(|row| row.key == key && row.answerable_inline()).cloned();
-            let Some(item) =
-                item.filter(|item| crate::ui::psycho::home::card_fingerprint(&self.view(), &self.home, item) == *shown)
-            else {
+            let item = self.approvals.rows().find(|row| row.key == key);
+            facts = item.map(|item| self.describe_request(item)).filter(|f| f.inline && f.shown == *shown);
+            if facts.is_none() {
                 self.approvals.refuse_inline(key);
                 return;
-            };
-            words = Some(self.inline_words(&item));
+            }
         }
-        self.approving(|a, cx| a.act(cx, action, words));
+        self.approving(|a, cx| a.act(cx, action, facts));
     }
 
-    /// The title Home's card shows for a request, and the credential it names, if any.
-    fn inline_words(&self, item: &Item) -> (String, Option<(String, String)>) {
-        let v = self.view();
-        (
-            crate::ui::psycho::home::request_title(&v, item),
-            crate::ui::psycho::home::credential_binding(&self.home, item),
-        )
+    /// What a request says, from the computers and credentials as they are now.
+    pub(crate) fn describe_request(&self, item: &Item) -> RequestFacts {
+        let known = self.home.credentials(&item.key.host).map(Vec::as_slice).unwrap_or_default();
+        describe(&self.view(), known, item)
     }
 
     /// What one of the feature's jobs brought back. Whether what is on screen changed.
@@ -106,7 +101,7 @@ impl State {
             .approvals
             .rows()
             .find(|row| row.key == key)
-            .map(|item| crate::ui::psycho::home::card_fingerprint(&self.view(), &self.home, item))
+            .map(|item| self.describe_request(item).shown)
             .unwrap_or_default();
         self.act_approvals(ApprovalsAction::AnswerInline { host: key.host, kind: key.kind, id: key.id, deny, shown });
     }
