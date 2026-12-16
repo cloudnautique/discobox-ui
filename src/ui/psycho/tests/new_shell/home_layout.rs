@@ -225,3 +225,39 @@ fn a_report_read_after_the_first_tick_gives_its_manager_a_card() {
     let after: Vec<String> = super::home::model(&s, 1500.0, false).managers.iter().map(|g| g.name.clone()).collect();
     assert_eq!(after, before, "in the same order");
 }
+
+/// Home with terraform-manager's worker stopped and the manager itself reporting `state` (and
+/// `kind`) as its program's (review #106 H2).
+fn manager_itself(state: &str, kind: Option<&str>) -> State {
+    let mut s = home_ready();
+    let wall = s.now;
+    if let Some(mut h) = s.edit_host_inventory("demo") {
+        let working =
+            h.boxes().iter().find(|b| crate::features::home::agent_state(b, wall) == "working").cloned().unwrap();
+        for b in h.boxes_mut().iter_mut() {
+            if b.parent_sandbox_id.as_deref() == Some("demo-manager") {
+                b.runtime.runtime_state = Some("stopped".into());
+            }
+            if b.id == "demo-manager" {
+                b.runtime.agent_status = working.runtime.agent_status.clone();
+                b.project_program = Some(crate::model::Program { state: state.into(), kind: kind.map(str::to_owned) });
+            }
+        }
+    }
+    s
+}
+
+fn terraform_status(s: &State) -> String {
+    let m = super::home::model(s, 1500.0, false);
+    m.managers.iter().find(|g| g.name == "terraform-manager").map(|g| g.status.clone()).unwrap()
+}
+
+#[test]
+fn a_manager_that_is_working_says_so_with_no_worker_working() {
+    assert_eq!(terraform_status(&manager_itself("working", None)), "Running \u{b7} working");
+}
+
+#[test]
+fn a_manager_waiting_on_you_says_so_with_no_worker_waiting() {
+    assert_eq!(terraform_status(&manager_itself("blocked", Some("question"))), "Running \u{b7} waiting on you");
+}

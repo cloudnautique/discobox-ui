@@ -75,14 +75,25 @@ pub(super) fn manager(s: &State, m: &managers::Manager, feed: &[FeedEntry], quie
     let soonest =
         files.and_then(|f| f.wakes.iter().filter_map(|w| w.modified).filter(|at| *at >= wall).reduce(f64::min));
     // What the manager itself is doing, from its name (Rule 3), follows its state.
-    let state = match shown(m.b.title()).doing.filter(|_| !stopped) {
+    let doing = shown(m.b.title()).doing.filter(|_| !stopped);
+    let state = match &doing {
         Some(doing) => format!("{} \u{b7} {doing}", m.b.lifecycle().title()),
         None if stopped => "Stopped".to_owned(),
         None => m.b.lifecycle().title().to_owned(),
     };
+    // The manager's own state: a manager that works or waits on you has something to do now.
+    let asks = s.approvals.count_for_box(m.host.id(), &m.b.id) > 0;
+    let own = match agent_state(m.b, wall) {
+        _ if asks => Own::Waiting,
+        "waiting" => Own::Waiting,
+        "working" if doing.is_some() => Own::Said,
+        "working" => Own::Working,
+        _ => Own::Idle,
+    };
     let status = status(
         &state,
         !stopped,
+        own,
         count("waiting"),
         count("working"),
         soonest.map(|at| until(at, wall)),
@@ -126,11 +137,25 @@ fn until(at: f64, now: f64) -> String {
     }
 }
 
-/// A manager's status line: its state, then what its workers are doing, else when it next has
-/// something to do (*Running · 3 workers working*, *Running · nothing to do until 18:00*).
+/// What a manager itself is doing, for its status line.
+#[derive(Clone, Copy)]
+enum Own {
+    /// It asked you something.
+    Waiting,
+    /// It works, and its name doesn't say at what.
+    Working,
+    /// It works, and the state already says at what.
+    Said,
+    Idle,
+}
+
+/// A manager's status line: its state, then whether it or its workers wait on you or work, else
+/// when it next has something to do (*Running · 3 workers working*, *Running · waiting on you*,
+/// *Running · nothing to do until 18:00*).
 fn status(
     state: &str,
     running: bool,
+    own: Own,
     waiting: usize,
     working: usize,
     until: Option<String>,
@@ -138,10 +163,16 @@ fn status(
 ) -> String {
     let more = if !running {
         None
+    } else if matches!(own, Own::Waiting) {
+        Some("waiting on you".to_owned())
     } else if waiting > 0 {
         Some(format!("{} waiting on you", plural(waiting, "worker", "workers")))
     } else if working > 0 {
         Some(format!("{} working", plural(working, "worker", "workers")))
+    } else if matches!(own, Own::Working) {
+        Some("working".to_owned())
+    } else if matches!(own, Own::Said) {
+        None
     } else if let Some(until) = until.filter(|u| !u.is_empty()) {
         Some(format!("nothing to do until {until}"))
     } else {
@@ -233,17 +264,32 @@ mod tests {
 
     #[test]
     fn a_status_line_says_what_the_workers_do_else_when_it_has_work() {
-        assert_eq!(status("Running", true, 1, 2, None, None), "Running \u{b7} 1 worker waiting on you");
-        assert_eq!(status("Running", true, 0, 3, Some("18:00".into()), None), "Running \u{b7} 3 workers working");
+        let idle = Own::Idle;
+        assert_eq!(status("Running", true, idle, 1, 2, None, None), "Running \u{b7} 1 worker waiting on you");
+        assert_eq!(status("Running", true, idle, 0, 3, Some("18:00".into()), None), "Running \u{b7} 3 workers working");
         assert_eq!(
-            status("Running", true, 0, 0, Some("Mon 09:00".into()), None),
-            "Running \u{b7} nothing to do until Mon 09:00"
+            status("Running", true, idle, 0, 0, Some("tomorrow 09:00".into()), None),
+            "Running \u{b7} nothing to do until tomorrow 09:00"
         );
         assert_eq!(
-            status("Running", true, 0, 0, None, Some("Due 2 hr ago \u{b7} Triage")),
+            status("Running", true, idle, 0, 0, None, Some("Due 2 hr ago \u{b7} Triage")),
             "Running \u{b7} Due 2 hr ago \u{b7} Triage"
         );
-        assert_eq!(status("Stopped", false, 2, 0, None, None), "Stopped");
+        assert_eq!(status("Stopped", false, idle, 2, 0, None, None), "Stopped");
+    }
+
+    /// A manager that works or waits on you is never *nothing to do* (review #106 H2).
+    #[test]
+    fn a_manager_that_works_or_waits_is_not_nothing_to_do() {
+        let until = || Some("tomorrow 09:00".to_owned());
+        assert_eq!(status("Running", true, Own::Waiting, 0, 0, until(), None), "Running \u{b7} waiting on you");
+        assert_eq!(status("Running", true, Own::Waiting, 2, 1, until(), None), "Running \u{b7} waiting on you");
+        assert_eq!(status("Running", true, Own::Working, 0, 0, until(), None), "Running \u{b7} working");
+        assert_eq!(status("Running", true, Own::Working, 0, 2, until(), None), "Running \u{b7} 2 workers working");
+        assert_eq!(
+            status("Running \u{b7} Reading reports", true, Own::Said, 0, 0, until(), None),
+            "Running \u{b7} Reading reports"
+        );
     }
 
     #[test]
