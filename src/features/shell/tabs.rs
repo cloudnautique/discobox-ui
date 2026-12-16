@@ -38,9 +38,7 @@ impl Shell {
 
     /// The selected box is a worker: it has a manager and is not one itself.
     pub fn selected_worker(&self, v: &View) -> bool {
-        v.selected_box().is_some_and(|(h, b)| {
-            crate::features::managers::hue_of(v.hosts, h.id(), b).is_some_and(|(_, worker)| worker)
-        })
+        v.selected_box().is_some_and(|(h, b)| crate::features::managers::owner_of_task(h, b).is_some())
     }
 
     /// The tab the selected worker shows; `None` for any other box. Activity is the page; a pane

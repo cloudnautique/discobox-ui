@@ -189,7 +189,8 @@ pub(super) fn managers(s: &State, wall: f64) -> Vec<HomeManager> {
     let tree = managers::derive(s.scoped_hosts());
     // What the visit decided, unless a manager came, went or started to need you since the
     // last tick; decided here the same way before the first.
-    let arranged: Arrangement = crate::features::home::arrange::arrange(s.home.managers(), &s.manager_facts(wall));
+    let arranged: Arrangement =
+        crate::features::home::arrange::arrange(s.home.managers(), &s.manager_facts_in(&tree, wall));
     let feed: Vec<FeedEntry> = s.home.feed().iter().cloned().collect();
     let place = |m: &managers::Manager| {
         let key = (m.host.id().to_owned(), m.b.id.clone());

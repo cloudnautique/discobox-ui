@@ -54,6 +54,12 @@ export function boxRunning(b: BoxItem): boolean {
   return b.lifecycle === "running";
 }
 
+/** A box's light in a list: working first, then whether it needs someone, then whether it runs. */
+export function boxLight(b: BoxItem): "attention" | "working" | "done" | "idle" {
+  if (b.working) return "working";
+  return boxAttention(b) ? "attention" : boxRunning(b) ? "done" : "idle";
+}
+
 type PillProps =
   | { variant: "removable"; k: string; text: string; glyph?: IconName; onRemove: () => void }
   | { variant: "action"; k: string; text: string; hot?: boolean; disabled?: boolean; help?: string; onPress: () => void }

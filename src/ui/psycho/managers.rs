@@ -5,8 +5,8 @@
 
 use super::boxes::{self, BoxItem};
 use super::shell::{Need, need_of};
-use crate::app::{Host, State};
-use crate::features::managers::{self, Node};
+use crate::app::{BoxRef, Host, State};
+use crate::features::managers::{self, Node, Tree};
 use crate::features::shell::ManagerTab;
 use crate::model::Sandbox;
 use serde::{Deserialize, Serialize};
@@ -201,7 +201,7 @@ pub struct FilesView {
 
 pub fn files_view(s: &State, h: &Host, b: &Sandbox) -> FilesView {
     let now = crate::features::usage::unix_now() as f64;
-    let Some(files) = s.manager_files(&crate::app::BoxRef::new(h.id(), &b.id)) else {
+    let Some(files) = s.manager_files(&BoxRef::new(h.id(), &b.id)) else {
         return FilesView {
             loaded: false,
             error: None,
@@ -254,7 +254,7 @@ pub fn files_view(s: &State, h: &Host, b: &Sandbox) -> FilesView {
 /// The panel's Activity: the reports the manager wrote, newest first.
 pub fn activity(s: &State, h: &Host, b: &Sandbox) -> Vec<ActivityLine> {
     let now = crate::features::usage::unix_now() as f64;
-    let Some(files) = s.manager_files(&crate::app::BoxRef::new(h.id(), &b.id)) else { return Vec::new() };
+    let Some(files) = s.manager_files(&BoxRef::new(h.id(), &b.id)) else { return Vec::new() };
     files
         .reports
         .iter()
@@ -266,18 +266,19 @@ pub fn activity(s: &State, h: &Host, b: &Sandbox) -> Vec<ActivityLine> {
         .collect()
 }
 
-fn workers<'a>(h: &'a Host, b: &Sandbox) -> Vec<Node<'a>> {
-    managers::derive([h]).managers.into_iter().find(|m| m.b.id == b.id).map(|m| m.workers).unwrap_or_default()
+/// The workers of the manager `b`, from its computer's tree; none for any other box.
+pub fn workers<'t, 'a>(tree: &'t Tree<'a>, h: &Host, b: &Sandbox) -> &'t [Node<'a>] {
+    tree.group(&BoxRef::new(h.id(), &b.id)).map_or(&[], |m| &m.workers)
 }
 
-/// Pending requests from a box; a manager's also from its workers.
-pub fn needs(s: &State, h: &Host, b: &Sandbox) -> Vec<Need> {
-    let mine: Vec<&str> = std::iter::once(b.id.as_str()).chain(workers(h, b).iter().map(|w| w.b.id.as_str())).collect();
+/// Pending requests from a box and, when it is a manager, from its `workers`.
+pub fn needs(s: &State, h: &Host, b: &Sandbox, workers: &[Node]) -> Vec<Need> {
+    let mine: Vec<&str> = std::iter::once(b.id.as_str()).chain(workers.iter().map(|w| w.b.id.as_str())).collect();
     s.approvals.host_items(h.id()).filter(|item| mine.contains(&item.sandbox())).map(|item| need_of(h, item)).collect()
 }
 
-pub fn header(s: &State, h: &Host, b: &Sandbox) -> ManagerHeader {
-    let waiting = !needs(s, h, b).is_empty();
+/// `waiting` when a request waits on the manager or one of its `workers`.
+pub fn header(s: &State, b: &Sandbox, workers: &[Node], waiting: bool) -> ManagerHeader {
     let status = if !b.has_running_runtime() {
         b.lifecycle().title().to_owned()
     } else if waiting {
@@ -285,12 +286,7 @@ pub fn header(s: &State, h: &Host, b: &Sandbox) -> ManagerHeader {
     } else {
         "Watching".into()
     };
-    ManagerHeader { status, attention: waiting, tab: s.manager_tab(), workers: workers(h, b).len() as u32 }
-}
-
-/// Requests waiting on the manager or its workers, for the pill.
-pub fn needs_count(s: &State, h: &Host, b: &Sandbox) -> u32 {
-    needs(s, h, b).len() as u32
+    ManagerHeader { status, attention: waiting, tab: s.manager_tab(), workers: workers.len() as u32 }
 }
 
 pub fn subtitle(b: &Sandbox) -> String {
@@ -303,8 +299,8 @@ pub fn subtitle(b: &Sandbox) -> String {
 }
 
 /// The workers under a manager, each as a row.
-pub fn worker_rows(s: &State, h: &Host, b: &Sandbox) -> Vec<WorkerRow> {
-    workers(h, b)
+pub fn worker_rows(s: &State, h: &Host, workers: &[Node]) -> Vec<WorkerRow> {
+    workers
         .iter()
         .map(|w| {
             let item = boxes::item(s, h, w.b);
@@ -318,21 +314,17 @@ pub fn worker_rows(s: &State, h: &Host, b: &Sandbox) -> Vec<WorkerRow> {
         .collect()
 }
 
-/// The manager a worker belongs to.
-pub fn manager_of<'a>(h: &'a Host, b: &Sandbox) -> Option<&'a Sandbox> {
-    managers::derive([h]).managers.into_iter().find(|m| m.workers.iter().any(|w| w.b.id == b.id)).map(|m| m.b)
-}
-
 pub fn page(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ManagerPageModel {
-    let rows = worker_rows(s, h, b);
+    let tree = managers::derive([h]);
+    let workers = workers(&tree, h, b);
     let files = files_view(s, h, b);
     ManagerPageModel {
         tab: s.manager_tab(),
         name: b.title().to_owned(),
         subtitle: subtitle(b),
         stopped: !b.has_running_runtime(),
-        needs: needs(s, h, b),
-        workers: rows,
+        needs: needs(s, h, b, workers),
+        workers: worker_rows(s, h, workers),
         files_loaded: files.loaded,
         files_error: files.error,
         reports: files.reports,

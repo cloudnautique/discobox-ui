@@ -10,19 +10,12 @@ import type { ArchivedRow, ArchivedSection, BoxItem, BulkBar, ManagerRow, Need, 
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { SelectionBar } from "../kit/cards";
-import { Badge, Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
+import { Badge, Dot, Light, boxAttention, boxLight } from "../kit/indicators";
 import { Empty } from "../kit/empty";
 import { Hairline, NavRow, SectionHeader, SelectableRow } from "../kit/rows";
 import { Avatar } from "../kit/avatar";
 import { UsageAgentRow, UsageRestLine } from "../kit/usage";
 import { Find, Group, NoMatch } from "./find";
-
-type LightState = "attention" | "working" | "done" | "idle";
-
-function lightOf(b: BoxItem): LightState {
-  if (b.working) return "working";
-  return boxAttention(b) ? "attention" : boxRunning(b) ? "done" : "idle";
-}
 
 /** The line under a row's title: what needs doing, else where it is. */
 function sub(b: BoxItem, computer: boolean): string {
@@ -47,12 +40,12 @@ function SidebarBox(p: { box: BoxItem; depth: number; animate: boolean; computer
     <contextMenu menu="box" host={b.key.host} box={b.key.box}>
       <SelectableRow variant="sidebar" key={p.k ?? `side-box-${b.key.host}-${b.key.box}`} selected={b.selected}
         depth={p.depth} manager={manager} reachable={b.reachable} label={`${b.name}, ${b.lifecycleTitle}`} onPress={select}>
-        {manager ? <Avatar avatar={b.avatar} size={26} /> : <row w={12} center><Light state={lightOf(b)} animate={p.animate} /></row>}
+        {manager ? <Avatar avatar={b.avatar} size={26} /> : <row w={12} center><Light state={boxLight(b)} animate={p.animate} /></row>}
         <col gap={1} grow={1} minW={0}>
           <text size={manager ? 13 : 12.5} weight={500} color="text" noWrap truncate>{b.name}</text>
           <text {...T.caption} noWrap truncate>{sub(b, p.computer)}</text>
         </col>
-        {manager && lightOf(b) !== "idle" && <Light state={lightOf(b)} animate={p.animate} />}
+        {manager && boxLight(b) !== "idle" && <Light state={boxLight(b)} animate={p.animate} />}
       </SelectableRow>
     </contextMenu>
   );

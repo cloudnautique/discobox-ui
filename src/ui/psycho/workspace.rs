@@ -5,6 +5,7 @@ use super::boxes::{self, BoxItem, BoxKey};
 use crate::app::{BoxRef, Host, State};
 use crate::editor::Editor;
 use crate::features::boxes::Action as BoxAction;
+use crate::features::managers::Tree;
 use crate::features::new_box::SourceDelivery;
 use crate::model::{Lifecycle, Sandbox};
 use crate::ui::bound;
@@ -180,32 +181,33 @@ pub fn initials(name: &str) -> String {
 }
 
 /// The line under a box's name in header B, after its lifecycle.
-pub fn header_sub(s: &State, h: &Host, b: &Sandbox) -> String {
-    let tree = crate::features::managers::derive([h]);
+pub fn header_sub(tree: &Tree, h: &Host, b: &Sandbox) -> String {
     let repo = || b.tag("repo").map(str::to_owned).or_else(|| b.repository());
     if crate::features::managers::is_manager(b) {
         return format!("Manager · {}", repo().unwrap_or_else(|| "No repository yet".into()));
     }
-    if let Some(m) = tree.managers.iter().find(|m| m.workers.iter().any(|w| w.b.id == b.id)) {
+    if let Some(m) = tree.owner_of_task(&BoxRef::new(h.id(), &b.id)) {
         let name = b.config.name.clone().filter(|n| !n.is_empty());
         let mut parts: Vec<String> = name.into_iter().collect();
         parts.push(format!("a task for {}", m.b.title()));
         return parts.join(" · ");
     }
-    let _ = s;
     [b.repository(), b.branch()].into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
 pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, width: f32) -> BoxHeaderModel {
     let ports = if s.services.workspace().is_for(h.id(), &b.id) { s.services.workspace().ports().count() } else { 0 };
-    let manager = crate::features::managers::is_manager(b).then(|| super::managers::header(s, h, b));
+    let tree = crate::features::managers::derive([h]);
+    let workers = super::managers::workers(&tree, h, b);
+    let needs = super::managers::needs(s, h, b, workers).len() as u32;
+    let manager = crate::features::managers::is_manager(b).then(|| super::managers::header(s, b, workers, needs > 0));
     let mut model = BoxHeaderModel {
         header: model(s, h, b, animate_lights),
         initials: initials(b.title()),
         sub: {
             // With several computers connected and none picked, the header names this box's too.
             let many = s.prefs.scope.is_none() && s.hosts.iter().filter(|h| h.connection().is_connected()).count() > 1;
-            let sub = header_sub(s, h, b);
+            let sub = header_sub(&tree, h, b);
             match (many, sub.is_empty()) {
                 (false, _) => sub,
                 (true, true) => h.name().to_owned(),
@@ -217,7 +219,7 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
         maximized: s.in_focus_mode(),
         tools: ToolsFit::Menu,
         pills: PillBar {
-            needs: super::managers::needs(s, h, b).len() as u32,
+            needs,
             ports: ports as u32,
             stats: crate::resources::box_stats(b).pill(),
             stats_fit: false,

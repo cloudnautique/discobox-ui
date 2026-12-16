@@ -194,8 +194,8 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
 
 /// The manager a box's request is asked on behalf of, only if this desktop made that manager: a
 /// box can tag itself `manager` and copy another's hue (L9).
-pub fn recorded_manager<'a>(s: &'a State, h: &Host, b: &'a Sandbox) -> Option<&'a Sandbox> {
-    managers::manager_of(&s.hosts, h.id(), b).filter(|m| crate::features::managers::recorded(&s.ledger, h, m))
+pub fn recorded_manager<'a>(s: &State, h: &'a Host, b: &'a Sandbox) -> Option<&'a Sandbox> {
+    managers::manager_or_self(h, b).filter(|m| managers::recorded(&s.ledger, h, m))
 }
 
 /// The newest request as a card, and how many more wait behind it.
@@ -230,13 +230,10 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
         .map(|t| super::super::managers::ago((wall - t.timestamp() as f64).max(0.0) as i64));
     // A manager is named, and lends its hue, only if this desktop made it: a box can tag itself
     // `manager` and copy another's hue (L9).
-    let recorded = |m: &Sandbox| h.is_some_and(|h| crate::features::managers::recorded(&s.ledger, h, m));
-    let manager = asking
-        .and_then(|b| managers::manager_of(&s.hosts, host, b))
-        .filter(|m| recorded(m))
+    let manager = h
+        .zip(asking)
+        .and_then(|(h, b)| recorded_manager(s, h, b))
         .map(|m| clip(&crate::features::boxes::names::shown(m.title()).name, WHO_LIMIT));
-    let hue_recorded =
-        asking.and_then(|b| crate::features::managers::manager_of(&s.hosts, host, b)).is_some_and(recorded);
     let by = match (&when, &manager) {
         (Some(w), Some(m)) => format!("asked {w} by a task for {m}"),
         (Some(w), None) => format!("asked {w}"),
@@ -250,7 +247,7 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
         id: newest.id.clone(),
         avatar: asking.zip(h).map(|(b, h)| {
             let mut avatar = boxes::item(s, h, b).avatar;
-            if !hue_recorded {
+            if manager.is_none() {
                 avatar.hue.clear();
                 "box".clone_into(&mut avatar.kind);
             }

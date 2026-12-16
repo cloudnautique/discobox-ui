@@ -50,7 +50,11 @@ impl State {
 
     /// What decides each manager's place on Home (`features::home::arrange`).
     pub fn manager_facts(&self, wall: f64) -> Vec<Facts> {
-        let tree = crate::features::managers::derive(self.scoped_hosts());
+        self.manager_facts_in(&crate::features::managers::derive(self.scoped_hosts()), wall)
+    }
+
+    /// [`manager_facts`](Self::manager_facts) of a tree the caller has.
+    pub(crate) fn manager_facts_in(&self, tree: &crate::features::managers::Tree, wall: f64) -> Vec<Facts> {
         let since = self.home.since();
         tree.managers
             .iter()

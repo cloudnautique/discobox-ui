@@ -25,11 +25,12 @@ impl State {
         // details switch them off (sec3:t7). The open manager's own page is the person looking.
         let policy = self.prefs.discobox_refresh_policy;
         if self.home_showing() && !policy.manual && !policy.pause_details {
-            let tree = crate::features::managers::derive(self.scoped_hosts().filter(|h| h.connection().is_connected()));
-            for m in tree.managers.iter().filter(|m| m.b.has_running_runtime()) {
-                let target = BoxRef::new(m.host.id(), &m.b.id);
-                if !out.contains(&target) {
-                    out.push(target);
+            for h in self.scoped_hosts().filter(|h| h.connection().is_connected()) {
+                for m in crate::features::managers::live_managers(h).filter(|m| m.has_running_runtime()) {
+                    let target = BoxRef::new(h.id(), &m.id);
+                    if !out.contains(&target) {
+                        out.push(target);
+                    }
                 }
             }
         }
