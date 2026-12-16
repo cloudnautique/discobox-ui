@@ -82,6 +82,7 @@ lucide!(
     "tag",
     r#"<path d="M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42Z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>"#
 );
+lucide!(FILTER, "filter", r#"<path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/>"#);
 lucide!(CIRCLE, "circle", r#"<circle cx="12" cy="12" r="9"/>"#);
 lucide!(
     BRANCH,

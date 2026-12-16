@@ -311,6 +311,7 @@ pub(super) fn icon(name: &str) -> Option<&'static Icon> {
         "alert" => &icons::ALERT,
         "terminal" => &icons::TERMINAL,
         "tag" => &icons::TAG,
+        "filter" => &icons::FILTER,
         "circle" => &icons::CIRCLE,
         "folder" => &icons::FOLDER,
         "repair" => &icons::REPAIR,

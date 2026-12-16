@@ -10,12 +10,13 @@ the Swift branch.
 
 **Rune has one window: the managers shell** ([design/new-shell/SPEC.md](design/new-shell/SPEC.md)).
 The Swift app's classic layout is documented here as the reference it was, but the Rune client
-no longer implements it: the toolbar (its buttons are in the status bar), the sidebar's search, filters, grouping
-and Computers section, the
+no longer implements it: the toolbar (its buttons are in the status bar), the sidebar's Computers section, the
 harness usage shelf and the editor picker (see "Removed with the classic window" in
 [PARITY.md](PARITY.md)). The work inbox is a page and the task rail a split beside the
-terminal (SPEC §5a and §2a). Sections about those describe the Swift app, not the port's
-requirements. `--classic` and `--new-shell` are accepted and ignored.
+terminal (SPEC §5a and §2a). Box search, filters and grouping are in the managers shell's
+sidebar, laid out its way (*Finding a box* in
+[design/new-shell/SPEC.md](design/new-shell/SPEC.md) §1). Sections about those describe the
+Swift app, not the port's requirements. `--classic` and `--new-shell` are accepted and ignored.
 
 Wording conventions:
 - **must** marks behaviour the port has to reproduce.
@@ -1107,10 +1108,11 @@ All values below live in UserDefaults on macOS. The port uses a per-user config 
 | `DiscoboxDisableAutomaticGuestReads` | bool | false | Diagnostics (applies at launch) | No automatic in-box reads |
 | `commandBindings.v1` | JSON | defaults §3.2 | Keybindings | Leader and commands |
 | `appShortcuts.v1` | JSON | defaults §3.1 | Keybindings | App shortcuts |
-| `boxGrouping` | string | "repository" | sidebar filter menu | Grouping kind **Retired in Rune:** the classic window is gone; the key is read and dropped. |
-| `boxGroupingTagKey` | string | — | sidebar | Tag key for tag grouping **Retired in Rune:** the classic window is gone; the key is read and dropped. |
+| `boxGrouping` | string | "repository"; "parent" in Rune | sidebar filter menu | Grouping kind. **In Rune** a saved "repository" counts only with `boxGroupingChosen`: the classic window wrote it, its default, into every file. |
+| `boxGroupingChosen` | bool | false | sidebar filter menu | **Rune only.** The grouping was picked from the menu. |
+| `boxGroupingTagKey` | string | — | sidebar filter menu | Tag key for tag grouping |
 | `sidebarComputersExpanded` | bool | true | sidebar | Computers section open **Retired in Rune:** the classic window is gone; the key is read and dropped. |
-| `collapsedComputerRepositoryGroups` | JSON [string] | [] | sidebar | Collapsed groups (§2.2) **Retired in Rune:** the classic window is gone; the key is read and dropped. |
+| `collapsedComputerRepositoryGroups` | JSON [string] | [] | sidebar | Collapsed groups (§2.2). **In Rune** the key's tag is empty unless the grouping is by tag. |
 | `harnessUsageExpanded` | bool | true | sidebar shelf | Shelf open **Retired in Rune:** the classic window is gone; the key is read and dropped. |
 | `harnessUsageShelfHeight` | double | 150 (120–320) | sidebar shelf | Shelf height **Retired in Rune:** the classic window is gone; the key is read and dropped. |
 | `paneFraction.<key>` | double | 0.55 | splits | Split fractions (§1.3) |

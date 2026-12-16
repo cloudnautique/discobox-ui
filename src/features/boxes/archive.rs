@@ -42,13 +42,10 @@ impl Boxes {
         }
     }
 
-    /// Ticks every archived box in view, or unticks them when they all are already. Ticks on a
-    /// computer out of scope are not touched either way; they stay for when it is shown again.
-    pub fn pick_all(&mut self, v: &View) {
-        let all: Vec<BoxRef> = v
-            .scoped_hosts()
-            .flat_map(|h| h.boxes().iter().filter(|b| b.is_archived()).map(|b| BoxRef::new(h.id(), &b.id)))
-            .collect();
+    /// Ticks every archived box in view (`all`), or unticks them when they all are already. Ticks
+    /// on a computer out of scope, or that a filter hides, are not touched either way; they stay
+    /// for when they are shown again.
+    pub fn pick_all(&mut self, all: Vec<BoxRef>) {
         let all_ticked = all.iter().all(|t| self.picks.contains(t));
         self.picks.retain(|t| !all.contains(t));
         if !all_ticked {
@@ -61,14 +58,10 @@ impl Boxes {
         self.picks.retain(|t| v.find_box(t).is_some_and(Sandbox::is_archived));
     }
 
-    /// The ticked archived boxes the person can see: those on the computers in scope. The Purge
-    /// link and the purge itself both start from these, so they never act on a tick out of view.
-    pub fn visible_picks(&self, v: &View) -> Vec<BoxRef> {
-        self.picks
-            .iter()
-            .filter(|t| v.scoped_hosts().any(|h| h.id() == t.host) && v.find_box(t).is_some_and(Sandbox::is_archived))
-            .cloned()
-            .collect()
+    /// The ticked boxes among the archived ones the sidebar lists (`shown`). The Purge link and
+    /// the purge itself both start from these, so they never act on a tick out of view.
+    pub fn visible_picks(&self, shown: &[BoxRef]) -> Vec<BoxRef> {
+        self.picks.iter().filter(|t| shown.contains(t)).cloned().collect()
     }
 
     /// A box was archived: the section opens so it is easy to find, but it isn't ticked. A purge

@@ -8,6 +8,12 @@ use rune::Mods;
 
 impl State {
     pub(super) fn selecting<R>(&mut self, f: impl FnOnce(&mut Selection, &mut Cx) -> R) -> R {
+        let pinned = self.sidebar.narrowed() && self.sidebar_listing().current.is_some();
+        if pinned {
+            self.sidebar.hold_pin();
+        } else {
+            self.sidebar.release_pin();
+        }
         let mut cx = crate::cx!(self, without_selection);
         let r = f(&mut self.selection, &mut cx);
         self.settle();
@@ -65,22 +71,9 @@ impl State {
         self.shell_rows().into_iter().filter(|r| r.host == host).collect()
     }
 
-    /// The boxes the sidebar draws right now, top to bottom: a collapsed section or a
-    /// collapsed manager hides its rows, and a range or a bulk action must not reach them (cx:t69).
+    /// The boxes the sidebar draws right now, top to bottom: a collapsed section, a collapsed
+    /// manager or a filter hides rows, and a range or a bulk action must not reach them (cx:t69).
     pub(super) fn shell_rows(&self) -> Vec<BoxRef> {
-        let tree = crate::features::managers::derive(self.scoped_hosts());
-        let mut rows = Vec::new();
-        if !self.sidebar_collapsed("managers") {
-            for m in &tree.managers {
-                rows.push(BoxRef::new(m.host.id(), &m.b.id));
-                if !self.sidebar_collapsed(&format!("workers:{}/{}", m.host.id(), m.b.id)) {
-                    rows.extend(m.workers.iter().map(|n| BoxRef::new(n.host.id(), &n.b.id)));
-                }
-            }
-        }
-        if !self.sidebar_collapsed("boxes") {
-            rows.extend(tree.boxes.iter().map(|n| BoxRef::new(n.host.id(), &n.b.id)));
-        }
-        rows
+        self.sidebar_listing().drawn()
     }
 }

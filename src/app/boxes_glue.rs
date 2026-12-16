@@ -25,8 +25,8 @@ impl State {
     }
 
     pub fn pick_all_archived(&mut self) {
-        let v = crate::view!(self);
-        self.boxes.pick_all(&v);
+        let shown = self.listed_archived();
+        self.boxes.pick_all(shown);
     }
 
     pub fn can_box_action(&self, target: &BoxRef, action: Action) -> bool {

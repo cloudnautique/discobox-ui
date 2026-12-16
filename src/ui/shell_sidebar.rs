@@ -1,11 +1,12 @@
 //! The new shell's sidebar (nav B): Rust's frame around `psycho/shell/sidebar.tsx`, and the handle
 //! on its right edge that resizes it.
 
-use super::psycho::shell;
+use super::icons;
 use super::psycho::usage::Number;
+use super::psycho::{shell, with_slots};
 use crate::app::State;
-use crate::theme::Palette;
-use rune::{Cursor, El, Key, Phase, el};
+use crate::theme::{Palette, font};
+use rune::{Cursor, El, Key, Phase, Tx, el, icon, row, text_input};
 
 pub use crate::features::sidebar::resize::{HANDLE, WIDTH, width};
 /// An arrow key moves the edge this far.
@@ -27,8 +28,57 @@ pub fn sidebar(s: &State, animate_lights: bool, window: f32, p: &Palette) -> El 
             // A hot-reloaded script shows without anything else changing.
             s.psycho.version(),
         ),
-        || s.psycho.render("shellSidebar", &model, p),
+        || with_slots(vec![("side-search".to_owned(), search(s, p))], || s.psycho.render("shellSidebar", &model, p)),
     )
+}
+
+/// *Find a box*: narrows the list as you type. Esc, or ×, empties it.
+fn search(s: &State, p: &Palette) -> El {
+    let edit = s.sidebar.search();
+    let field = text_input(edit, font::CALLOUT)
+        .single_line()
+        .key("side-search")
+        .color(p.text)
+        .placeholder("Find a box", p.text_tertiary)
+        .caret(p.accent, p.accent.alpha(0.3))
+        .grow(1.0)
+        .min_w(0.0)
+        .label("Find a box")
+        .on_edit(|s: &mut State| s.sidebar.search_mut())
+        .on_input_key(|s: &mut State, ev: &rune::KeyEvent, _: &mut Tx| {
+            let clear = ev.key == Key::Escape && !s.sidebar.search().text.is_empty();
+            if clear {
+                s.sidebar.search_mut().replace_text("");
+            }
+            clear
+        });
+    let mut bar = row()
+        .key("side-search-bar")
+        .w_full()
+        .h(28.0)
+        .px(8.0)
+        .gap(6.0)
+        .center_y()
+        .radius(8.0)
+        .fill(p.selection)
+        .child(icon(&icons::line::SEARCH, 13.0).color(p.text_tertiary))
+        .child(field);
+    if !edit.text.is_empty() {
+        bar = bar.child(
+            el().key("side-search-clear")
+                .size(16.0, 16.0)
+                .center()
+                .radius(8.0)
+                .hover_fill(p.hover)
+                .cursor(Cursor::Pointer)
+                .focusable(true)
+                .role("button")
+                .label("Clear the search")
+                .on_press(|s: &mut State| s.sidebar.search_mut().replace_text(""))
+                .child(icon(&icons::X, 9.0).color(p.text_secondary)),
+        );
+    }
+    bar
 }
 
 /// The drag handle on the sidebar's right edge, a child of the edge's line. Dragging sets the width, an arrow key moves it by

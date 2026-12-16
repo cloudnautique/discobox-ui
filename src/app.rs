@@ -33,6 +33,7 @@ mod services_glue;
 mod settings_glue;
 mod shell_glue;
 mod shells_glue;
+mod sidebar_glue;
 mod task_rail_glue;
 mod terminals_glue;
 mod usage_glue;

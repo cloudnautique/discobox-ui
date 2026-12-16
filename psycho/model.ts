@@ -231,6 +231,19 @@ id: string, title: string,
 error?: string, };
 
 /**
+ * A group of boxes: a repository, a harness, a state or a tag's value.
+ */
+export type BoxGroup = { name: string, kind: GroupKind, 
+/**
+ * How many it has, shown or folded away.
+ */
+count: number, open: boolean, 
+/**
+ * Something in it needs you: a dot on its header when it is folded.
+ */
+needs: boolean, items: Array<BoxItem>, };
+
+/**
  * Header B for a box (§2): one 52-high row. A manager's own header comes with its page.
  */
 export type BoxHeaderModel = { header: WorkspaceHeaderModel, 
@@ -353,7 +366,7 @@ export type BoxStateKind = "working" | "stopped" | "failed";
 /**
  * What a script may ask of the box actions (`Action::Boxes`).
  */
-export type BoxesAction = { "kind": "confirm", key: BoxKey, action: string, } | { "kind": "toggleArchived", } | { "kind": "pickArchived", key: BoxKey, } | { "kind": "pickAllArchived", } | { "kind": "purgePicked", } | { "kind": "start", key: BoxKey, };
+export type BoxesAction = { "kind": "confirm", key: BoxKey, action: string, } | { "kind": "toggleArchived", } | { "kind": "pickArchived", key: BoxKey, } | { "kind": "pickAllArchived", } | { "kind": "purgePicked", } | { "kind": "filterMenu", } | { "kind": "removeFilter", tag?: string, } | { "kind": "clearFilters", } | { "kind": "showAllComputers", } | { "kind": "toggleGroup", name: string, } | { "kind": "start", key: BoxKey, };
 
 /**
  * A run of the briefing sentence: the key facts are `strong`, the rest `text-secondary`.
@@ -626,6 +639,36 @@ export type FileGroup = { group: FileGroupKind, files: Array<ConfigFile>, };
  */
 export type FileGroupKind = "configuredFiles" | "fileOverrides" | "files";
 
+export type FindModel = { 
+/**
+ * Search, a state or tags hide boxes: every section is open and an empty one isn't drawn.
+ */
+narrowed: boolean, 
+/**
+ * The list is narrowed or grouped by the menu: its button is lit.
+ */
+active: boolean, 
+/**
+ * The state filter, as a chip: *Running*, *Needs attention*, *Archived*.
+ */
+state?: string, 
+/**
+ * `key` or `key=value`, a chip each.
+ */
+tags: Array<string>, 
+/**
+ * A box must have every tag (*All:*), or any of them (*Any:*).
+ */
+matchAll: boolean, 
+/**
+ * Nothing matches.
+ */
+empty: boolean, 
+/**
+ * One of several computers is in scope: *Show all computers* may find more.
+ */
+scoped: boolean, };
+
 export type FlowModel = { 
 /**
  * `code` while waiting, `connected` once approved.
@@ -776,6 +819,11 @@ tokenBind: string,
  * Key suffix of the setup card's confirming buttons: the step and every field it shows.
  */
 setupBind: string, };
+
+/**
+ * What a group of boxes is (`Grouping`), for its icon and how its name reads.
+ */
+export type GroupKind = "repository" | "harness" | "state" | "tag";
 
 /**
  * The agent makes the manager: its draft configuration (read-only here), the manager's own
@@ -2178,6 +2226,22 @@ needsUnreadable: boolean,
  * Not asked yet, or the answer hasn't come.
  */
 needsUnread: boolean, managers: Array<ManagerRow>, boxes: Array<TreeBox>, 
+/**
+ * The boxes in groups, instead of Managers and the tree under Boxes.
+ */
+groups: Array<BoxGroup>, 
+/**
+ * Grouped by something else than the managers: there is no Managers section.
+ */
+grouped: boolean, 
+/**
+ * What the Boxes header counts.
+ */
+boxCount: number, find: FindModel, 
+/**
+ * The selected box, when the search or a filter hides it, or just did: it may be listed too.
+ */
+current?: BoxItem, 
 /**
  * MANAGERS and BOXES show their rows. Collapsed, the header keeps its count.
  */

@@ -1,7 +1,9 @@
 //! What the sidebar's brand row opens and the boxes' menus share: the computer switcher, the
-//! pool-resources entries and a box's context menu. The sidebar itself is `shell_sidebar.rs`.
+//! pool-resources entries, the filter and grouping menu and a box's context menu. The sidebar itself is `shell_sidebar.rs`.
 
 use crate::app::{BoxRef, Connection, State};
+use crate::features::sidebar::ActivityFilter;
+use crate::prefs::Grouping;
 use rune::{PopupItem, PopupMenu, Tx};
 
 /// The *Pool resources* entries of the computer menu: one for a single connected computer, one per
@@ -76,6 +78,65 @@ pub fn computers_menu(s: &State, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) 
             _ => {}
         },
         None => {}
+    });
+}
+
+/// The filter menu beside the search field: a state, grouping, and tags.
+pub fn filter_menu(s: &State, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
+    let v = s.view();
+    let mut menu = PopupMenu::new();
+    for f in ActivityFilter::ALL {
+        menu = menu.item(PopupItem::new(format!("filter:{}", f.title()), f.title()).checked(s.sidebar.filter() == f));
+    }
+    // The grouping the list has: a saved *tag* with no tag is the managers' tree.
+    let now = crate::features::sidebar::grouping(&v);
+    let mut group = PopupMenu::new();
+    for g in Grouping::ALL {
+        if g == Grouping::Tag {
+            continue;
+        }
+        group = group.item(PopupItem::new(format!("group:{}", g.key()), g.title()).checked(now == g));
+    }
+    let keys = s.sidebar.tag_keys(&v);
+    let mut by_tag = PopupMenu::new();
+    for k in &keys {
+        let on = now == Grouping::Tag && s.prefs.box_grouping_tag_key.as_deref() == Some(k.as_str());
+        by_tag = by_tag.item(PopupItem::new(format!("grouptag:{k}"), k.clone()).checked(on));
+    }
+    group = group.separator().submenu_enabled("Tag…", by_tag, !keys.is_empty());
+    menu = menu.separator().submenu("Group by", group);
+    let selectors = s.sidebar.tag_selectors(&v);
+    let mut tags = PopupMenu::new()
+        .item(PopupItem::new("tagmode:all", "Match all").checked(s.sidebar.tag_match_all()))
+        .item(PopupItem::new("tagmode:any", "Match any").checked(!s.sidebar.tag_match_all()))
+        .separator();
+    for sel in &selectors {
+        tags =
+            tags.item(PopupItem::new(format!("tag:{sel}"), sel.clone()).checked(s.sidebar.tag_filters().contains(sel)));
+    }
+    menu = menu
+        .separator()
+        .submenu_enabled("Filter by tag…", tags, !selectors.is_empty())
+        .item(PopupItem::new("tags:clear", "Clear tag filters").enabled(!s.sidebar.tag_filters().is_empty()));
+    tx.popup_menu(menu, at, |s: &mut State, picked, _| {
+        let Some(id) = picked else { return };
+        if let Some(f) = id.strip_prefix("filter:") {
+            s.sidebar.set_filter(ActivityFilter::ALL.into_iter().find(|a| a.title() == f).unwrap_or_default());
+        } else if let Some(g) = id.strip_prefix("group:") {
+            if let Some(g) = Grouping::ALL.into_iter().find(|x| x.key() == g) {
+                s.set_grouping(g, None);
+            }
+        } else if let Some(k) = id.strip_prefix("grouptag:") {
+            s.set_grouping(Grouping::Tag, Some(k.to_owned()));
+        } else if let Some(t) = id.strip_prefix("tag:") {
+            s.sidebar.toggle_tag_filter(t);
+        } else if id == "tagmode:all" {
+            s.sidebar.set_tag_match_all(true);
+        } else if id == "tagmode:any" {
+            s.sidebar.set_tag_match_all(false);
+        } else if id == "tags:clear" {
+            s.sidebar.clear_tag_filters();
+        }
     });
 }
 

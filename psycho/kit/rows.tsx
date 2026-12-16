@@ -1,7 +1,7 @@
-import type { Child, UiEvent } from "@rune/ui";
+import type { Child, IconName, UiEvent } from "@rune/ui";
 import { Dot, Light, Pill } from "./indicators";
 import { Note } from "./notes";
-import { CALLOUT_SEMIBOLD, CAPTION, MONO_CAPTION, T } from "./text";
+import { CALLOUT_SEMIBOLD, CAPTION, Label, MONO_CAPTION, T } from "./text";
 
 /** A full-width, indented, or pinned divider. */
 export function Hairline({ variant = "full", indent = 38 }: { variant?: "full" | "indented" | "bottom"; indent?: number }) {
@@ -21,6 +21,45 @@ export function NavRow(p: { k: string; icon: "home" | "inbox" | "sparkles" | "ge
       <text size={13} weight={500} color="text" grow={1} noWrap>{p.label}</text>
       {p.note !== undefined && <text size={11.5} weight={p.hot === true ? 600 : 400} color={p.hot === true ? "accent" : "text-tertiary"} noWrap>{p.note}</text>}
     </row>
+  );
+}
+
+/** The header of a section of a list: its title, then what sits at the right (`children`). With
+ * `fold` the title is a button that opens and shuts the section, with a dot when `needs`. */
+export function SectionHeader(p: { title: string; fold?: { k: string; label: string; open: boolean; needs?: boolean; onPress: () => void }; children?: Child }) {
+  const f = p.fold;
+  return (
+    <row w="full" px={8} pt={10} pb={2} gap={6} align="center">
+      {f === undefined
+        ? <row grow={1}><Label>{p.title}</Label></row>
+        : (
+          <row key={f.k} gap={6} align="center" grow={1} role="button" label={f.label} cursor="pointer" focusable onPress={f.onPress}>
+            <icon size={10} color="text-tertiary">{f.open ? ("chevron-down" as const) : ("chevron-right" as const)}</icon>
+            <Label>{p.title}</Label>
+            {f.needs === true && <Dot color="accent" size={6} />}
+          </row>
+        )}
+      {p.children}
+    </row>
+  );
+}
+
+/** The header of a group of rows: its icon, its name (a repository's owner lighter) and its count.
+ * With `onPress` it folds the group; without, the group is open and the header only names it. */
+export function GroupRow(p: { k: string; glyph: IconName; owner: string; name: string; count: number; open: boolean; needs: boolean; onPress?: () => void }) {
+  const folded = !p.open;
+  const label = `${p.owner}${p.name}, ${p.count} ${p.count === 1 ? "box" : "boxes"}${folded && p.needs ? ", needs you" : ""}`;
+  return (
+    <semantics expanded={p.open}>
+      <row key={p.k} w="full" h={26} px={8} gap={6} align="center" radius={8} label={label}
+        {...(p.onPress !== undefined ? { role: "button" as const, cursor: "pointer" as const, focusable: true, hover: "hover" as const, onPress: p.onPress } : { role: "heading" as const })}>
+        {p.onPress !== undefined && <icon size={10} color="text-tertiary">{p.open ? ("chevron-down" as const) : ("chevron-right" as const)}</icon>}
+        <icon size={12} color="text-secondary">{p.glyph}</icon>
+        <rich {...T.caption} noWrap truncate grow={1} minW={0}>{[p.owner, { text: p.name, weight: 600, color: "text" }]}</rich>
+        {folded && p.needs && <Dot color="accent" size={6} />}
+        <text {...T.caption} color="text-tertiary" noWrap>{p.count}</text>
+      </row>
+    </semantics>
   );
 }
 

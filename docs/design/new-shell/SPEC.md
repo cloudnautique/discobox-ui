@@ -47,7 +47,8 @@ Prototype: `shell.tsx`. Width 232. The window's only sidebar (the classic one is
 **Layout, top to bottom**
 
 1. Brand row: a dot, *Discobox*, and the computer's label (*Demo* in demo).
-2. *Home*, then *Work* (the work inbox, §5a).
+2. *Home*, then *Work* (the work inbox, §5a), and under them the search field *Find a box* with the filter menu's button
+   (*Filter and group boxes*), then a chip for each filter that is on (*Finding a box*, below).
 3. A scrolling tree:
    - **Needs you.** Section title *Needs you · <n>* (or *Needs you* at zero), with *All* that
      opens the Inbox. One row per pending approval: accent bar, `approvalShort` (*Approve GitHub
@@ -90,7 +91,33 @@ refused sign-in*) is not ported; there is no *Classic view*: the classic window 
   ink when running, a ring when stopped.
 - A box's context menu is the classic one (`contextMenu` host node).
 
-**Keys**: ⌘K (Ctrl+Shift+K elsewhere) opens the chooser, which is the sidebar's search.
+**Finding a box**
+
+- *Find a box* narrows Managers, Boxes and Archived in place as you type: every word, in any
+  order and case, must be in the box's name, id, repository, branch, description, harness, model,
+  tag values or its computer's name. × or Esc empties it. *Needs you* is never narrowed.
+- The menu has a state (*All boxes*, *Running*, *Needs attention*, *Archived*), *Group by*, and
+  *Filter by tag…* (*Match all* or *Match any*; `key` is any value, `key=value` that one) with
+  *Clear tag filters*. The state and each tag show as chips with ×, the tags after *All:* or
+  *Any:*. *Needs attention* is a failure, a waiting request, or a light that says so.
+- While the list is narrowed every section, manager and group is open and can't be folded, and a
+  manager stays for a worker that matches. Empty ones aren't drawn, except the section with "+"
+  (*Managers · 0*), so a new manager can always be started.
+  The selected box is pinned under *Current box* when it is hidden. Selecting another box from
+  there keeps *Current box* in place, with that box, until the search or a filter changes, so
+  the rows don't move under the pointer. Nothing found: *No matching boxes*, *Clear filters*, and
+  *Show all computers* when one of several is in scope.
+- *Group by* is *Parent box* by default: the tree of this section. *Repository*, *Harness*,
+  *State* and *Tag…* put every box, managers and workers too, in groups under *Boxes*, each with
+  its count and folded from its header; *None* is one flat list. There is no Managers section
+  then, and its "+" is on Boxes. The grouping and folded groups are kept in the
+  preferences; the search and filters are not.
+- The arrow keys, ranges and Archived's *Select all* and *Purge <n>* act only on what is drawn.
+  The arrow keys reach the pinned *Current box*; an action on every listed box never includes it
+  (`Listing::matching`). A tick that a filter hides is kept, and is not counted or purged until it
+  shows again.
+
+**Keys**: ⌘K (Ctrl+Shift+K elsewhere) opens the chooser, which jumps to a box anywhere.
 Ctrl+⌘S (Ctrl+Shift+B) hides and shows the sidebar. ⌘R (Ctrl+Shift+R) refreshes.
 
 **Data**
@@ -800,14 +827,17 @@ tab shows and its cards still answer.
 | `panelCorner` | `topLeft`, `topRight`, `bottomLeft`, `bottomRight` | `topRight` | |
 | `inspectorCompactRail` | bool | true | The services rail while the panel isn't docked (§3) |
 | `inspectorSection` | `services`, `box` | `services` | Where *Toggle Inspector* expands; `tags` reads as `box` |
+| `boxGrouping` | `parent`, `repository`, `harness`, `state`, `tag`, `none` | `parent` | §1. The classic window wrote `repository`, its default, into every file, so `repository` counts only with `boxGroupingChosen` |
+| `boxGroupingChosen` | bool | false | The grouping was picked from the menu |
+| `boxGroupingTagKey` | string | none | The tag *Group by › Tag…* uses |
+| `collapsedComputerRepositoryGroups` | list | empty | Folded groups: `<computer or all>\n<grouping>\n<tag key>\n<group>`. The tag key is empty unless the grouping is `tag` |
 
 The open/tucked state isn't persisted.
 
 **Retired keys.** `shellLayout` and `shellLayoutChosen` belonged to the classic window, which is
 removed. A file that still has them loads (they are ignored and dropped on the next save), and
 `--classic` and `--new-shell` are accepted and ignored, so launchers that pass them still start
-the one window. `inspectorOpen` (now `panelDocked`), `boxGrouping`,
-`boxGroupingTagKey`, `sidebarComputersExpanded`, `collapsedComputerRepositoryGroups`,
+the one window. `inspectorOpen` (now `panelDocked`), `sidebarComputersExpanded`,
 `harnessUsageExpanded` and `harnessUsageShelfHeight` went with it, and are ignored the same way.
 
 ## 13. Slices
