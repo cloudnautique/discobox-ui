@@ -150,6 +150,16 @@ public: boolean,
  */
 bind: string, };
 
+export type ApprovalCount = { 
+/**
+ * *Approvals (2)*, or *Approval inbox unavailable* when a computer refused to list them.
+ */
+title: string, 
+/**
+ * Some request waits for an answer.
+ */
+waiting: boolean, };
+
 /**
  * What a person can do to the approval queue (from the views).
  */
@@ -237,6 +247,10 @@ sub: string,
  */
 details: boolean, pills: PillBar, 
 /**
+ * The row under the header while the box isn't running.
+ */
+state?: BoxState, 
+/**
  * A manager's status and tabs, when this box is a manager.
  */
 manager?: ManagerHeader, 
@@ -306,6 +320,14 @@ tags: Array<string>, avatar: Avatar, };
  * A box's identity: the computer it is on and its id. Every box action names one.
  */
 export type BoxKey = { host: string, box: string, };
+
+/**
+ * `StoppedBoxBar` (UX-SPEC §1.3) as a row of header B: how a start is going, why the box's
+ * repository never reached it, or that it is stopped.
+ */
+export type BoxState = { kind: BoxStateKind, title: string, detail: string, };
+
+export type BoxStateKind = "working" | "stopped" | "failed";
 
 /**
  * What a script may ask of the box actions (`Action::Boxes`).
@@ -439,6 +461,27 @@ export type ConfigFile = { key: string, path?: string, content?: string, };
 export type ConnectButton = { title: string, enabled: boolean, };
 
 export type ConnectionKind = "remote" | "socket" | "http";
+
+/**
+ * The active computer, while it isn't connected.
+ */
+export type ConnectionNews = { host: string, 
+/**
+ * The server it was drawn for (`Host::server_key`): Reconnect carries it back.
+ */
+server: string, 
+/**
+ * Key suffix of Reconnect (`ui::bound::suffix`): the computer, its server and its name.
+ */
+bind: string, name: string, 
+/**
+ * *Connecting…*, *Disconnected* (UX-SPEC §2.17).
+ */
+badge: string, 
+/**
+ * The app is connecting, or will try again by itself.
+ */
+trying: boolean, };
 
 export type ConnectionRow = { id: string, 
 /**
@@ -1971,7 +2014,7 @@ export type SetupTarget = "harnesses" | "credentials" | "settings";
 /**
  * What a script may ask of the shell (`Action::Shell`).
  */
-export type ShellAction = { "what": "home", } | { "what": "newManager", } | { "what": "review", host: string, kind: string, id: string, } | { "what": "menu", } | { "what": "computerMenu", } | { "what": "setup", target: SetupTarget, } | { "what": "managerTab", tab: ManagerTab, } | { "what": "workerTab", tab: WorkerTab, } | { "what": "openPanel", tab: PanelTab, } | { "what": "togglePanel", } | { "what": "toggleInspector", } | { "what": "dockPanel", docked: boolean, } | { "what": "panelBoxMenu", } | { "what": "harnessesTab", tab: HarnessTab, };
+export type ShellAction = { "what": "home", } | { "what": "newManager", } | { "what": "review", host: string, kind: string, id: string, } | { "what": "menu", } | { "what": "computerMenu", } | { "what": "setup", target: SetupTarget, } | { "what": "managerTab", tab: ManagerTab, } | { "what": "workerTab", tab: WorkerTab, } | { "what": "openPanel", tab: PanelTab, } | { "what": "togglePanel", } | { "what": "toggleInspector", } | { "what": "dockPanel", docked: boolean, } | { "what": "panelBoxMenu", } | { "what": "harnessesTab", tab: HarnessTab, } | { "what": "toggleSidebar", } | { "what": "refresh", } | { "what": "toggleShells", key: BoxKey, } | { "what": "newShell", key: BoxKey, } | { "what": "reloadTerminals", } | { "what": "reconnect", host: string, server: string, };
 
 export type ShellSidebarModel = { 
 /**
@@ -2044,6 +2087,32 @@ animate: boolean,
 width: number, };
 
 /**
+ * *New shell*, or *Shells · N* once the box has some.
+ */
+export type ShellsControl = { 
+/**
+ * The box it acts on.
+ */
+key: BoxKey, 
+/**
+ * Key suffix of the button (`ui::bound::suffix`): that box.
+ */
+bind: string, 
+/**
+ * The box has shells: the button shows or hides them. Otherwise it opens the first, which is
+ * another action under another key.
+ */
+any: boolean, title: string, enabled: boolean, 
+/**
+ * A shell is being opened or closed: a spinner beside the button.
+ */
+busy: boolean, 
+/**
+ * Why it is off.
+ */
+help?: string, };
+
+/**
  * A shortcut pressed directly.
  */
 export type Shortcut = { title: string, 
@@ -2094,6 +2163,20 @@ state: string,
  * What was settled, when it is.
  */
 value: string, };
+
+export type StatusBarModel = { approvals: ApprovalCount, 
+/**
+ * A chord waiting for its second key: `ctrl+a  S…   Esc to cancel`.
+ */
+hint?: string, 
+/**
+ * Reads are paused or manual: *Manual refresh*, *Details paused*, *Usage paused*.
+ */
+refreshOverride?: string, 
+/**
+ * The open box's shells, while its terminal shows.
+ */
+shells?: ShellsControl, connection?: ConnectionNews, };
 
 export type Step = { 
 /**
