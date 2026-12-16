@@ -1,6 +1,6 @@
 //! Which managers get a card on Home and in what order (Act 5 SPEC, rule 4). Order and card-or-line
 //! are decided when Home opens, and change during a visit only when a manager starts to need you,
-//! or a manager comes or goes.
+//! or a manager comes or goes. A report read after Home opened gives its manager a card, in place.
 
 use std::collections::HashSet;
 
@@ -63,7 +63,8 @@ fn fresh(facts: &[Facts]) -> Arrangement {
     }
 }
 
-/// Keeps `before` unless a manager came, went or started to need you.
+/// Keeps `before` unless a manager came, went or started to need you. A manager whose report was
+/// read since (its folder is read after Home opens) gets a card where it stands.
 pub fn arrange(before: Option<&Arrangement>, facts: &[Facts]) -> Arrangement {
     let Some(before) = before else { return fresh(facts) };
     let now: HashSet<&Key> = facts.iter().map(|f| &f.key).collect();
@@ -72,7 +73,13 @@ pub fn arrange(before: Option<&Arrangement>, facts: &[Facts]) -> Arrangement {
     if !same_set || started {
         return fresh(facts);
     }
-    Arrangement { needing: facts.iter().filter(|f| f.needs).map(|f| f.key.clone()).collect(), ..before.clone() }
+    let mut cards = before.cards.clone();
+    cards.extend(facts.iter().filter(|f| f.reported).map(|f| f.key.clone()));
+    Arrangement {
+        order: before.order.clone(),
+        cards,
+        needing: facts.iter().filter(|f| f.needs).map(|f| f.key.clone()).collect(),
+    }
 }
 
 #[cfg(test)]
@@ -158,6 +165,25 @@ mod tests {
         // Still needing you on the next build changes nothing; neither does no longer needing you.
         assert_eq!(arrange(Some(&later), &facts(true)), later);
         assert_eq!(arrange(Some(&later), &facts(false)).order, later.order);
+    }
+
+    #[test]
+    fn a_report_read_after_home_opened_gives_a_card_in_place() {
+        let facts = |c: bool| {
+            [
+                f("a", false, true, false),
+                f("b", false, false, false),
+                f("c", false, false, c),
+                f("d", false, false, false),
+            ]
+        };
+        let first = arrange(None, &facts(false));
+        let c: Key = ("h".into(), "c".into());
+        assert!(!first.card(&c));
+        let later = arrange(Some(&first), &facts(true));
+        assert!(later.card(&c), "the report gives it a card");
+        assert_eq!(later.order, first.order, "where it stood");
+        assert!(!later.card(&("h".into(), "b".into())));
     }
 
     #[test]

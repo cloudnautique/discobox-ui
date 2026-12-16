@@ -200,3 +200,28 @@ fn the_arrangement_is_kept_for_the_visit() {
     s.tick(3.0);
     assert!(s.home.managers().is_none(), "forgotten when Home is left");
 }
+
+/// A quiet manager whose folder is read after Home opened, with a report written since the last
+/// visit, becomes a card where it stands (review #106 H1).
+#[test]
+fn a_report_read_after_the_first_tick_gives_its_manager_a_card() {
+    let mut s = six_managers();
+    let now = s.now;
+    s.tick(now);
+    s.home.set_since(Some(now - 3_600.0));
+    s.tick(now + 1.0);
+    let quiet = |s: &State| {
+        let m = super::home::model(s, 1500.0, false);
+        m.managers.iter().find(|g| g.name == "docs-manager").map(|g| g.quiet)
+    };
+    assert_eq!(quiet(&s), Some(true), "no report read yet");
+    let before: Vec<String> = super::home::model(&s, 1500.0, false).managers.iter().map(|g| g.name.clone()).collect();
+    let target = BoxRef::new("demo", "docs-manager");
+    let generation = s.host("demo").unwrap().generation();
+    let reply = crate::features::managers::Managers::reply_at_for_test(&target, generation, "r.md", Some(now - 60.0));
+    s.apply(crate::app::Msg::Managers(Box::new(reply)), now + 2.0);
+    s.tick(now + 3.0);
+    assert_eq!(quiet(&s), Some(false), "the report gives it a card");
+    let after: Vec<String> = super::home::model(&s, 1500.0, false).managers.iter().map(|g| g.name.clone()).collect();
+    assert_eq!(after, before, "in the same order");
+}
