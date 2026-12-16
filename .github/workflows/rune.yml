@@ -61,7 +61,7 @@ jobs:
       - run: rustc --version
       - run: cargo fmt --check
 
-  # Type-check the TSX views against the bindings generated from Rust (psycho/model.ts).
+  # Type-check the TSX views against the bindings generated from Rust (psycho/model/).
   # The test job checks that the committed bindings match the Rust types.
   scripts:
     needs: changes
@@ -214,7 +214,7 @@ jobs:
           # Linux and macOS must run the parity tests; a Windows runner may have no adapter.
           RUNE_ALLOW_NO_GPU: ${{ runner.os == 'Windows' && '1' || '' }}
         run: cargo test --locked --offline --profile ci
-      # The tests regenerate psycho/model.ts from the Rust types (ts-rs). A difference means the
+      # The tests regenerate psycho/model/ from the Rust types (ts-rs). A difference means the
       # committed bindings, and so the `scripts` job's type-check, are stale.
       - name: Check the generated script bindings
         if: runner.os == 'Linux'

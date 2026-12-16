@@ -76,7 +76,7 @@ objc2-user-notifications = { version = "0.3.2", default-features = false, featur
 keyring = { version = "3.6.3", features = ["apple-native"] }
 
 [dev-dependencies]
-# Writes the script boundary types to psycho/model.ts (`cargo test export_bindings`); tests only.
+# Writes the script boundary types to psycho/model/ (`cargo test export_bindings`); tests only.
 ts-rs = "11"
 # Finds out whether a graphics library can be loaded before wgpu is asked to use one (`ui/parity.rs`).
 libloading = "0.8"

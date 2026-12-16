@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 /// What a manager's header adds to header B.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ManagerHeader {
     /// `managerStatus`, under the name: *Stopped*, *Waiting for you* or *Watching*.
@@ -27,7 +27,7 @@ pub struct ManagerHeader {
 
 /// A worker on the Overview.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct WorkerRow {
     pub item: BoxItem,
@@ -38,7 +38,7 @@ pub struct WorkerRow {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ManagerPageModel {
     /// Overview, Reports or Jobs.
@@ -73,7 +73,7 @@ pub struct ManagerPageModel {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ReportRow {
     pub path: String,
@@ -84,7 +84,7 @@ pub struct ReportRow {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ReportView {
     pub path: String,
@@ -99,7 +99,7 @@ pub struct ReportView {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct LatestReport {
     pub title: String,
@@ -111,7 +111,7 @@ pub struct LatestReport {
 
 /// One wake the manager has set.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct JobRow {
     pub title: String,
@@ -124,7 +124,7 @@ pub struct JobRow {
 
 /// One line of the panel's Activity: what the manager wrote, when.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ActivityLine {
     pub when: String,
@@ -345,7 +345,7 @@ pub fn page(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ManagerPageModel
 
 /// What a script may ask of a manager's pages (`Action::Managers`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum ManagersAction {
     Tab {

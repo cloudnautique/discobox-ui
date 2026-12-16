@@ -15,7 +15,7 @@ use std::hash::{Hash, Hasher};
 
 /// A menu button on the sheet. Each opens a Rust popup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/newBox.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum NewBoxPicker {
     Computer,
@@ -41,7 +41,7 @@ impl NewBoxPicker {
 
 /// A menu button: what it shows and whether it can be pressed.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/newBox.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct NewBoxMenuButton {
     pub title: String,
@@ -49,7 +49,7 @@ pub struct NewBoxMenuButton {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/newBox.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct NewBoxManager {
     pub menu: NewBoxMenuButton,
@@ -60,7 +60,7 @@ pub struct NewBoxManager {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/newBox.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct NewBoxSecrets {
     /// The card is open.
@@ -73,7 +73,7 @@ pub struct NewBoxSecrets {
 
 /// The pool's readings under Details.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/newBox.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct NewBoxReadings {
     pub memory: String,
@@ -82,7 +82,7 @@ pub struct NewBoxReadings {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/newBox.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct NewBoxResources {
     /// The one-line health: `12.0 GiB data disk available`, `Pool cannot accept a new box`, …
@@ -103,7 +103,7 @@ pub struct NewBoxResources {
 
 /// Why Create is unavailable, when the health line doesn't already say so.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/newBox.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct NewBoxStatus {
     pub reason: String,
@@ -112,7 +112,7 @@ pub struct NewBoxStatus {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/newBox.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct NewBoxModel {
     /// The window's height, which the form's height follows.
@@ -357,7 +357,7 @@ pub fn model(s: &State, d: &NewBox, window_height: f32) -> NewBoxModel {
 
 /// What a script may ask of the New box sheet (`Action::NewBox`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/newBox.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum NewBoxAction {
     Close {},

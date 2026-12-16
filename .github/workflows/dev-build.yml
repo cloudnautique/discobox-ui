@@ -49,7 +49,7 @@ jobs:
         id: meta
         run: |
           sha=$(git rev-parse --short=7 HEAD)
-          model=$(shasum -a 256 psycho/model.ts | cut -c1-8)
+          model=$(export LC_ALL=C; cat psycho/model.ts psycho/model/*.ts | shasum -a 256 | cut -c1-8)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "Building Discobox Dev from $sha (psycho/model.ts $model)" >> "$GITHUB_STEP_SUMMARY"
       - run: rustc --version

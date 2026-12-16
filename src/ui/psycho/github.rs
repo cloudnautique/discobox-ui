@@ -6,7 +6,7 @@ use crate::settings::Settings;
 use serde::Serialize;
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/github.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct AccountRow {
     pub id: String,
@@ -34,7 +34,7 @@ pub struct AccountRow {
 
 /// One of the person's GitHub Apps, as a row.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/github.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct AppRow {
     pub client_id: String,
@@ -64,7 +64,7 @@ pub struct AppRow {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/github.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct FlowModel {
     /// `code` while waiting, `connected` once approved.
@@ -95,7 +95,7 @@ pub struct FlowModel {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/github.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct EndedBanner {
     /// The first login that ended, and how many have.
@@ -110,7 +110,7 @@ pub struct EndedBanner {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/github.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubModel {
     /// The setup card's step: `start`, `device` or `install`; `closed` when the card is shut.

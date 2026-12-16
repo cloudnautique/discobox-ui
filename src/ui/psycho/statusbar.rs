@@ -7,7 +7,7 @@ use crate::ui::bound::suffix;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/statusBar.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalCount {
     /// *Approvals (2)*, or *Approval inbox unavailable* when a computer refused to list them.
@@ -18,7 +18,7 @@ pub struct ApprovalCount {
 
 /// *New shell*, or *Shells · N* once the box has some.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/statusBar.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ShellsControl {
     /// The box it acts on.
@@ -40,7 +40,7 @@ pub struct ShellsControl {
 
 /// The active computer, while it isn't connected.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/statusBar.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionNews {
     pub host: String,
@@ -56,7 +56,7 @@ pub struct ConnectionNews {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/statusBar.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct StatusBarModel {
     pub approvals: ApprovalCount,
@@ -143,7 +143,7 @@ fn shells(s: &State) -> Option<ShellsControl> {
 
 /// What a script may ask of the bar at the window's foot (`Action::StatusBar`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/statusBar.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum StatusBarAction {
     /// Shows or hides the sidebar.

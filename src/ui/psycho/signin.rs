@@ -8,7 +8,7 @@ use crate::features::shell::Page;
 use serde::Serialize;
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harness.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct SignInModel {
     /// The harness: *Claude Code*.

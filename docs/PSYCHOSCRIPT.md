@@ -10,7 +10,7 @@ view, and what has moved so far.
 ```
 Rust model types (src/ui/psycho/<view>.rs)
   ├─ serde Serialize ──► Data::from_json ──► the JS object passed to <view>(view, model)
-  ├─ ts-rs (tests) ────► psycho/model.ts ───► tsc -p psycho checks the .tsx files
+  ├─ ts-rs (tests) ────► psycho/model/*.ts ─► tsc -p psycho checks the .tsx files
   └─ serde Deserialize ◄─ RootAction::decode ◄ send.<area>({ op: "…", … }) from psycho/send.ts
 ```
 
@@ -93,7 +93,7 @@ Edit `psycho/**/*.tsx` and save: the window redraws in a few milliseconds and ke
 A save that doesn't compile keeps the last working view and logs the error to the terminal.
 Started without `--psycho-dir`, it runs its built-in scripts and says so under the sidebar.
 
-**Type-check with only Node.** `psycho/model.ts` (the Rust types) and `psycho/rune.d.ts` are
+**Type-check with only Node.** `psycho/model/` (the Rust types, one file per area, re-exported by `psycho/model.ts`) and `psycho/rune.d.ts` are
 committed, so your editor gets types and completion from them, and:
 
 ```sh
@@ -101,13 +101,13 @@ npx -p typescript@5.9.3 tsc -p psycho
 ```
 
 **Keep the build and your checkout together.** The build compares your folder's
-`psycho/model.ts` with the one it was built from, at start and after every reload. When they
+`psycho/model.ts` and `psycho/model/` with the ones it was built from, at start and after every reload. When they
 differ it says "This build doesn’t match your scripts…" under the sidebar, with both hashes.
 Your scripts may then use fields this build doesn't send. Build Discobox Dev for your commit.
 
 **What still needs Rust.** A script sees only the model Rust sends and can only ask for the
 `Action`s Rust accepts. New data, a new action or a new host node is a Rust change: someone with
-the toolchain makes it, regenerates `model.ts` with `cargo test`, and then a new Discobox Dev
+the toolchain makes it, regenerates `psycho/model/` with `cargo test`, and then a new Discobox Dev
 build has it. Push a branch with your TSX changes and CI runs the Rust side (parity, bindings,
 build). Once a view is in TSX its Rust version is gone, so a visual change needs no Rust change;
 the `scene_*` tests check what the view says and offers, not how it looks.
@@ -120,7 +120,7 @@ and don't hand it to users.
 
 | Check | Where |
 | --- | --- |
-| `psycho/model.ts` matches the Rust types | `cargo test` regenerates it (ts-rs); CI fails on `git diff` |
+| `psycho/model/*.ts` match the Rust types | `cargo test` regenerates them (ts-rs) and `generated_types_are_current` fails if they had to change, so a run after changing a type fails once; CI also fails on `git diff` |
 | Scripts type-check against it | `npx -p typescript@5.9.3 tsc -p psycho` (CI `scripts` job) |
 | `psycho/rune.d.ts` (hand-written) matches the engine | `rune_types_match_the_engine`: every declared prop is one rune-psychoscript reads, and host nodes accept exactly their declared props |
 | Unknown props fail | strict props in debug and CI builds |
@@ -189,16 +189,17 @@ nodes).
    ignore extra fields.
 2. Handle it in that area's `apply`, which must compile without a catch-all arm. Name the target by
    key and check again what the view disables.
-3. Run `cargo test` (regenerates `model.ts`) and call `send.<area>({ op: "close" })` from the TSX.
+3. Run `cargo test` (regenerates the area's `psycho/model/<area>.ts`) and call `send.<area>({ op: "close" })` from the TSX.
 
 Only a **new area** touches shared files: one line in `Action` or `SettingsAction` and one in its
-`apply` (`src/ui/psycho/action.rs`), and one sender in `psycho/send.ts`.
+`apply` (`src/ui/psycho/action.rs`), one sender in `psycho/send.ts`, and one
+re-export in `psycho/model.ts`.
 
 ## Porting a view
 
 1. Add the model types and a `model(s, …)` builder in `src/ui/psycho/<view>.rs`, deriving
    `Serialize` + `Hash` and `ts_rs::TS` under `cfg_attr(test, …)` with
-   `export_to = "../psycho/model.ts"`. Add its requests as the
+   `export_to = "../psycho/model/<area>.ts"`. Add its requests as the
    area's action enum, with an `apply` that re-checks them (above).
 2. Write `psycho/<view>/view.tsx`, export it from `psycho/init.tsx` and add it to `VIEWS`. Keep
    UI copy verbatim from the Rust view.
@@ -210,7 +211,7 @@ Only a **new area** touches shared files: one line in `Action` or `SettingsActio
    `parity_*` tests, and keep `scene_*` tests (names and roles per state) and behaviour tests
    that press the view's controls. Pixel parity gates only the move; afterwards the script is
    free to change how the view looks.
-6. Run `cargo test` (regenerates `model.ts`), then `tsc -p psycho`. Commit `model.ts`.
+6. Run `cargo test` (regenerates `psycho/model/`), then `tsc -p psycho`. Commit `psycho/model/`.
 
 ## Status
 

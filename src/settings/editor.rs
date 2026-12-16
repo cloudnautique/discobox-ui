@@ -5,7 +5,7 @@ use super::*;
 // ---- the connection editor ------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts", rename = "ConnectionKind"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts", rename = "ConnectionKind"))]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
     Remote,

@@ -19,7 +19,32 @@ pub(super) fn sources() -> Sources {
     embedded()
 }
 
-/// What a Discobox Dev build says when the scripts folder's `model.ts` (written by `cargo test`
+/// The types the built-in scripts were checked against: `model.ts`, then each area's file in path
+/// order. `cat psycho/model.ts psycho/model/*.ts` prints the same.
+#[cfg(any(test, feature = "psycho-dev"))]
+pub(crate) fn built_model() -> String {
+    let model = |path: &str| path == "model.ts" || path.starts_with("model/");
+    EMBEDDED.iter().filter(|(path, _)| model(path)).map(|(_, text)| *text).collect()
+}
+
+/// [`built_model`] of a scripts folder, or `None` when it has no `model.ts`.
+#[cfg(any(test, feature = "psycho-dev"))]
+pub(crate) fn disk_model(dir: &std::path::Path) -> Option<String> {
+    let mut model = std::fs::read_to_string(dir.join("model.ts")).ok()?;
+    let mut areas: Vec<_> = std::fs::read_dir(dir.join("model"))
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| path.extension().is_some_and(|e| e == "ts"))
+        .collect();
+    areas.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+    for path in areas {
+        model.push_str(&std::fs::read_to_string(path).unwrap_or_default());
+    }
+    Some(model)
+}
+
+/// What a Discobox Dev build says when the scripts folder's model (written by `cargo test`
 /// from the Rust types) isn't the one built in: the scripts may use fields this build doesn't
 /// send, or miss ones it does.
 #[cfg(any(test, feature = "psycho-dev"))]
@@ -87,9 +112,7 @@ pub(super) mod dev {
         if !dir.join("init.tsx").is_file() {
             return Some((format!("{} has no init.tsx, so the built-in scripts are running.", dir.display()), true));
         }
-        let built = super::super::EMBEDDED.iter().find(|(path, _)| *path == "model.ts").map_or("", |(_, text)| text);
-        let disk = std::fs::read_to_string(dir.join("model.ts")).ok();
-        super::model_mismatch(built, disk.as_deref()).map(|text| (text, true))
+        super::model_mismatch(&super::built_model(), super::disk_model(&dir).as_deref()).map(|text| (text, true))
     }
 
     /// Logs the first render after each hot reload, with its compile and swap times.

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 /// One of the check's four steps.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnesses.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct CheckStep {
     pub title: String,
@@ -24,7 +24,7 @@ pub struct CheckStep {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnesses.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HarnessCard {
     pub host: String,
@@ -60,7 +60,7 @@ pub struct HarnessCard {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnesses.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HarnessesPageModel {
     pub tab: HarnessTab,
@@ -90,7 +90,7 @@ pub struct HarnessesPageModel {
 
 /// One quota window of a limit card.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnesses.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct LimitWindow {
     /// *5-hour window*, *Weekly*, or the window's own title.
@@ -107,7 +107,7 @@ pub struct LimitWindow {
 
 /// One harness that reports usage.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnesses.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct LimitCard {
     pub name: String,
@@ -123,7 +123,7 @@ pub struct LimitCard {
 
 /// A harness with nothing to show, and whether it still needs setting up.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnesses.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct NoUsage {
     pub name: String,
@@ -135,7 +135,7 @@ pub struct NoUsage {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnesses.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct UsagePageModel {
     pub cards: Vec<LimitCard>,
@@ -307,7 +307,7 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool, width: f32) -> Harnesses
 /// What a script may ask of the Harnesses page (`Action::Harnesses`). A check or a sign-in is the
 /// feature's own (`Action::Harness`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnesses.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum HarnessesAction {
     Tab {

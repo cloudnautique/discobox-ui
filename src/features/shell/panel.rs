@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 /// The panel's sections (§3). Workers and Activity are a manager's.
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/panel.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum PanelTab {
     #[default]
