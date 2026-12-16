@@ -9,6 +9,10 @@ pub fn pane(s: &State, p: &Palette) -> El {
     browser(s, false, p)
 }
 
+pub fn task_pane(s: &State, p: &Palette) -> El {
+    browser(s, true, p)
+}
+
 fn browser(s: &State, compact: bool, p: &Palette) -> El {
     let b = &s.files;
     let mut toolbar = row()
@@ -87,6 +91,8 @@ fn browser(s: &State, compact: bool, p: &Palette) -> El {
     if b.entries.is_empty() {
         let message = if b.loading {
             "Opening source folder…"
+        } else if b.is_saved() {
+            "This folder was empty."
         } else if b.error.is_some() || b.identity().is_none() {
             "Files unavailable"
         } else {
@@ -107,7 +113,7 @@ fn browser(s: &State, compact: bool, p: &Palette) -> El {
                     widgets::button("files-retry", "Try Again", false, p)
                         .on_press(|s: &mut State| s.load_files(s.files.directory().clone())),
                 );
-        } else if b.identity().is_none() {
+        } else if b.identity().is_none() && !b.is_saved() {
             empty = empty.child(text("Start this box to open its files.").font(font::CALLOUT).color(p.text_secondary));
         } else if b.can_transfer() {
             let hint = if compact { "Files are copied to this box." } else { "Files are copied to the selected box." };
@@ -190,7 +196,9 @@ fn browser(s: &State, compact: bool, p: &Palette) -> El {
             .child(el().grow(1.0))
             .child(
                 text(b.receipt.clone().unwrap_or_else(|| {
-                    if !b.can_transfer() {
+                    if b.is_saved() {
+                        "Saved file listing · Read only".into()
+                    } else if !b.can_transfer() {
                         String::new()
                     } else if native_drag() {
                         "Drag in to upload · Drag out to save".into()
@@ -239,7 +247,8 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
         .hover_fill(p.hover)
         .role("row")
         .checked(active)
-        .focusable(true)
+        .focusable(!s.files.is_saved())
+        .disabled(s.files.is_saved())
         .label(entry.name.clone())
         .on_press(move |s: &mut State, tx: &mut Tx| {
             let mods = tx.mods();

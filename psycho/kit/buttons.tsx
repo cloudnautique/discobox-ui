@@ -6,7 +6,7 @@ type ButtonBase = { key: string; disabled?: boolean };
 type ButtonProps = ButtonBase & (
   | { variant?: "compact" | "prominent"; title: string; onPress: Press; help?: string; opacity?: number }
   | { variant: "menu"; title: string; onPress: Press; opacity?: number }
-  | { variant: "icon"; glyph: IconName; help: string; onPress: Press }
+  | { variant: "icon"; glyph: IconName; help: string; onPress: Press; on?: boolean }
   | { variant: "rail"; glyph: IconName; label: string; help: string; caption?: string; onPress: Press }
   | { variant: "primary" | "secondary" | "ghost"; title: string; onPress?: Press; help?: string; label?: string }
 );
@@ -15,9 +15,9 @@ type ButtonProps = ButtonBase & (
 export function Button(p: ButtonProps) {
   if (p.variant === "icon") {
     return (
-      <row key={p.key} w={26} h={24} center radius={5} hover="hover" cursor="pointer" focusable role="button"
+      <row key={p.key} w={26} h={24} center radius={5} {...(p.on === true ? { fill: "selection" as const } : {})} hover="hover" cursor="pointer" focusable role="button"
         label={p.help} help={p.help} disabled={p.disabled === true} onPress={p.onPress}>
-        <icon size={15} color="text-secondary">{p.glyph}</icon>
+        <icon size={15} color={p.on === true ? "text" : "text-secondary"}>{p.glyph}</icon>
       </row>
     );
   }

@@ -13,6 +13,7 @@ stay in the view. Put styled reusable pieces and their named variants here.
 | `notes.tsx` | `Note`, `Warning`, `StateNote` |
 | `indicators.tsx` | `Pill`, `Dot`, `Light`, `ActivityMarker`, `Badge`, `StatusBadge` |
 | `rows.tsx` | `NavRow`, `SelectableRow`, `Fact`, `ProgressRow`, `Header`, `Hairline`, `FirstRunStep`, `SetupStep`, `CheckRow`, `UsageMeter`, `ItemRow` |
+| `tabs.tsx` | `TabBar` |
 | `empty.tsx` | `Empty` |
 | `feed.tsx` | `OutcomeRow` |
 | `lines.tsx` | `QuietLine`, `ChevronRow` |

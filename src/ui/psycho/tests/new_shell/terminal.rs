@@ -55,8 +55,9 @@ fn the_box_header_drags_the_window_without_taking_its_controls_presses() {
     let mut rt = runtime(open_box("demo-ui"));
     rt.frame(0.5);
     let _ = rt.take_titlebar_action();
-    // A bare part of the header: between the tabs and the pill bar.
-    let (x, y) = (595.0, 26.0);
+    // A bare part of the header: between the tabs (and *Show tasks*) and the pill bar.
+    let [left, _, w, _] = rect_of(&rt, "box-tasks");
+    let (x, y) = ((left + w + rect_of(&rt, "pill-bar")[0]) / 2.0, 26.0);
     rt.pointer_down(x, y);
     rt.pointer_move(x + 20.0, y);
     assert_eq!(rt.take_titlebar_action(), Some(TitlebarAction::Drag), "dragging the header moves the window");

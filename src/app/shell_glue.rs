@@ -172,6 +172,10 @@ impl State {
         self.shelling(|sh, cx| sh.open_home(cx));
     }
 
+    pub fn open_work(&mut self) {
+        self.shelling(|sh, cx| sh.open_work(cx));
+    }
+
     /// Reads each computer's harness configurations while the new shell shows.
     pub(super) fn tick_shell(&mut self, now: f64) -> bool {
         // A box opened from anywhere leaves Home.

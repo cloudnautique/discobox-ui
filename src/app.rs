@@ -33,9 +33,11 @@ mod services_glue;
 mod settings_glue;
 mod shell_glue;
 mod shells_glue;
+mod task_rail_glue;
 mod terminals_glue;
 mod usage_glue;
 mod window_glue;
+mod work_glue;
 
 use crate::client::ClientError;
 use crate::features::onboarding;
@@ -49,7 +51,7 @@ pub use crate::features::window::Presence;
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
 use crate::model::Sandbox;
 use crate::prefs::Prefs;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
 /// A selected scope re-reads an inventory older than this.
@@ -94,6 +96,7 @@ pub enum Msg {
         scheduled: bool,
         message: Box<Msg>,
     },
+    Task(Box<crate::features::task_rail::Update>),
     Editor(Box<crate::features::box_editor::Update>),
     Extra(crate::features::audit_tools::Update),
     Services {
@@ -133,6 +136,7 @@ impl Msg {
             Msg::Host(scope, _) => Some((&scope.host, scope.generation)),
             Msg::NewBox(u) => u.asked_of(),
             Msg::Notifications(r) => Some(r.asked_of()),
+            Msg::Task(u) => Some(u.asked_of()),
             Msg::Extra(u) => u.asked_of(),
             Msg::Usage(r) => Some(r.asked_of()),
             Msg::Harness(m) => m.asked_of(),
@@ -175,6 +179,7 @@ pub struct State {
     pub hosts: crate::features::hosts::Hosts,
     activity_revision: u64,
     report_deadline: Cell<Option<(u64, f64)>>,
+    work_cache: RefCell<Option<work_glue::WorkCache>>,
     pub prefs: Prefs,
     /// Where preferences are saved; None keeps them in memory.
     pub prefs_path: Option<PathBuf>,
@@ -190,6 +195,9 @@ pub struct State {
     /// The selection allowed to attach after a direct pick or a successful Start.
     pub(crate) details: crate::features::details::Following,
     pub focus: crate::features::focus::Focus,
+    /// The Work page's filter and folded sections.
+    pub work_inbox: crate::features::work_inbox::WorkInbox,
+    pub task_rail: crate::features::task_rail::TaskRail,
     pub(crate) terminals: crate::features::terminals::Terminals,
     /// The id of the box this app runs in, if it runs in one: the server won't let a box open itself.
     pub own_box: Option<String>,
@@ -258,6 +266,7 @@ impl State {
             hosts: crate::features::hosts::Hosts::new(hosts),
             activity_revision: 0,
             report_deadline: Cell::new(None),
+            work_cache: Default::default(),
             prefs,
             prefs_path: None,
             fallback_prefs: None,
@@ -268,6 +277,8 @@ impl State {
             window: Default::default(),
             details: Default::default(),
             focus: Default::default(),
+            work_inbox: Default::default(),
+            task_rail: Default::default(),
             editor: Default::default(),
             extras: Default::default(),
             approvals: crate::features::approvals::Approvals::default(),

@@ -11,10 +11,12 @@ use crate::terminal::{self, CELL_HEIGHT, CELL_WIDTH, Edit, Size, Terminal};
 use crate::theme::{Palette, font};
 
 pub const FOCUS_KEY: &str = "terminal-vt";
+const TASK_FOCUS_KEY: &str = "task-terminal-vt";
 
 pub fn focused_slot(key: Option<&str>) -> Option<Slot> {
     match key {
         Some(FOCUS_KEY) => Some(Slot::Workspace),
+        Some(TASK_FOCUS_KEY) => Some(Slot::Task),
         _ => None,
     }
 }
@@ -36,6 +38,7 @@ pub fn saved_strip(p: &Palette) -> El {
 pub fn view(terminal: &Terminal, slot: Slot, p: &Palette) -> El {
     let focus_key = match slot {
         Slot::Workspace => FOCUS_KEY,
+        Slot::Task => TASK_FOCUS_KEY,
     };
     let content = terminal.render();
     let mut pane = col()
@@ -113,7 +116,7 @@ pub fn view(terminal: &Terminal, slot: Slot, p: &Palette) -> El {
                         }
                     });
                 }
-                None => return term.key(ev),
+                None => return term.key(ev) || slot == Slot::Task && crate::route_app_key(s, ev, tx),
             }
             true
         });

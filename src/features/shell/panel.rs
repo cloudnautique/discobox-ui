@@ -45,6 +45,15 @@ impl Panel {
         self.tab
     }
 
+    /// How tall its sections may be in its area: 520, less where the area is short (over a task
+    /// rail in a narrow window).
+    pub fn sections_height(&self) -> u32 {
+        if self.area[1] <= 0.0 {
+            return SECTIONS_HEIGHT as u32;
+        }
+        (self.area[1] - 2.0 * PANEL_MARGIN - PANEL_CHROME).clamp(80.0, SECTIONS_HEIGHT) as u32
+    }
+
     /// What the panel may move across: the area less its own size and a margin on each side.
     fn room(&self) -> Option<[f32; 2]> {
         let (a, z) = (self.area, self.size);
@@ -56,6 +65,9 @@ impl Panel {
 /// The gap a floating panel keeps from the window's edges, and how near an edge a drop snaps.
 pub const PANEL_MARGIN: f32 = 8.0;
 pub const PANEL_SNAP: f32 = 12.0;
+/// The tallest its sections get, and what is around them: the grip, name, switcher, tabs and foot.
+const SECTIONS_HEIGHT: f32 = 520.0;
+const PANEL_CHROME: f32 = 215.0;
 
 impl Shell {
     pub fn panel(&self) -> &Panel {

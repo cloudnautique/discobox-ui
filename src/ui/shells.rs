@@ -13,6 +13,10 @@ use rune_kit::{Kit, SplitAxis, SplitPane};
 pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     let details = s.details.current().filter(|d| Some(d.target()) == s.selection.selected());
     let agent = agent_pane(s, b, details, p);
+    // *Maximize Agent* hides the companion shells until one is brought forward.
+    if s.agent_alone() {
+        return agent;
+    }
     let Some(d) = details else { return agent };
     let Some(layout) = s.shell_layout() else { return agent };
     let Some(selected) = layout.selected() else { return agent };
@@ -120,7 +124,12 @@ pub(super) fn split(
     p: &Palette,
 ) -> El {
     let reset = key.clone();
-    let preferred = if key.ends_with(".horizontal") || key.ends_with(".vertical") { 0.5 } else { 0.55 };
+    let preferred = match key.as_str() {
+        // The task rail is a list first: the terminal keeps the larger share.
+        "tasks-split-h" => 0.64,
+        key if key.ends_with(".horizontal") || key.ends_with(".vertical") => 0.5,
+        _ => 0.55,
+    };
     let fraction =
         s.prefs.pane_fractions.get(&key).copied().filter(|f| (0.05..=0.95).contains(f)).map_or(preferred, |f| f as f32);
     SplitPane::new(axis, fraction, first, second)

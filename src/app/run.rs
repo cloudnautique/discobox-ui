@@ -42,9 +42,11 @@ impl State {
         changed |= self.hosting(|h, cx| h.tick(cx));
         changed |= self.sync_new_box_host();
         self.poll_notifications(now);
+        changed |= self.reconcile_task_rail();
         changed |= self.tick_details(now, true);
         changed |= self.tick_box_link();
         changed |= self.tick_extras();
+        self.tick_task_changes();
         changed |= self.tick_approvals(now);
         changed |= self.tick_usage(now, false);
         changed |= self.tick_shell(now);
@@ -78,6 +80,7 @@ impl State {
         at.extend(self.save_at);
         at.extend(self.terminal_next_wake());
         at.extend(self.services_wake());
+        at.extend(self.task_changes_wake());
         at.extend(self.approvals_wake());
         at.extend(self.report_wake());
         at.extend(self.usage_wake());
@@ -135,6 +138,7 @@ impl State {
             Msg::SourceDelivered { target, result, .. } => self.apply_source_delivery(target, result),
             Msg::Notifications(reply) => self.apply_notification(*reply, now),
 
+            Msg::Task(update) => self.apply_task_rail(*update),
             Msg::Extra(update) => self.apply_extras(update),
             Msg::Shell(update) => self.apply_shell(update, now),
             Msg::Files { identity, sequence, update } => self.apply_files(identity, sequence, update),

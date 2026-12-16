@@ -27,16 +27,22 @@ export function NavRow(p: { k: string; icon: "home" | "inbox" | "sparkles" | "ge
 type SelectableRowProps = {
   key: string;
   label: string;
-  selected: boolean;
   onPress: (event: UiEvent) => void;
   children?: Child;
 } & (
-  | { variant: "connection" }
-  | { variant: "sidebar"; depth: number; manager: boolean; reachable: boolean }
+  | { variant: "connection"; selected: boolean }
+  | { variant: "sidebar"; selected: boolean; depth: number; manager: boolean; reachable: boolean }
+  | { variant: "page"; reachable: boolean }
 );
 
-/** A selectable list option laid out as a connection or a sidebar tree row. */
+/** A list row: a selectable connection or sidebar tree option, or one on a page that opens. */
 export function SelectableRow(p: SelectableRowProps) {
+  if (p.variant === "page") {
+    return (
+      <row key={p.key} w="full" px={10} py={8} gap={10} align="center" radius={8} opacity={p.reachable ? 1 : 0.6}
+        role="button" label={p.label} cursor="pointer" focusable hover="hover" onPress={p.onPress}>{p.children}</row>
+    );
+  }
   const hover = p.selected ? "selection" : "hover";
   return (
     <semantics role="option" checked={p.selected}>

@@ -9,6 +9,7 @@ impl State {
     pub fn service_target(&self, slot: Slot) -> Option<&BoxRef> {
         match slot {
             Slot::Workspace => self.selection.selected(),
+            Slot::Task => self.active_task().map(|pane| pane.target()),
         }
     }
 
@@ -16,6 +17,7 @@ impl State {
     fn services_visible_in(&self, slot: Slot) -> bool {
         match slot {
             Slot::Workspace => self.panel_available(),
+            Slot::Task => self.task_target(crate::features::task_rail::TaskTab::Services).is_some(),
         }
     }
 
@@ -75,7 +77,7 @@ impl State {
 
     #[cfg(test)]
     pub(crate) fn ports_wake(&self) -> Option<f64> {
-        self.services.workspace_ports_wake(&self.view())
+        self.services.workspace_ports_wake(&self.view(), &self.service_wiring())
     }
 
     pub fn tick_services(&mut self, _now: f64) -> bool {

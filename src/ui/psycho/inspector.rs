@@ -7,9 +7,10 @@
 
 use super::Action;
 use crate::app::{Host, State};
-use crate::features::services::{Forward, Slot};
+use crate::features::services::{Forward, ReportedPort, Slot};
 use crate::model::Sandbox;
-use rune::Tx;
+use crate::theme::Palette;
+use rune::{El, Tx};
 use serde::Serialize;
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -95,6 +96,28 @@ pub struct ServicesModel {
     pub rows: Vec<ServiceRow>,
     pub other: Vec<Port>,
     pub empty: bool,
+    /// A stopped task's ports, as its box last reported them; only in the task rail.
+    pub saved_ports: Vec<u16>,
+}
+
+/// The task rail's Services tab. `pane` names the tab on screen, so a press on an earlier one is
+/// refused.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+pub struct TaskServicesModel {
+    pane: String,
+    services: ServicesModel,
+}
+
+pub(crate) fn task_services(s: &State, p: &Palette) -> El {
+    let Some((pane, h, b)) = s.task_services_key().and_then(|pane| {
+        let target = s.service_target(Slot::Task)?;
+        let h = s.host(&target.host)?;
+        Some((pane, h, h.find(&target.id)?))
+    }) else {
+        return rune::el();
+    };
+    s.psycho.render("taskServices", &TaskServicesModel { pane, services: services(s, h, b, Slot::Task) }, p)
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -190,6 +213,14 @@ fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot) -> ServicesModel {
             && session.ports().next().is_none()
             && !session.finding()
             && !session.reading(),
+        saved_ports: if slot == Slot::Task && !running {
+            let mut ports: Vec<_> = ReportedPort::from_box(b).into_iter().map(|port| port.port).collect();
+            ports.sort_unstable();
+            ports.dedup();
+            ports
+        } else {
+            Vec::new()
+        },
     }
 }
 

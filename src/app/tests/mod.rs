@@ -12,6 +12,8 @@ mod fallback;
 mod files;
 mod lists;
 mod shell_selection;
+mod task_rail;
+mod task_rail_panes;
 mod terminals;
 
 pub(super) fn demo_host(id: &str, name: &str) -> Host {

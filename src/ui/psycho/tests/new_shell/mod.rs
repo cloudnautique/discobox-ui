@@ -291,6 +291,8 @@ mod sidebar;
 mod sidebar_resize;
 mod signin_tests;
 mod statusbar;
+mod task_rail;
 mod terminal;
 mod usage_card;
+mod work_inbox;
 mod workers;

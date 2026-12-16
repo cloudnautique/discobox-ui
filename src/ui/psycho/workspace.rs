@@ -83,8 +83,8 @@ pub struct PillBar {
     /// The panel's shortcut, as this platform writes it.
     pub shortcut: String,
     /// How much of the pill bar the header has room for: 0 all of it, 1 the usage as numbers,
-    /// 2 and no shortcut hint, 3 and no usage pill, 4 and no ports or workers pills. The menu
-    /// never leaves the window.
+    /// 2 and no shortcut hint, 3 and no usage pill, 4 and no ports or workers pills, 5 and a
+    /// shorter name column. The menu never leaves the window.
     pub compact: u8,
 }
 
@@ -100,6 +100,12 @@ pub struct BoxHeaderModel {
     pub sub: String,
     /// *Details* (the panel at its Details section) is showing.
     pub details: bool,
+    /// The box's family has tasks: the header's *Show tasks*, and whether the rail shows them.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tasks: Option<bool>,
+    /// *Maximize Agent* is on: the header offers the way back.
+    pub maximized: bool,
     pub pills: PillBar,
     /// The row under the header while the box isn't running.
     #[cfg_attr(test, ts(optional))]
@@ -161,6 +167,8 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
             }
         },
         details: s.details_showing(),
+        tasks: s.has_tasks().then(|| s.task_rail_visible()),
+        maximized: s.in_focus_mode(),
         pills: PillBar {
             needs: super::managers::needs(s, h, b).len() as u32,
             ports: ports as u32,
@@ -180,6 +188,9 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
     model.pills.stats_fit = stats_fit(&model, width);
     model
 }
+
+/// The name column beside the tile; the script shortens it at level 5.
+const NAME_WIDTH: f32 = 120.0;
 
 /// A pill's width: its text, its padding and the gap after it (11 pt text, estimated).
 fn pill_width(text: &str) -> f32 {
@@ -213,7 +224,9 @@ fn compact_level_with(m: &BoxHeaderModel, width: f32, extra: f32) -> u8 {
     // each, the padding either side and a little room for the spacer.
     let buttons = if manager { 66.0 + 26.0 } else { 76.0 + 68.0 + 66.0 + 26.0 };
     let children = if manager { 6.0 } else { 8.0 };
-    let fixed = 28.0 + 120.0 + tabs + buttons + 10.0 * children + 28.0 + 12.0;
+    // *Show tasks* and *Restore agent layout*, each with its gap.
+    let rail = 36.0 * (u8::from(m.tasks.is_some()) + u8::from(m.maximized)) as f32;
+    let fixed = 28.0 + NAME_WIDTH + tabs + rail + buttons + 10.0 * children + 28.0 + 12.0;
     let needs = if p.needs > 0 { pill_width(&format!("{} needs you", p.needs)) } else { 0.0 };
     let workers = if p.workers > 0 { pill_width(&format!("{} workers", p.workers)) } else { 0.0 };
     let ports = if p.ports > 0 { pill_width(&format!("{} ports", p.ports)) } else { 0.0 };
@@ -227,7 +240,7 @@ fn compact_level_with(m: &BoxHeaderModel, width: f32, extra: f32) -> u8 {
         let counts = if level >= 4 { 0.0 } else { workers + ports };
         8.0 + needs + counts + usage + toggle + if level == 0 { extra } else { 0.0 }
     };
-    (0..=4).find(|level| fixed + bar(*level) <= width).unwrap_or(4)
+    (0..=4).find(|level| fixed + bar(*level) <= width).unwrap_or(5)
 }
 
 /// What header B says under its row while the box isn't running. A delivery that failed comes

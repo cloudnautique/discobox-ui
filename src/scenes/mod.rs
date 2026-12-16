@@ -415,11 +415,12 @@ mod main_2;
 mod main_3;
 mod settings_table;
 mod usage;
+mod work;
 
 /// Every scene of the main window, in the order `--snap` knows them.
 pub(crate) fn main() -> Scenes<State> {
     static ALL: std::sync::OnceLock<&'static [Scene<State>]> = std::sync::OnceLock::new();
-    ALL.get_or_init(|| Vec::leak([main_1::SCENES, main_2::SCENES, main_3::SCENES].concat()))
+    ALL.get_or_init(|| Vec::leak([main_1::SCENES, main_2::SCENES, main_3::SCENES, work::SCENES].concat()))
 }
 
 pub(crate) fn settings() -> Scenes<crate::settings::Settings> {

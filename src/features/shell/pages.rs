@@ -10,6 +10,8 @@ pub enum Page {
     /// Home (§5): shown instead of any box until a box is opened, and what the window opens on.
     #[default]
     Home,
+    /// The work inbox (§5a): every lead with the state of its work, from the sidebar's Work.
+    Work,
     /// Harnesses (§6) and its Usage tab (§7), from the sidebar's Setup.
     Harnesses(HarnessTab),
     /// Onboarding (§10, §11): the harness step, then the conversation in its box.

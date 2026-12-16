@@ -140,4 +140,11 @@ impl Shell {
         cx.emit(Effect::Deselect);
         cx.emit(Effect::ClearBoxSelection);
     }
+
+    /// The work inbox, shown instead of a box's workspace.
+    pub fn open_work(&mut self, cx: &mut Cx) {
+        self.page = Page::Work;
+        cx.emit(Effect::Deselect);
+        cx.emit(Effect::ClearBoxSelection);
+    }
 }

@@ -1,6 +1,6 @@
-//! The terminals: the pane the workspace shows, the live sessions behind it
+//! The terminals: the panes the workspace and the task rail show, the live sessions behind them
 //! and the hidden ones kept warm. The state is private. What `State` knows and the feature must
-//! not reach for (which box and exec the selection and the details want in the
+//! not reach for (which box and exec the selection, the details and the task rail want in each
 //! slot, which exec has ended) is handed to it as `Inputs`, built by `State` for each call; the
 //! computers come as a slice and the clock and jobs through `Cx`.
 
@@ -22,14 +22,16 @@ pub(crate) const HIDDEN_SESSION_LIMIT: usize = 8;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Slot {
     Workspace,
+    Task,
 }
 
 impl Slot {
-    pub(crate) const ALL: [Self; 1] = [Self::Workspace];
+    pub(crate) const ALL: [Self; 2] = [Self::Workspace, Self::Task];
 
     fn index(self) -> usize {
         match self {
             Slot::Workspace => 0,
+            Slot::Task => 1,
         }
     }
 }
@@ -64,9 +66,9 @@ pub struct Loaded {
 #[derive(Clone, Debug)]
 pub struct Inputs {
     /// What each slot wants shown, by `Slot::index`.
-    pub(crate) want: [Option<Want>; 1],
+    pub(crate) want: [Option<Want>; 2],
     /// The box a slot is about to show, while its exec list loads.
-    pub(crate) pending: [Option<BoxRef>; 1],
+    pub(crate) pending: [Option<BoxRef>; 2],
     pub(crate) details: Option<Loaded>,
     pub(crate) page: Page,
     /// For the diagnostics log only: what is selected, attached, and shown by the details.
@@ -105,6 +107,7 @@ pub struct Env<'a> {
 #[derive(Default)]
 pub struct Terminals {
     workspace: Option<Pane>,
+    task: Option<Pane>,
     cache: Vec<Pane>,
     /// Sessions dial the server; off for headless scenes and snapshots.
     live: bool,
@@ -133,12 +136,14 @@ impl Terminals {
     fn slot(&self, slot: Slot) -> &Option<Pane> {
         match slot {
             Slot::Workspace => &self.workspace,
+            Slot::Task => &self.task,
         }
     }
 
     fn slot_mut(&mut self, slot: Slot) -> &mut Option<Pane> {
         match slot {
             Slot::Workspace => &mut self.workspace,
+            Slot::Task => &mut self.task,
         }
     }
 
@@ -159,6 +164,11 @@ impl Terminals {
     #[cfg(test)]
     pub(crate) fn has_workspace_pane(&self) -> bool {
         self.workspace.is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_task_pane(&self) -> bool {
+        self.task.is_some()
     }
 
     #[cfg(test)]

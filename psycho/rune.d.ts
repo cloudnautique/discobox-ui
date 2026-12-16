@@ -125,7 +125,7 @@ declare module "@rune/ui" {
   // This app's host nodes (src/ui/psycho/mod.rs, `options`).
 
   /** Icon names the `icon` host node knows (src/ui/psycho/mod.rs, `icon`). */
-  export type IconName = "x" | "copy" | "refresh" | "monitor" | "network" | "globe" | "chevron-down" | "chevron-right" | "alert"
+  export type IconName = "x" | "copy" | "maximize" | "minimize" | "refresh" | "monitor" | "network" | "globe" | "chevron-down" | "chevron-right" | "alert"
     | "terminal" | "tag" | "circle" | "folder" | "repair" | "repair-filled" | "upgrade" | "branch"
     | "ellipsis" | "layers" | "pause-circle" | "play" | "plus" | "palette" | "bell" | "activity"
     | "keyboard" | "key" | "check-circle" | "check" | "package"

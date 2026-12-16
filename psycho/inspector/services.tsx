@@ -2,7 +2,7 @@
 // what is disabled (src/ui/psycho/inspector.rs); this file only lays them out.
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
-import type { Action, Port, ServiceRow, ServicesModel } from "../model";
+import type { Action, Port, ServiceRow, ServicesModel, TaskServicesModel } from "../model";
 import { CALLOUT, CALLOUT_MEDIUM, CALLOUT_SECONDARY, CAPTION, HEADLINE, Heading } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Hairline } from "../kit/rows";
@@ -56,7 +56,7 @@ function Service({ m, row, send }: { m: ServicesModel; row: ServiceRow; send: (a
   );
 }
 
-export function Services({ m, send = dispatch }: { m: ServicesModel; send?: (action: Action) => void }) {
+export function Services({ m, send = dispatch, embedded = false }: { m: ServicesModel; send?: (action: Action) => void; embedded?: boolean }) {
   const header = (
     <row align="center">
       <text {...HEADLINE} grow={1}>Services and ports</text>
@@ -69,6 +69,13 @@ export function Services({ m, send = dispatch }: { m: ServicesModel; send?: (act
       <col w="full" gap={14} pad={14}>
         {header}
         <text {...CALLOUT_SECONDARY} wrap>Start this box to open its services and ports.</text>
+        {embedded && m.current && m.rows.length > 0 && [
+          <text {...CALLOUT_MEDIUM}>Last reported services</text>,
+          m.rows.map((row) => <Service m={m} row={row} send={send} />),
+        ]}
+        {embedded && m.savedPorts.length > 0 && (
+          <text {...CALLOUT_SECONDARY} wrap>{`Last reported ports: ${m.savedPorts.join(", ")}`}</text>
+        )}
       </col>
     );
   }
@@ -97,6 +104,14 @@ export function Services({ m, send = dispatch }: { m: ServicesModel; send?: (act
         Desktop opens in the app. Other web ports open in your browser. Other ports provide a local address to copy.
         Forwards stay available while this app is connected.
       </text>
+    </col>
+  );
+}
+
+export function taskServices(_view: unknown, m: TaskServicesModel) {
+  return (
+    <col key="task-services-body" w="full" grow={1} minH={0} scrollY>
+      <Services m={m.services} embedded send={(action) => dispatch({ type: "taskServices", pane: m.pane, action })} />
     </col>
   );
 }
