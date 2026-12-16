@@ -14,6 +14,12 @@ pub fn limit(title: &str) -> f64 {
     if title == FIVE_HOUR { 75.0 } else { 90.0 }
 }
 
+/// Whether a window of this title at `used` percent is close to its limit: the one rule the side
+/// panel and the Harnesses page share.
+pub fn is_close(title: &str, used: f64) -> bool {
+    used >= limit(title)
+}
+
 /// One agent the card can show: every window of the reading it was given, for its help, and
 /// the one it shows.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,7 +57,7 @@ impl Agent {
                 shown = Some((i, p));
             }
         }
-        let close = shown.is_some_and(|(i, _)| windows[i].used >= limit(&windows[i].title));
+        let close = shown.is_some_and(|(i, _)| is_close(&windows[i].title, windows[i].used));
         Agent {
             agent,
             name: name.to_owned(),

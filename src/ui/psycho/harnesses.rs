@@ -7,6 +7,7 @@ use super::usage_card::resets;
 use crate::app::State;
 use crate::features::harness::{Outcome, STEPS};
 use crate::features::shell::{HarnessTab, Page};
+use crate::features::usage::card;
 use serde::{Deserialize, Serialize};
 
 /// One of the check's four steps.
@@ -151,9 +152,9 @@ fn verdict(windows: &[crate::features::usage::Window]) -> (String, bool) {
     let used = |title: &str| windows.iter().find(|w| w.title == title).map(|w| w.used);
     let session = used("5-hour window").or_else(|| windows.first().map(|w| w.used));
     let week = used("Weekly").or_else(|| windows.get(1).map(|w| w.used));
-    if session.is_some_and(|u| u >= 75.0) {
+    if session.is_some_and(|u| card::is_close(card::FIVE_HOUR, u)) {
         ("Close to its 5-hour limit".into(), true)
-    } else if week.is_some_and(|u| u >= 90.0) {
+    } else if week.is_some_and(|u| card::is_close("Weekly", u)) {
         ("Close to its weekly limit".into(), true)
     } else {
         ("Fine".into(), false)
@@ -196,7 +197,7 @@ pub(super) fn usage_page(s: &State) -> UsagePageModel {
                         used: Number(f64::from((w.used / 100.0).clamp(0.0, 1.0) as f32)),
                         percent: format!("{:.0}%", w.used),
                         reset: resets(w.reset, now),
-                        hot: w.title == "5-hour window" && w.used >= 75.0,
+                        hot: card::is_close(&w.title, w.used),
                     })
                     .collect(),
                 verdict,

@@ -121,6 +121,14 @@ fn close_is_at_75_for_five_hours_and_90_for_any_other_window() {
     assert!(!opus.close, "any other window: 90%");
 }
 
+/// The side panel and the Harnesses page ask the same rule (SPEC: 5h at 75%, others at 90%).
+#[test]
+fn is_close_is_the_one_rule_for_every_window() {
+    assert!(is_close(FIVE_HOUR, 75.0) && !is_close(FIVE_HOUR, 74.9));
+    assert!(!is_close("Weekly", 75.0) && !is_close("Weekly", 89.9) && is_close("Weekly", 90.0));
+    assert!(!is_close("Weekly · Opus", 80.0));
+}
+
 /// Two different agents that happen to share a name are two rows (review #105 M2).
 #[test]
 fn two_agents_with_the_same_name_are_not_merged() {
