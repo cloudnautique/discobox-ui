@@ -86,7 +86,8 @@ fn four_agents_the_two_lowest_fine_are_two_rows_and_all_fine() {
     assert_eq!(c.rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["Codex", "Claude Code"]);
     let rest = c.rest.expect("a rest line");
     assert_eq!((rest.text.as_str(), rest.close), ("2 more, all fine", false));
-    assert_eq!(rest.agents, [AgentKind::Codex, AgentKind::Copilot]);
+    let hidden: Vec<(AgentKind, &str)> = rest.agents.iter().map(|a| (a.agent, a.name.as_str())).collect();
+    assert_eq!(hidden, [(AgentKind::Codex, "Codex (team)"), (AgentKind::Copilot, "GitHub Copilot")]);
 }
 
 #[test]

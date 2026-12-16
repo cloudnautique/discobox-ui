@@ -25,12 +25,20 @@ pub struct UsageCard {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageRest {
-    /// Up to three of the hidden agents, for their glyphs.
-    pub agents: Vec<AgentKind>,
+    /// Up to three of the hidden agents, for their glyphs (initials for an agent without one).
+    pub agents: Vec<UsageRestAgent>,
     /// *2 more, all fine*, *2 more, 1 close to its limit*.
     pub text: String,
     /// One of them is close: the words are semibold in `text`.
     pub close: bool,
+}
+
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct UsageRestAgent {
+    pub agent: AgentKind,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -137,7 +145,7 @@ pub fn of(agents: &[Agent], now: i64) -> Option<UsageCard> {
     Some(UsageCard {
         rows: shown.iter().map(|a| row(a, now)).collect(),
         rest: (!hidden.is_empty()).then(|| UsageRest {
-            agents: hidden.iter().take(3).map(|a| a.agent).collect(),
+            agents: hidden.iter().take(3).map(|a| UsageRestAgent { agent: a.agent, name: a.name.clone() }).collect(),
             text: rest_words(hidden.len(), close),
             close: close > 0,
         }),

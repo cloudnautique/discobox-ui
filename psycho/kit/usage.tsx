@@ -1,5 +1,5 @@
 // The sidebar's usage card pieces (docs/design/act5/SPEC.md §1): a row per agent and the rest line.
-import type { AgentKind } from "../model";
+import type { AgentKind, UsageRestAgent } from "../model";
 import { Avatar } from "./avatar";
 
 /** One agent: its glyph (22), name, value (*81% 5h*) and a 4 px meter; when close, the value is
@@ -27,15 +27,16 @@ export function UsageAgentRow(p: {
   );
 }
 
-/** The agents past the first two: a 0.5 px rule, up to three glyphs at 16 overlapping by 5, the
- * words (semibold `text` when one is close) and a chevron. */
-export function UsageRestLine(p: { agents: AgentKind[]; text: string; close: boolean }) {
+/** The agents past the first two: a 0.5 px rule, up to three glyphs at 16 overlapping by 5 (an
+ * agent without a glyph shows its initials), the words (semibold `text` when one is close) and a
+ * chevron. */
+export function UsageRestLine(p: { agents: UsageRestAgent[]; text: string; close: boolean }) {
   return (
     <col key="usage-rest" w="full" gap={9}>
       <box w="full" h={0.5} fill="border" />
       <row w="full" gap={8} align="center">
         <row align="center">
-          {p.agents.map((a, i) => <row key={`usage-rest-${i}`} {...(i > 0 ? { ml: -5 } : {})}><Avatar agent={a} name="" size={16} /></row>)}
+          {p.agents.map((a, i) => <row key={`usage-rest-${i}`} {...(i > 0 ? { ml: -5 } : {})}><Avatar agent={a.agent} name={a.name} size={16} /></row>)}
         </row>
         <text size={11.5} weight={p.close ? 600 : 400} color={p.close ? "text" : "text-secondary"} grow={1} minW={0} noWrap truncate>{p.text}</text>
         <icon size={10} color="text-secondary">{"chevron-right" as const}</icon>

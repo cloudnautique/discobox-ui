@@ -2181,9 +2181,9 @@ delayed?: string, };
 
 export type UsageRest = { 
 /**
- * Up to three of the hidden agents, for their glyphs.
+ * Up to three of the hidden agents, for their glyphs (initials for an agent without one).
  */
-agents: Array<AgentKind>, 
+agents: Array<UsageRestAgent>, 
 /**
  * *2 more, all fine*, *2 more, 1 close to its limit*.
  */
@@ -2192,6 +2192,8 @@ text: string,
  * One of them is close: the words are semibold in `text`.
  */
 close: boolean, };
+
+export type UsageRestAgent = { agent: AgentKind, name: string, };
 
 /**
  * One quota window of the harness's usage.
