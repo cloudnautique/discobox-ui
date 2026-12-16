@@ -232,8 +232,11 @@ impl Client for DemoClient {
             if inner.refused {
                 return Err(refusal(NOT_LED));
             }
-            let running =
-                Self::all_boxes(&inner).iter().any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
+            // The managers a snap scene adds are only in the app's list; their folders read as running.
+            let running = super::demo_files::scene_manager(sandbox)
+                || Self::all_boxes(&inner)
+                    .iter()
+                    .any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
             if !running {
                 return Err(ClientError::new("Start this box to open its files."));
             }

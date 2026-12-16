@@ -183,7 +183,8 @@ pub(super) const SCENES: Scenes<State> = &[
         }
         s.jobs.set_inline(false);
     }),
-    ("shell-home-narrow", home_scene),
+    ("shell-home-narrow", home::narrow),
+    ("shell-home-wide", home::wide),
     ("shell-home-first-run", |s| {
         managers_scene(s, None);
         s.open_home();

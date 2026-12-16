@@ -198,14 +198,28 @@ fn a_held_press_opens_the_row_it_began_on() {
     assert_ne!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-api"), "never the row that moved in");
 }
 
-/// The computer cards are as tall as their content, however tall the managers' column is.
+/// The computers card is as tall as its content, however tall the managers' column is: in two
+/// columns (the sidebar showing) and in the wide layout (the sidebar hidden).
 #[test]
 fn a_long_managers_column_does_not_stretch_the_computer_cards() {
-    let key = "home-computer-demo";
-    let short = rect_of(&drawn(home_ready(), (1500.0, 1100.0)), key);
-    let long = drawn(with_managers(home_ready(), 4), (1500.0, 1100.0));
-    let managers = rect_of(&long, "home-managers");
-    let card = rect_of(&long, key);
-    assert!(managers[1] + managers[3] > card[1] + card[3] + 100.0, "the managers are the longer column");
-    assert!((card[3] - short[3]).abs() < 1.0, "{} tall beside many managers, {} beside one", card[3], short[3]);
+    // The card itself: a row inside it keeps its height however tall the card grows.
+    let key = "home-computers-card";
+    for sidebar in [true, false] {
+        let base = || {
+            let mut s = home_ready();
+            s.prefs.sidebar_visible = sidebar;
+            s
+        };
+        let short = rect_of(&drawn(base(), (1500.0, 1100.0)), key);
+        let long = drawn(with_managers(base(), 4), (1500.0, 1100.0));
+        let managers = rect_of(&long, "home-managers");
+        let card = rect_of(&long, key);
+        assert!(managers[1] + managers[3] > card[1] + card[3] + 100.0, "the managers are the longer column");
+        assert!(
+            (card[3] - short[3]).abs() < 1.0,
+            "sidebar {sidebar}: {} tall beside many managers, {} beside one",
+            card[3],
+            short[3]
+        );
+    }
 }

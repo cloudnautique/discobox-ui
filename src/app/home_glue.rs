@@ -2,7 +2,8 @@
 //! asked for afterwards; the pieces that need more than one feature are composed here.
 
 use super::{BoxRef, State};
-use crate::features::home::{Credential, totals};
+use crate::features::home::arrange::Facts;
+use crate::features::home::{Credential, agent_state, totals};
 
 impl State {
     /// Home is the page showing: chosen from the sidebar, or what is left when no box is open.
@@ -38,9 +39,43 @@ impl State {
             return true;
         }
         let mut cx = crate::cx!(self);
-        let changed = self.home.track_visit(&mut cx, wall);
+        let mut changed = self.home.track_visit(&mut cx, wall);
         self.settle();
+        if self.home_showing() {
+            let facts = self.manager_facts(wall);
+            changed |= self.home.arrange_managers(&facts);
+        }
         changed
+    }
+
+    /// What decides each manager's place on Home (`features::home::arrange`).
+    pub fn manager_facts(&self, wall: f64) -> Vec<Facts> {
+        let tree = crate::features::managers::derive(self.scoped_hosts());
+        let since = self.home.since();
+        tree.managers
+            .iter()
+            .map(|m| {
+                let host = m.host.id();
+                let boxes = std::iter::once(m.b).chain(m.workers.iter().map(|w| w.b));
+                let (mut needs, mut working) = (false, false);
+                for b in boxes {
+                    let state = agent_state(b, wall);
+                    needs |= b.needs_attention() || state == "waiting" || self.approvals.count_for_box(host, &b.id) > 0;
+                    working |= state == "working";
+                }
+                let newest = self
+                    .manager_files(&BoxRef::new(host, &m.b.id))
+                    .and_then(|f| f.reports.first())
+                    .and_then(|r| r.modified);
+                Facts {
+                    key: (host.to_owned(), m.b.id.clone()),
+                    name: crate::features::boxes::names::shown(m.b.title()).name,
+                    needs,
+                    working,
+                    reported: newest.zip(since).is_some_and(|(at, since)| at > since),
+                }
+            })
+            .collect()
     }
 
     /// *Review* under a computer: selects its stopped boxes that hold a lot of disk, the biggest
