@@ -260,21 +260,8 @@ pub struct Settings {
     pub credentials: crate::credentials::Panel,
     /// Settings ▸ Credentials' GitHub section: the logins and pasted tokens.
     pub github: crate::features::github::accounts::Accounts,
-    /// The name the GitHub app is made with: asked for in the setup card.
-    pub github_app_name: TextEdit,
-    pub github_app_owner: TextEdit,
-    /// "Use an existing GitHub App": its page address and client ID.
-    pub github_existing_url: TextEdit,
-    pub github_existing_id: TextEdit,
-    /// Owner: an organisation (its login below) instead of the person's own account.
-    pub github_existing_org: bool,
-    pub github_existing_owner: TextEdit,
-    /// "Let other accounts install it": off unless ticked.
-    pub github_app_public: bool,
-    /// "Let it create repositories and forks": off unless ticked.
-    pub github_app_admin: bool,
-    pub github_token: TextEdit,
-    pub github_scope: TextEdit,
+    /// What is typed into its setup card and token form.
+    pub github_form: crate::features::github::accounts::Form,
     pub catalog_host: Option<String>,
     pub editor: Option<Editor>,
     next_test_id: u64,

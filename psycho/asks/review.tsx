@@ -6,7 +6,7 @@
 // request, its context or the choices changed lands on nothing; Rust checks the same again.
 import { send } from "../send";
 import type { Child } from "@rune/ui";
-import type { CredentialList, CredentialRow, ReviewBody, ReviewMenu, ReviewModel, ReviewOptions, ReviewPicker, ReviewToggle } from "../model";
+import type { CredentialList, CredentialRow, ReviewBody, ReviewMenu, ReviewModel, ReviewOptions, ReviewPicker, ReviewToggle, SetupStart } from "../model";
 import { CALLOUT_SEMIBOLD, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Avatar } from "../kit/avatar";
@@ -41,12 +41,12 @@ function Line({ label, children }: { label: string; children: Child }) {
   );
 }
 
-const settings = () => send.asks({ op: "githubAccounts" });
+const setup = (start: SetupStart) => () => send.asks({ op: "setup", start });
 
 /** One credential: who it is, what it reaches, whether it still signs in. A dimmed one says what
  * it misses and can still be chosen. The row is keyed by what it says (`bind`), so a press begun
  * before its fit changed lands on nothing. */
-function Credential({ c }: { c: CredentialRow }) {
+function Credential({ c, scope }: { c: CredentialRow; scope: string }) {
   return (
     <semantics role="option" checked={c.chosen}>
       <row key={`review-credential-${c.id}${c.bind}`} w="full" px={14} py={10} gap={12} align="center"
@@ -66,7 +66,7 @@ function Credential({ c }: { c: CredentialRow }) {
         {c.fits
           ? c.status !== "" && <text size={13} color={c.tone === "ok" ? "success" : "warning"} noWrap>{c.status}</text>
           : <text {...T.caption} noWrap>{c.misses}</text>}
-        {c.reconnect && <Button key={`review-reconnect-${c.id}`} variant="secondary" title="Reconnect" onPress={settings} />}
+        {c.reconnect && <Button key={`review-reconnect-${c.id}`} variant="secondary" title="Reconnect" onPress={setup({ op: "reconnect", id: c.id, scope })} />}
       </row>
     </semantics>
   );
@@ -98,17 +98,17 @@ function Credentials({ list, bound }: { list: CredentialList; bound: string }) {
               </semantics>
             </>
           )}
-          {list.rows.map((c) => <col w="full"><Hairline /><Credential c={c} /></col>)}
+          {list.rows.map((c) => <col w="full"><Hairline /><Credential c={c} scope={list.scope} /></col>)}
           {(list.github || list.new) && (
             <>
               <Hairline />
               <row w="full" px={14} py={10} gap={8} align="center" fill="chrome" wrap>
                 {list.github
                   ? [
-                      <Button key="review-connect-github" variant="secondary" title="Connect GitHub" onPress={settings} />,
-                      <Button key="review-connect-bot" variant="secondary" title="Connect a bot login" onPress={settings} />,
+                      <Button key="review-connect-github" variant="secondary" title="Connect GitHub" onPress={setup({ op: "connect", bot: false })} />,
+                      <Button key="review-connect-bot" variant="secondary" title="Connect a bot login" onPress={setup({ op: "connect", bot: true })} />,
                       <Button key="review-add-token" variant="secondary" title="Add a token"
-                        onPress={list.new ? choose("+") : settings} />,
+                        onPress={setup({ op: "token" })} />,
                     ]
                   : <Button key="review-new-credential" variant="secondary" title="New credential…" onPress={choose("+")} />}
               </row>

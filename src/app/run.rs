@@ -49,6 +49,7 @@ impl State {
         self.tick_task_changes();
         changed |= self.tick_approvals(now);
         changed |= self.leave_idle_review();
+        changed |= self.keep_github_setup();
         changed |= self.tick_usage(now, false);
         changed |= self.tick_shell(now);
         changed |= self.sync_terminal();
@@ -157,6 +158,7 @@ impl State {
                 HostMsg::HomeSecrets(secrets) => self.apply_home_secrets(&scope.host, secrets),
                 message => self.update_host(scope, message, now),
             },
+            Msg::GithubSetup(update) => self.apply_github_setup(*update),
             Msg::Details(message) => self.update_details(*message, now),
             Msg::Boxes(message) => self.update_boxes(*message),
         }

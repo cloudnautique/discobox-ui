@@ -58,7 +58,10 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         return page(s, super::taskboard::page(s, animate_lights, p), p);
     }
     if super::psycho::asks_page::shown(s) {
-        let slots = super::psycho::asks_page::reviewing(s).map(|r| super::review::slots(r, p)).unwrap_or_default();
+        let mut slots = super::psycho::asks_page::reviewing(s).map(|r| super::review::slots(r, p)).unwrap_or_default();
+        if s.github_setup.open().is_some() {
+            slots.extend(super::review::setup_slots(s, p));
+        }
         let model = super::psycho::asks_page::model(s);
         return page(s, super::psycho::with_slots(slots, || s.psycho.render("asksPage", &model, p)), p);
     }

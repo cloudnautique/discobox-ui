@@ -61,8 +61,8 @@ pub(crate) fn github_scene(w: &mut settings::Settings, scene: GithubScene) {
         GithubScene::Existing | GithubScene::ExistingAdded => {
             w.act_identity(IdentityAction::AddApp {});
             w.act_identity(IdentityAction::UseExisting {});
-            w.github_existing_url = rune::TextEdit::new("https://github.com/apps/discobox-lab");
-            w.github_existing_id = rune::TextEdit::new("Iv23liDemoLab42");
+            w.github_form.existing_url = rune::TextEdit::new("https://github.com/apps/discobox-lab");
+            w.github_form.existing_id = rune::TextEdit::new("Iv23liDemoLab42");
             if matches!(scene, GithubScene::ExistingAdded) {
                 w.act_identity(IdentityAction::AddExisting {});
             }

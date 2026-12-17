@@ -64,6 +64,8 @@ pub struct CredentialList {
     pub new: bool,
     /// *Connect GitHub*, *Connect a bot login* and *Add a token*, on a GitHub request.
     pub github: bool,
+    /// The computer the rows were drawn for (`Scope::key`), which *Reconnect* carries back.
+    pub scope: String,
 }
 
 /// *Your login*, *Bot login* or *Pasted token*.
@@ -131,7 +133,7 @@ fn wanted_words(wanted: &str) -> String {
 }
 
 /// *Doesn’t reach acme/ui*, *Doesn’t reach acme/ui and 2 more*.
-fn misses_words(item: &Item, secret: &Value) -> String {
+pub(super) fn misses_words(item: &Item, secret: &Value) -> String {
     let mut missed: Vec<String> = Vec::new();
     for w in item.secret_misses(secret) {
         let words = wanted_words(&w);
@@ -215,7 +217,7 @@ fn github_request(item: &Item) -> bool {
 }
 
 /// *Also sent to evil.example.com*: the hosts beside GitHub's a credential goes to.
-fn also_sent_to(secret: &Value) -> String {
+pub(super) fn also_sent_to(secret: &Value) -> String {
     let mut other: Vec<String> = secret_hosts(secret).into_iter().filter(|h| !is_github_host(h)).collect();
     other.dedup();
     match other.as_slice() {
@@ -262,5 +264,6 @@ pub fn list(s: &State, review: &Review) -> CredentialList {
         rows,
         new: !item.scoped(),
         github,
+        scope: s.github_scope(&item.key.host).map(|p| p.key()).unwrap_or_default(),
     }
 }

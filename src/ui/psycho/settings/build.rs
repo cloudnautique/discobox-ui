@@ -188,18 +188,18 @@ fn fields_hash(w: &Settings, page: SettingsPage) -> u64 {
         }
     }
     if page == SettingsPage::Credentials {
-        w.github_existing_org.hash(&mut h);
+        w.github_form.existing_org.hash(&mut h);
         let edit = &w.catalog.search;
         (&edit.text, edit.anchor, edit.focus, edit.focused).hash(&mut h);
-        for edit in [&w.github_token, &w.github_scope] {
+        for edit in [&w.github_form.token, &w.github_form.scope] {
             (edit.text.len(), edit.anchor, edit.focus, edit.focused).hash(&mut h);
         }
         for edit in [
-            &w.github_app_name,
-            &w.github_app_owner,
-            &w.github_existing_url,
-            &w.github_existing_id,
-            &w.github_existing_owner,
+            &w.github_form.app_name,
+            &w.github_form.app_owner,
+            &w.github_form.existing_url,
+            &w.github_form.existing_id,
+            &w.github_form.existing_owner,
         ] {
             (&edit.text, edit.anchor, edit.focus, edit.focused).hash(&mut h);
         }

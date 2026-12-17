@@ -7,11 +7,13 @@
 //! - `app`: the manifest flow that makes the person's own GitHub App, and the device flow.
 //! - `accounts`: the logins kept on the computer, and the page's state.
 //! - `settings`: the Settings window's page.
+//! - `in_review`: the same setup inside a review on the Needs you page.
 
 pub mod access;
 pub mod accounts;
 pub mod app;
 pub mod flows;
+pub mod in_review;
 pub mod settings;
 #[cfg(test)]
 mod spec_pins;

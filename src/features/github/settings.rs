@@ -1,10 +1,9 @@
 //! Settings ▸ Credentials, GitHub section: the logins Discobox may act as and the pasted tokens
 //! (`accounts` holds the flows; this is the window's side of them).
 
+pub use crate::features::github::accounts::IdentityAction;
 use crate::features::github::accounts::{Ax, Env, Update};
 use crate::settings::{Msg, Settings, Tab};
-use serde::{Deserialize, Serialize};
-use zeroize::Zeroizing;
 
 fn wrap(update: Update) -> Msg {
     Msg::Github(Box::new(update))
@@ -12,16 +11,7 @@ fn wrap(update: Update) -> Msg {
 
 impl Settings {
     pub fn github_env(&self) -> Env {
-        let project = self.catalog_project().cloned();
-        let demo = project.as_ref().is_some_and(|p| p.client.is_demo());
-        Env {
-            project,
-            demo,
-            app_name: self.github_app_name.text.clone(),
-            app_owner: self.github_app_owner.text.clone(),
-            app_public: self.github_app_public,
-            app_admin: self.github_app_admin,
-        }
+        Env::for_form(self.catalog_project().cloned(), &self.github_form)
     }
 
     /// Shown (or the computer changed): take the saved app and read the accounts.
@@ -41,8 +31,7 @@ impl Settings {
     /// The pasted token and where it may be used are never kept past the form: not on Cancel, not
     /// on leaving the tab, not when the computer changes.
     pub fn clear_github_drafts(&mut self) {
-        self.github_token = rune::TextEdit::new("");
-        self.github_scope = rune::TextEdit::new("");
+        self.github_form.clear_drafts();
     }
 
     pub fn apply_github(&mut self, update: Update) {
@@ -59,7 +48,7 @@ impl Settings {
         let changed = self.github.take_apps_changed();
         // The offline demo's Apps are made up (`Iv23demo-…`): whatever is done to them in the demo
         // is never written to the preferences file the real app reads, nor to this window's copy.
-        if changed && !self.github_env().demo && !self.github.on_demo() {
+        if changed && !self.github_env().demo() && !self.github.on_demo() {
             let apps = self.github.apps().to_vec();
             let removed = self.github.removed_logins().to_vec();
             // What this window last saw, so only what it changed is written (cx:t46).
@@ -72,174 +61,28 @@ impl Settings {
         }
     }
 
-    /// Your own GitHub login, if a login of yours is listed: the Owner field's default.
-    fn own_login(&self) -> String {
-        use crate::features::github::accounts::Kind;
-        self.github.accounts().iter().find(|a| a.kind == Kind::User).map(|a| a.login.clone()).unwrap_or_default()
-    }
-
     pub fn act_identity(&mut self, action: IdentityAction) {
         let env = self.github_env();
         if self.github.sync_scope(&env) {
             self.clear_github_drafts();
         }
-        let github = &mut self.github;
-        match action {
-            IdentityAction::AppStep {} => github.app_step(&mut Ax::new(&env, &mut self.jobs, wrap)),
-            IdentityAction::StartOver {} => github.start_over(),
-            IdentityAction::AddApp {} => {
-                github.begin_add();
-                // A new App is named afresh and owned by you until another owner is typed.
-                self.github_app_name = rune::TextEdit::new(crate::features::github::app::suggested_name());
-                self.github_app_owner = rune::TextEdit::new(self.own_login());
-                self.github_app_public = false;
-                self.github_app_admin = false;
-            }
-            IdentityAction::UseExisting {} => {
-                github.toggle_existing();
-                self.github_existing_url = rune::TextEdit::new("");
-                self.github_existing_id = rune::TextEdit::new("");
-                self.github_existing_owner = rune::TextEdit::new("");
-                self.github_existing_org = false;
-                self.github_app_public = false;
-            }
-            IdentityAction::ToggleExistingOrg {} => self.github_existing_org = !self.github_existing_org,
-            IdentityAction::AddExisting {} => {
-                let (url, id) = (self.github_existing_url.text.clone(), self.github_existing_id.text.clone());
-                let owner = self.github_existing_org.then(|| self.github_existing_owner.text.clone());
-                github.add_existing(&mut Ax::new(&env, &mut self.jobs, wrap), &url, &id, owner.as_deref());
-            }
-            IdentityAction::CloseCard {} => github.close_card(),
-            IdentityAction::TogglePublic {} => self.github_app_public = !self.github_app_public,
-            IdentityAction::ToggleAdmin {} => self.github_app_admin = !self.github_app_admin,
-            IdentityAction::ContinueApp { client_id: id } => github.continue_setup(&id),
-            IdentityAction::RemoveApp { client_id: id } => github.remove_app(&id),
-            IdentityAction::SetUpAgain { client_id: id } => {
-                let owner = github.apps().iter().find(|a| a.client_id == id).map(|a| a.owner.clone());
-                github.set_up_again(&id);
-                self.github_app_name = rune::TextEdit::new(crate::features::github::app::suggested_name());
-                let own = self.own_login();
-                self.github_app_owner = rune::TextEdit::new(owner.filter(|o| !o.is_empty()).unwrap_or(own));
-                self.github_app_public = false;
-                self.github_app_admin = false;
-            }
-            IdentityAction::CheckAgain { client_id: id } => github.check_again(&mut self.jobs, wrap, &id),
-            IdentityAction::OpenSettings {} => github.open_settings(&env),
-            IdentityAction::OpenInstall {} => github.open_install(&env),
-            IdentityAction::Connect { bot } => {
-                github.connect(&mut Ax::new(&env, &mut self.jobs, wrap), bot, None, None)
-            }
-            // The answer to *Which GitHub app?* is applied only to the question that was asked.
-            IdentityAction::ConnectWith { client_id, bot, again, scope, login, question } => {
-                if env.project.as_ref().map(|p| p.scope.key()).as_ref() != Some(&scope)
-                    || !github.choosing(bot, again.as_deref(), &scope, &login, question)
-                {
-                    github.refuse_stale_row();
-                } else {
-                    github.connect(&mut Ax::new(&env, &mut self.jobs, wrap), bot, again, Some(client_id))
-                }
-            }
-            IdentityAction::Reconnect { ref scope, .. } | IdentityAction::Remove { ref scope, .. }
-                if env.project.as_ref().map(|p| p.scope.key()).as_ref() != Some(scope) =>
-            {
-                github.refuse_stale_row();
-            }
-            IdentityAction::Reconnect { id, .. } => {
-                github.connect(&mut Ax::new(&env, &mut self.jobs, wrap), false, Some(id), None)
-            }
-            IdentityAction::OpenDevice {} => github.open_device(&env),
-            IdentityAction::Approve {} => github.approve(&mut Ax::new(&env, &mut self.jobs, wrap)),
-            IdentityAction::Cancel {} => {
-                github.cancel();
-                self.clear_github_drafts();
-            }
-            IdentityAction::Break {} => github.break_one(),
-            IdentityAction::Remove { id, .. } => github.remove(&mut Ax::new(&env, &mut self.jobs, wrap), &id),
-            IdentityAction::TokenForm {} => {
-                github.toggle_token_form();
-                self.clear_github_drafts();
-            }
-            IdentityAction::SaveToken {} => {
-                let token = Zeroizing::new(std::mem::take(&mut self.github_token.text));
-                let scope = self.github_scope.text.clone();
-                github.add_token(&mut Ax::new(&env, &mut self.jobs, wrap), token, &scope);
-                // The pasted text is gone from the field whether or not it was saved.
-                self.github_token = rune::TextEdit::new("");
-                if self.github.token_form() && self.github.error().is_none() {
-                    self.github_scope = rune::TextEdit::new("");
-                }
-            }
-        }
+        crate::features::github::accounts::act(
+            &mut self.github,
+            &mut self.github_form,
+            &env,
+            &mut self.jobs,
+            wrap,
+            action,
+        );
         self.save_github_app();
     }
 }
 
-/// What a person can do to the GitHub accounts and Apps in Settings (from the views).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/github.ts"))]
-#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
-pub enum IdentityAction {
-    /// The setup card's next step.
-    AppStep {},
-    /// The setup card's switch between making an App and using one the person has.
-    UseExisting {},
-    AddExisting {},
-    /// "Owner" of an existing App: the person's account, or an organisation.
-    ToggleExistingOrg {},
-    /// "Start over" in the setup card: forgets the App being set up, on this desktop only.
-    StartOver {},
-    AddApp {},
-    CloseCard {},
-    TogglePublic {},
-    ToggleAdmin {},
-    ContinueApp {
-        client_id: String,
-    },
-    RemoveApp {
-        client_id: String,
-    },
-    SetUpAgain {
-        client_id: String,
-    },
-    CheckAgain {
-        client_id: String,
-    },
-    OpenSettings {},
-    OpenInstall {},
-    Connect {
-        bot: bool,
-    },
-    /// `scope` and `login` are what the chooser was asked for (`FlowModel`).
-    ConnectWith {
-        client_id: String,
-        bot: bool,
-        again: Option<String>,
-        scope: String,
-        login: String,
-        question: u32,
-    },
-    /// `scope` is the computer the row was drawn for (`AccountRow::scope`).
-    Reconnect {
-        id: String,
-        scope: String,
-    },
-    Remove {
-        id: String,
-        scope: String,
-    },
-    OpenDevice {},
-    Approve {},
-    Cancel {},
-    Break {},
-    /// Opens or closes the form for a pasted token.
-    TokenForm {},
-    SaveToken {},
-}
-
 /// Writes this window's changes to the Apps into `current` (the main window's list, which may have
-/// changed since this window read it): Apps it removed go, Apps it added or changed replace or join
-/// by client id, and every App it did not touch stays as `current` has it.
-fn merge_apps(
+/// changed since this window read it): Apps it removed go, Apps it added join, and an App both
+/// changed is merged field by field (`merge_app`). Every App it did not touch stays as `current`
+/// has it.
+pub(crate) fn merge_apps(
     current: &mut Vec<crate::prefs::GithubApp>,
     seen: &[crate::prefs::GithubApp],
     mine: &[crate::prefs::GithubApp],
@@ -248,18 +91,63 @@ fn merge_apps(
         !(seen.iter().any(|s| s.client_id == c.client_id) && !mine.iter().any(|m| m.client_id == c.client_id))
     });
     for app in mine {
-        if seen.iter().any(|s| s == app) {
+        let was = seen.iter().find(|s| s.client_id == app.client_id);
+        if was == Some(app) {
             continue;
         }
         match current.iter_mut().find(|c| c.client_id == app.client_id) {
-            Some(slot) => *slot = app.clone(),
+            Some(slot) => merge_app(slot, was, app),
             None => current.push(app.clone()),
         }
     }
 }
 
+/// One App both windows may have changed since `seen`: a field this window changed is its own; one
+/// it didn't keeps `current`'s. Setup only goes forward when both moved it (a window that read the
+/// App earlier can't take back a step the other finished), and the logins signed in through it are
+/// both windows' (only one this window dropped goes).
+fn merge_app(
+    current: &mut crate::prefs::GithubApp,
+    seen: Option<&crate::prefs::GithubApp>,
+    mine: &crate::prefs::GithubApp,
+) {
+    fn rank(stage: &str) -> u8 {
+        match stage {
+            "device" => 1,
+            "install" => 2,
+            "ready" => 3,
+            _ => 0,
+        }
+    }
+    let Some(seen) = seen else {
+        *current = mine.clone();
+        return;
+    };
+    macro_rules! field {
+        ($f:ident) => {
+            if mine.$f != seen.$f {
+                current.$f = mine.$f.clone();
+            }
+        };
+    }
+    field!(slug);
+    field!(name);
+    field!(owner);
+    field!(missing);
+    field!(public);
+    if mine.stage != seen.stage && (current.stage == seen.stage || rank(&mine.stage) >= rank(&current.stage)) {
+        current.stage = mine.stage.clone();
+    }
+    current.logins.retain(|l| !(seen.logins.contains(l) && !mine.logins.contains(l)));
+    for l in &mine.logins {
+        if !current.logins.contains(l) {
+            current.logins.push(l.clone());
+        }
+    }
+}
+
 /// The same for the logins whose App was removed: what this window added or dropped, nothing else.
-fn merge_removed(current: &mut Vec<String>, seen: &[String], mine: &[String]) {
+pub(crate) fn merge_removed(current: &mut Vec<String>, seen: &[String], mine: &[String]) {
     current.retain(|c| !(seen.contains(c) && !mine.contains(c)));
     for key in mine {
         if !seen.contains(key) && !current.contains(key) {
@@ -275,6 +163,33 @@ mod merge_tests {
 
     fn app(id: &str, stage: &str) -> GithubApp {
         GithubApp { client_id: id.into(), stage: stage.into(), ..GithubApp::default() }
+    }
+
+    #[test]
+    fn an_app_both_windows_changed_keeps_both_changes() {
+        let seen = vec![GithubApp { logins: vec!["github-old".into()], ..app("x", "device") }];
+        // Settings meanwhile finished x's Device Flow step and signed bill in through it.
+        let mut current =
+            vec![GithubApp { logins: vec!["github-old".into(), "github-bill".into()], ..app("x", "install") }];
+        // The review, still holding x as it read it, signed acme-bot in and renamed it.
+        let mine = vec![GithubApp {
+            name: "discobox-acme".into(),
+            logins: vec!["github-old".into(), "github-bot-acme-bot".into()],
+            ..app("x", "device")
+        }];
+        merge_apps(&mut current, &seen, &mine);
+        let x = &current[0];
+        assert_eq!((x.stage.as_str(), x.name.as_str()), ("install", "discobox-acme"));
+        assert_eq!(x.logins, ["github-old", "github-bill", "github-bot-acme-bot"]);
+        // A step the other window took is never taken back; one this window went further on is.
+        merge_apps(&mut current, &[app("x", "device")], &[app("x", "ready")]);
+        assert_eq!(current[0].stage, "ready");
+        // A login only this window dropped goes.
+        let seen = current.clone();
+        let mut mine = current.clone();
+        mine[0].logins.retain(|l| l != "github-old");
+        merge_apps(&mut current, &seen, &mine);
+        assert_eq!(current[0].logins, ["github-bill", "github-bot-acme-bot"]);
     }
 
     #[test]

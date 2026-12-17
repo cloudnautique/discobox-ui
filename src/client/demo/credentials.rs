@@ -141,7 +141,10 @@ impl DemoClient {
     /// client computes: it changes when the demo's credential does.
     fn context(inner: &Inner, request: Value) -> Value {
         let secrets = if inner.credential_choice {
-            super::asks::choice_secrets()
+            // A login or token connected from the review is listed beside board 28's.
+            let mut all = super::asks::choice_secrets();
+            all.extend(inner.made_secrets.iter().cloned());
+            all
         } else if inner.deleted_demo_secret {
             Vec::new()
         } else {

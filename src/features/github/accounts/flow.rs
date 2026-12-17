@@ -289,9 +289,9 @@ impl Accounts {
                 .api()
                 .secrets()
                 .create(metadata, zeroize::Zeroizing::new(token.trim().to_owned()))
-                .map(drop)
                 .map_err(|e| format!("Couldn’t save the token: {}", e.message()));
-            wrap(Update::Saved { scope: project.scope.clone(), login: name, result, after: Aftermath::default() })
+            let after = Aftermath { secret_id: result.as_ref().ok().cloned().flatten(), ..Aftermath::default() };
+            wrap(Update::Saved { scope: project.scope.clone(), login: name, result: result.map(drop), after })
         });
     }
 

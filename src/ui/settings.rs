@@ -64,35 +64,35 @@ fn fields(w: &Settings, p: &Palette) -> Vec<(String, El)> {
             .on_edit(edit_access(|w: &mut Settings| &mut w.catalog.search));
         let mut out = vec![("credential-search".into(), search)];
         if w.github.card() && w.github.setup() == crate::features::github::accounts::Setup::Start {
-            let name = field("github-app-name", &w.github_app_name, "discobox-yourname", false, p)
+            let name = field("github-app-name", &w.github_form.app_name, "discobox-yourname", false, p)
                 .w_full()
-                .on_edit(edit_access(|w: &mut Settings| &mut w.github_app_name));
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_form.app_name));
             out.push(("github-app-name".into(), name));
-            let owner = field("github-app-owner", &w.github_app_owner, "your own account", false, p)
+            let owner = field("github-app-owner", &w.github_form.app_owner, "your own account", false, p)
                 .w_full()
-                .on_edit(edit_access(|w: &mut Settings| &mut w.github_app_owner));
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_form.app_owner));
             out.push(("github-app-owner".into(), owner));
             let url =
-                field("github-existing-url", &w.github_existing_url, "https://github.com/apps/your-app", false, p)
+                field("github-existing-url", &w.github_form.existing_url, "https://github.com/apps/your-app", false, p)
                     .w_full()
-                    .on_edit(edit_access(|w: &mut Settings| &mut w.github_existing_url));
+                    .on_edit(edit_access(|w: &mut Settings| &mut w.github_form.existing_url));
             out.push(("github-existing-url".into(), url));
-            let id = field("github-existing-id", &w.github_existing_id, "Iv23…", false, p)
+            let id = field("github-existing-id", &w.github_form.existing_id, "Iv23…", false, p)
                 .w_full()
-                .on_edit(edit_access(|w: &mut Settings| &mut w.github_existing_id));
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_form.existing_id));
             out.push(("github-existing-id".into(), id));
-            let owner = field("github-existing-owner", &w.github_existing_owner, "organisation login", false, p)
+            let owner = field("github-existing-owner", &w.github_form.existing_owner, "organisation login", false, p)
                 .w_full()
-                .on_edit(edit_access(|w: &mut Settings| &mut w.github_existing_owner));
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_form.existing_owner));
             out.push(("github-existing-owner".into(), owner));
         }
         if w.github.token_form() {
-            let token = field("github-token", &w.github_token, "Paste the token", true, p)
+            let token = field("github-token", &w.github_form.token, "Paste the token", true, p)
                 .w_full()
-                .on_edit(edit_access(|w: &mut Settings| &mut w.github_token));
-            let scope = field("github-scope", &w.github_scope, "acme or acme/web", false, p)
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_form.token));
+            let scope = field("github-scope", &w.github_form.scope, "acme or acme/web", false, p)
                 .w_full()
-                .on_edit(edit_access(|w: &mut Settings| &mut w.github_scope));
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_form.scope));
             out.push(("github-token".into(), token));
             out.push(("github-scope".into(), scope));
         }

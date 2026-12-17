@@ -45,6 +45,21 @@ impl Item {
     /// `api.github.com`. Anything wider (GraphQL, other hosts, wildcards in the repository) is
     /// `None`: those are answered in the review.
     pub fn github_repo(&self) -> Option<String> {
+        let mut repos = self.github_repos()?;
+        match repos.as_slice() {
+            [one]
+                if one.split_once('/').is_some_and(|(o, r)| !o.is_empty() && !r.is_empty() && !one.contains('*'))
+                    && crate::features::onboarding::slug(one).as_deref() == Some(one.as_str()) =>
+            {
+                repos.pop()
+            }
+            _ => None,
+        }
+    }
+
+    /// Every `owner/repo` a GitHub request names, sorted, when it reaches nothing but repositories
+    /// on `github.com` and `api.github.com` (see `github_repo`).
+    pub fn github_repos(&self) -> Option<Vec<String>> {
         if self.kind() != "credential" || self.consent() {
             return None;
         }
@@ -71,14 +86,20 @@ impl Item {
         }
         repos.sort();
         repos.dedup();
-        match repos.as_slice() {
-            [one]
-                if one.split_once('/').is_some_and(|(o, r)| !o.is_empty() && !r.is_empty() && !one.contains('*'))
-                    && crate::features::onboarding::slug(one).as_deref() == Some(one.as_str()) =>
-            {
-                repos.pop()
-            }
-            _ => None,
+        Some(repos)
+    }
+
+    /// What a GitHub setup opened from this request suggests: the one owner its repositories
+    /// belong to (the new app's owner), and where a pasted token may be used: that one
+    /// repository, or the owner when it names several. Empty when it names none or several owners.
+    pub fn github_reach(&self) -> (String, String) {
+        let repos = self.github_repos().unwrap_or_default();
+        let mut owners: Vec<&str> = repos.iter().filter_map(|r| r.split_once('/').map(|(o, _)| o)).collect();
+        owners.dedup();
+        match (owners.as_slice(), repos.as_slice()) {
+            ([owner], [one]) if !one.contains('*') => ((*owner).to_owned(), one.clone()),
+            ([owner], _) if !owner.contains('*') => ((*owner).to_owned(), (*owner).to_owned()),
+            _ => (String::new(), String::new()),
         }
     }
 

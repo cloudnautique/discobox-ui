@@ -116,6 +116,11 @@ impl State {
         self.approving(|a, cx| a.reload(cx));
     }
 
+    /// The review's context read again, choosing the login connected from it if it fits.
+    pub(crate) fn reload_approval_preferring(&mut self, secret: Option<String>) {
+        self.approving(|a, cx| a.reload_preferring(cx, secret));
+    }
+
     pub fn answer_approval(&mut self, deny: bool) {
         self.approving(|a, cx| a.answer(cx, deny));
     }

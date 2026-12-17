@@ -97,17 +97,17 @@ fn an_apps_buttons_carry_the_bind_of_their_row() {
 fn save_token_changes_key_with_the_token_and_scope_and_never_holds_the_token() {
     let mut w = catalog_window(Tab::Credentials);
     w.act_identity(IdentityAction::TokenForm {});
-    w.github_token = rune::TextEdit::new("ghp_first_secret_value");
+    w.github_form.token = rune::TextEdit::new("ghp_first_secret_value");
     let mut rt = runtime(w, true);
     let one = keys(&rt, "token-save");
     assert_eq!(one.len(), 1, "{one:?}");
     assert!(!one[0].contains("ghp_"), "no token in a key: {}", one[0]);
-    rt.state.github_token = rune::TextEdit::new("ghp_second_secret_value");
+    rt.state.github_form.token = rune::TextEdit::new("ghp_second_secret_value");
     redraw(&mut rt, 1.0);
     let two = keys(&rt, "token-save");
     assert_eq!(two.len(), 1, "drawn after the token changed: {two:?}");
     assert_ne!(one, two, "another token");
-    rt.state.github_scope = rune::TextEdit::new("acme/web");
+    rt.state.github_form.scope = rune::TextEdit::new("acme/web");
     redraw(&mut rt, 2.0);
     let three = keys(&rt, "token-save");
     assert_eq!(three.len(), 1, "drawn after the scope changed: {three:?}");
@@ -127,7 +127,7 @@ fn the_setup_cards_buttons_change_key_with_the_fields() {
     let after = keys(&rt, "app-create");
     assert_eq!(after.len(), 1, "drawn after the task was ticked: {after:?}");
     assert_ne!(before, after, "a ticked task is part of what Create confirms");
-    rt.state.github_app_name = rune::TextEdit::new("another-name");
+    rt.state.github_form.app_name = rune::TextEdit::new("another-name");
     redraw(&mut rt, 2.0);
     let renamed = keys(&rt, "app-create");
     assert_eq!(renamed.len(), 1, "drawn after the rename: {renamed:?}");
@@ -184,8 +184,8 @@ fn the_chooser_keys_follow_the_names_and_owners_of_the_apps() {
     let chooser = |name: &str, owner: &str| {
         let mut w = catalog_window(Tab::Credentials);
         w.act_identity(IdentityAction::AddApp {});
-        w.github_app_name = rune::TextEdit::new(name);
-        w.github_app_owner = rune::TextEdit::new(owner);
+        w.github_form.app_name = rune::TextEdit::new(name);
+        w.github_form.app_owner = rune::TextEdit::new(owner);
         for _ in 0..3 {
             w.act_identity(IdentityAction::AppStep {});
         }
@@ -210,7 +210,7 @@ fn start_over_changes_key_with_the_setup_target() {
     let mut rt = runtime(w, true);
     let before = keys(&rt, "app-start-over");
     assert_eq!(before.len(), 1, "{before:?}");
-    rt.state.github_app_name = rune::TextEdit::new("another-name");
+    rt.state.github_form.app_name = rune::TextEdit::new("another-name");
     redraw(&mut rt, 1.0);
     assert_ne!(before, keys(&rt, "app-start-over"));
 }

@@ -29,6 +29,46 @@ pub fn slots(review: &Review, p: &Palette) -> Vec<(String, El)> {
     slots
 }
 
+/// Where a setup field's draft is kept.
+type Access = fn(&mut State) -> &mut rune::TextEdit;
+
+/// The GitHub setup's fields, when it shows in the review's place: the same names Settings ▸
+/// Credentials places them by (`psycho/settings/github.tsx`), bound to the setup's own drafts.
+pub fn setup_slots(s: &State, p: &Palette) -> Vec<(String, El)> {
+    use crate::features::github::accounts::Setup;
+    let setup = &s.github_setup;
+    let mut slots = Vec::new();
+    if setup.accounts.card() && setup.accounts.setup() == Setup::Start {
+        let f = &setup.form;
+        let fields: [(&str, &rune::TextEdit, &str, Access); 5] = [
+            ("github-app-name", &f.app_name, "discobox-yourname", |s| &mut s.github_setup.form.app_name),
+            ("github-app-owner", &f.app_owner, "your own account", |s| &mut s.github_setup.form.app_owner),
+            ("github-existing-url", &f.existing_url, "https://github.com/apps/your-app", |s| {
+                &mut s.github_setup.form.existing_url
+            }),
+            ("github-existing-id", &f.existing_id, "Iv23…", |s| &mut s.github_setup.form.existing_id),
+            ("github-existing-owner", &f.existing_owner, "organisation login", |s| {
+                &mut s.github_setup.form.existing_owner
+            }),
+        ];
+        for (key, edit, placeholder, access) in fields {
+            slots.push((key.to_owned(), widgets::field(key, edit, placeholder, false, p).w_full().on_edit(access)));
+        }
+    }
+    if setup.accounts.token_form() {
+        let token = widgets::field("github-token", &setup.form.token, "Paste the token", true, p)
+            .secure()
+            .w_full()
+            .on_edit(|s: &mut State| &mut s.github_setup.form.token);
+        let scope = widgets::field("github-scope", &setup.form.scope, "acme or acme/web", false, p)
+            .w_full()
+            .on_edit(|s: &mut State| &mut s.github_setup.form.scope);
+        slots.push(("github-token".to_owned(), token));
+        slots.push(("github-scope".to_owned(), scope));
+    }
+    slots
+}
+
 /// A new or replacement token: a secure field, emptied once it has been sent.
 fn token(review: &Review, p: &Palette) -> El {
     widgets::field("review-token", review.token(), "Token", true, p)
