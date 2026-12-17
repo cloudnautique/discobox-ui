@@ -32,24 +32,60 @@ pub fn live_managers(h: &Host) -> impl Iterator<Item = &Sandbox> {
     h.boxes().iter().filter(|b| is_manager(b) && !b.is_archived())
 }
 
-/// How many managers were made before the manager `m` on `h`: its place among them all.
-fn place(hosts: &[Host], h: &Host, m: &Sandbox) -> usize {
-    fn made<'a>(h: &'a Host, b: &'a Sandbox) -> (&'a str, &'a str, &'a str) {
-        (b.created_at.as_deref().unwrap_or(""), h.id(), b.id.as_str())
+/// When a manager was made, for its place among them all: its creation time, then its computer
+/// and id.
+fn made<'a>(h: &'a Host, b: &'a Sandbox) -> (&'a str, &'a str, &'a str) {
+    (b.created_at.as_deref().unwrap_or(""), h.id(), b.id.as_str())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread has gone through every manager to place one, for the tests
+    /// that count them.
+    pub(crate) static ORDERED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The live managers of every computer in the order they were made: worked out once, it places
+/// any number of managers.
+pub struct Places<'a>(Vec<(&'a str, &'a str, &'a str)>);
+
+impl<'a> Places<'a> {
+    pub fn of(hosts: &'a [Host]) -> Self {
+        #[cfg(test)]
+        ORDERED.set(ORDERED.get() + 1);
+        let mut all: Vec<_> = hosts.iter().flat_map(|h| live_managers(h).map(move |b| made(h, b))).collect();
+        all.sort_unstable();
+        Places(all)
     }
-    let at = made(h, m);
-    hosts.iter().flat_map(|h| live_managers(h).map(move |b| made(h, b))).filter(|other| *other < at).count()
+
+    /// How many managers were made before the manager `m` on `h`: its place among them all.
+    fn place(&self, h: &Host, m: &Sandbox) -> usize {
+        let at = made(h, m);
+        self.0.partition_point(|other| *other < at)
+    }
 }
 
 /// The hue of the manager a box is, or works under: the one its tag names, else (a manager made
 /// before hues, or by its agent) the next in order from its place among the managers. Nothing is
 /// written to the box.
 pub fn hue_of(hosts: &[Host], host: &str, b: &Sandbox) -> Option<(&'static str, bool)> {
+    hue_placed(hosts, host, b, || Places::of(hosts))
+}
+
+/// [`hue_of`], placing a manager without a hue tag by `places`, which is asked only then. A view
+/// that draws many rows passes the same [`Places`] to each.
+pub fn hue_placed<'a, P: std::borrow::Borrow<Places<'a>>>(
+    hosts: &'a [Host],
+    host: &str,
+    b: &Sandbox,
+    places: impl FnOnce() -> P,
+) -> Option<(&'static str, bool)> {
     let h = hosts.iter().find(|h| h.id() == host)?;
     let (at, worker) = manager_above(h, b)?;
     let named = at.tag(HUE_TAG).and_then(|t| HUES.iter().find(|name| **name == t));
     // An archived manager has no place among the live ones.
-    let hue = named.copied().or_else(|| (!at.is_archived()).then(|| HUES[place(hosts, h, at) % HUES.len()]))?;
+    let hue =
+        named.copied().or_else(|| (!at.is_archived()).then(|| HUES[places().borrow().place(h, at) % HUES.len()]))?;
     Some((hue, worker))
 }
 

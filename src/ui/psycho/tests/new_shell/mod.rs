@@ -303,6 +303,7 @@ mod purge;
 mod rail;
 mod recognise;
 mod sidebar;
+mod sidebar_build;
 mod sidebar_resize;
 mod signin_tests;
 mod statusbar;

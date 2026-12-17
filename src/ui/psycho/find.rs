@@ -80,8 +80,8 @@ pub fn model(s: &State, empty: bool) -> FindModel {
     }
 }
 
-pub fn group(s: &State, g: &Group, needs: impl Fn(&BoxItem) -> bool) -> BoxGroup {
-    let items: Vec<BoxItem> = g.boxes.iter().map(|(h, b)| boxes::item(s, h, b)).collect();
+pub fn group(s: &State, rows: &boxes::Rows, g: &Group, needs: impl Fn(&BoxItem) -> bool) -> BoxGroup {
+    let items: Vec<BoxItem> = g.boxes.iter().map(|(h, b)| rows.item(h, b)).collect();
     BoxGroup {
         name: g.name.clone(),
         kind: match grouping(&s.view()) {

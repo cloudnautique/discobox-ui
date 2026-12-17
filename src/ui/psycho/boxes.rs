@@ -153,10 +153,34 @@ fn lifecycle_title(s: &State, target: &BoxRef, b: &Sandbox) -> &'static str {
     }
 }
 
+/// One box as a row. A view that draws many rows builds them through one [`Rows`].
 pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
+    Rows::new(s).item(h, b)
+}
+
+/// The rows of one build: what every row would otherwise work out again is worked out once,
+/// when the first row needs it (the order the managers were made in, for their hues).
+pub struct Rows<'a> {
+    s: &'a State,
+    places: std::cell::OnceCell<crate::features::managers::Places<'a>>,
+}
+
+impl<'a> Rows<'a> {
+    pub fn new(s: &'a State) -> Self {
+        Rows { s, places: std::cell::OnceCell::new() }
+    }
+
+    pub fn item(&self, h: &Host, b: &Sandbox) -> BoxItem {
+        let s = self.s;
+        let places = || self.places.get_or_init(|| crate::features::managers::Places::of(&s.hosts));
+        row(s, h, b, crate::features::managers::hue_placed(&s.hosts, h.id(), b, places))
+    }
+}
+
+fn row(s: &State, h: &Host, b: &Sandbox, hue: Option<(&'static str, bool)>) -> BoxItem {
     let target = BoxRef::new(h.id(), &b.id);
     let shown = crate::features::boxes::names::shown(b.title());
-    let (hue, worker) = crate::features::managers::hue_of(&s.hosts, h.id(), b).unzip();
+    let (hue, worker) = hue.unzip();
     let avatar = Avatar {
         initials: super::workspace::initials(&shown.name),
         hue: hue.unwrap_or_default().to_owned(),
@@ -191,11 +215,7 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
         repair: b.repair_tooltip().map(|tooltip| Repair { needed: b.needs_repair(), tooltip }),
         upgrade: b.upgrade_tooltip().map(str::to_owned),
         selected: s.selection.selected() == Some(&target) || s.selection.picks().contains(&target),
-        actions: crate::features::boxes::Action::ALL
-            .into_iter()
-            .filter(|a| s.can_box_action(&target, *a))
-            .map(|a| a.id().to_owned())
-            .collect(),
+        actions: s.boxes.actions_on(h, b).into_iter().map(|a| a.id().to_owned()).collect(),
         tags: tags
             .into_iter()
             .flatten()
@@ -305,6 +325,10 @@ pub fn apply(s: &mut State, action: BoxesAction, tx: Option<&mut Tx>) {
 /// and filters leave. The Purge link and the purge itself both start from these, so they never act
 /// on a tick that is out of view.
 pub(crate) fn visible_picks(s: &State) -> Vec<BoxRef> {
+    // Nothing ticked: nothing to list again.
+    if s.boxes.picks().is_empty() {
+        return Vec::new();
+    }
     s.boxes.visible_picks(&s.listed_archived())
 }
 

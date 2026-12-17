@@ -25,6 +25,33 @@ pub(crate) fn advance(s: &mut State, start: f64, step: f64, count: u32) {
     }
 }
 
+/// Copies the boxes of every computer until each lists about `n`, for the tests that measure how
+/// a build grows with the inventory. Copy `k` of a box has the id and name `<original>-k`, and
+/// its parent is copy `k` of the original's parent, so each copy is a whole demo of its own
+/// (managers, workers and archived boxes in the same proportions).
+#[cfg(test)]
+pub(crate) fn multiply_boxes(s: &mut State, n: usize) {
+    for h in s.hosts.iter_mut() {
+        let original = h.boxes_mut().clone();
+        if original.is_empty() {
+            continue;
+        }
+        let mut k = 2;
+        while h.boxes_mut().len() + original.len() <= n.max(original.len()) {
+            for b in &original {
+                let mut copy = b.clone();
+                copy.id = format!("{}-{k}", b.id);
+                copy.parent_sandbox_id = b.parent_sandbox_id.as_ref().map(|p| format!("{p}-{k}"));
+                if !b.display_name.is_empty() {
+                    copy.display_name = format!("{}-{k}", b.display_name);
+                }
+                h.boxes_mut().push(copy);
+            }
+            k += 1;
+        }
+    }
+}
+
 /// Connects every computer with jobs inline, then ticks at zero. Four ticks list the boxes; eight
 /// also read harnesses and approvals.
 pub(crate) fn connect_demo(s: &mut State, ticks: u32) {
