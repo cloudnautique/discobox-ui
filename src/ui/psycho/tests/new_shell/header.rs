@@ -208,3 +208,79 @@ fn a_narrow_header_drops_the_pill_bar_a_piece_at_a_time() {
         assert!(seen[first_gone..].iter().all(|r| !show(r)), "the {name} came back at a narrower width");
     }
 }
+
+/// The header sizes its pill bar from estimates of the needs and usage pills, so each estimate
+/// must cover the pill as drawn (with the bar's 5 pt gap after it), hot or not, in full or as
+/// numbers. At the narrowest window, 1000, the pill bar then ends before the next button and the
+/// menu stays in the window.
+#[test]
+fn the_needs_and_usage_estimates_cover_the_drawn_pills_down_to_the_narrowest_window() {
+    use crate::ui::psycho::workspace::{box_header_model, estimated_width, needs_pill_width, usage_pill_width};
+    // (box, its usage reading): as the demo has it, close to its limits (hot), or none reported,
+    // which makes the label all letters. demo-tests runs no harness.
+    let cases = [
+        ("demo-ui", "demo"),
+        ("demo-ui", "hot"),
+        ("demo-ui", "none"),
+        ("demo-manager", "demo"),
+        ("demo-manager", "hot"),
+        ("demo-tests", "demo"),
+    ];
+    for (id, reading) in cases {
+        for width in [1000, 1100, 1200, 1250, 1300, 1350, 1400, 1500, 1700] {
+            let mut s = open_box(id);
+            let harness = s.hosts[0].find(id).unwrap().config.harness_config_id.clone();
+            if let Some(harness) = harness.filter(|_| reading != "demo") {
+                let five = crate::features::usage::card::FIVE_HOUR;
+                let windows: &[(&str, f64, i64)] =
+                    if reading == "hot" { &[(five, 88.0, 3600), ("Weekly", 96.0, 86_400)] } else { &[] };
+                s.usage.set_reading_for_test("demo", &harness, windows);
+            }
+            let mut rt = Runtime::new(s, crate::ui::view, (width as f32, 850.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(0.1);
+            let elements = rt.elements();
+            let drawn =
+                |key: &str| elements.iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect);
+            let at = format!("{id} at {width}, usage {reading}");
+            // The header as the app sized it: from the sidebar's edge to the menu and its padding.
+            let sidebar = drawn("js:ui:shellSidebar").expect("the sidebar");
+            let menu = drawn("box-more").expect("the menu");
+            let room = menu[0] + menu[2] + 14.0 - (sidebar[0] + sidebar[2]);
+            let header = {
+                let h = &rt.state.hosts[0];
+                box_header_model(&rt.state, h, h.find(id).unwrap(), false, room)
+            };
+            // What it draws: everything but the spacer, the room between the last tab or rail
+            // button and the pill bar, less the gap either side of it.
+            let left = elements
+                .iter()
+                .filter(|e| {
+                    e.rect[1] < 52.0
+                        && e.key
+                            .as_deref()
+                            .is_some_and(|k| k.starts_with("box-tab-") || k == "box-tasks" || k == "box-restore-layout")
+                })
+                .map(|e| e.rect[0] + e.rect[2])
+                .fold(0.0, f32::max);
+            let bar = drawn("pill-bar").expect("the pill bar");
+            let drawn_width = room - (bar[0] - left - 20.0);
+            let estimate = estimated_width(&header);
+            assert!(estimate >= drawn_width, "{at}: sized as {estimate}, drawn {drawn_width}");
+            if let Some(r) = drawn("pill-needs") {
+                assert!(needs_pill_width(header.pills.needs) >= r[2] + 5.0, "{at}: needs pill is {}", r[2]);
+            }
+            if let Some(r) = drawn("pill-usage") {
+                let estimate = usage_pill_width(&header.pills.usage, header.pills.compact == 0);
+                assert!(estimate >= r[2] + 5.0, "{at}: usage pill is {}, estimated {estimate}", r[2]);
+            }
+            if width == 1000 {
+                let bar = drawn("pill-bar").expect("the pill bar");
+                let next = drawn("box-editor").or_else(|| drawn("box-more")).expect("a button after the pills");
+                assert!(bar[0] + bar[2] <= next[0], "{at}: the pill bar runs into the next button");
+                let menu = drawn("box-more").expect("the menu");
+                assert!(menu[0] + menu[2] <= width as f32, "{at}: the menu ends at {}", menu[0] + menu[2]);
+            }
+        }
+    }
+}
