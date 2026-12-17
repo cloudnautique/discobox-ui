@@ -14,5 +14,16 @@ pub use build::*;
 pub use types::*;
 pub use words::*;
 
+/// What a card for `item` carries back (`RequestFacts::shown`).
+#[cfg(test)]
+pub fn card_fingerprint(
+    v: &crate::cx::View,
+    home: &crate::features::home::Home,
+    item: &crate::features::approvals::Item,
+) -> String {
+    let known = home.credentials(&item.key.host).map(Vec::as_slice).unwrap_or_default();
+    crate::features::approvals::describe(v, known, item).shown
+}
+
 #[cfg(test)]
 mod tests;

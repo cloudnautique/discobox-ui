@@ -1,10 +1,12 @@
 //! Building Home's model from the state.
 
+use super::super::asks;
 use super::super::boxes::{self, BoxKey};
 use super::*;
 use crate::activity::Activity;
 use crate::app::Host;
 use crate::app::State;
+use crate::features::approvals::{WHO_LIMIT, clip};
 use crate::features::harness::Health;
 use crate::features::harness::Outcome;
 use crate::features::home::{FeedKind, agent_state};
@@ -213,18 +215,15 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
             detail: newest.detail.clone().unwrap_or_default(),
             chips: Vec::new(),
             go: newest.go.clone(),
-            inline: false,
-            shown: String::new(),
-            bind: crate::ui::bound::suffix(&[&newest.id, &newest.text]),
-            busy: None,
-            error: None,
+            request: asks::review_only(key, crate::ui::bound::suffix(&[&newest.id, &newest.text])),
         };
         return (Some(card), more);
     };
     let h = s.host(host);
     let asking = h.and_then(|h| h.find(item.sandbox()));
-    let title = request_title(&s.view(), item);
-    let mut detail = request_words(&s.home, item);
+    let facts = s.describe_request(item);
+    let request = asks::request(s, item, &facts, &[&newest.id, &facts.title, &facts.words]);
+    let mut detail = facts.words;
     let when = item.data["createdAt"]
         .as_str()
         .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
@@ -247,11 +246,6 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
     if !by.is_empty() {
         detail = if detail.is_empty() { by } else { format!("{detail} \u{b7} {by}") };
     }
-    let inline = item.answerable_inline();
-    let pending = s.approvals.inline().as_ref().filter(|i| i.key == key).map(|i| if i.deny { "deny" } else { "allow" });
-    let error = s.approvals.inline_error().as_ref().filter(|(k, _)| *k == key).map(|(_, m)| m.clone());
-    let shown = if inline { super::words::card_fingerprint(&s.view(), &s.home, item) } else { String::new() };
-    let bind = crate::ui::bound::suffix(&[&newest.id, &title, &request_words(&s.home, item), &shown]);
     let card = NeedCard {
         id: newest.id.clone(),
         avatar: asking.zip(h).map(|(b, h)| {
@@ -262,15 +256,11 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
             }
             avatar
         }),
-        title,
+        title: facts.title,
         detail,
         chips: asking.and_then(|b| b.branch()).map(|b| clip(&b, WHO_LIMIT)).into_iter().collect(),
         go: newest.go.clone(),
-        inline,
-        shown,
-        bind,
-        busy: pending.map(str::to_owned),
-        error,
+        request,
     };
     (Some(card), more)
 }

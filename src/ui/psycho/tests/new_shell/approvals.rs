@@ -87,7 +87,7 @@ fn allow_once_is_offered_only_when_the_card_can_say_all_of_it() {
     let mut write = base.clone();
     write.data["use"] = serde_json::json!({ "routes": ["DELETE api.github.com/repos/acme/web/**"] });
     write.data["delegate"] = serde_json::Value::Null;
-    assert!(!super::super::home::action_phrase(&write).contains("read"));
+    assert!(!s.describe_request(&write).action.contains("read"));
     // Nor does it call a wider grant "the repository": a profile or organisation read, or reads
     // of two repositories, say what credential they use instead.
     for (routes, what) in [
@@ -102,7 +102,7 @@ fn allow_once_is_offered_only_when_the_card_can_say_all_of_it() {
         let mut wide = base.clone();
         wide.data["use"] = serde_json::json!({ "routes": routes });
         wide.data["delegate"] = serde_json::Value::Null;
-        let phrase = super::super::home::action_phrase(&wide);
+        let phrase = s.describe_request(&wide).action;
         assert!(!phrase.contains("repository"), "{what}: {phrase}");
         assert!(phrase.starts_with("use "), "{what}: {phrase}");
     }
@@ -111,12 +111,12 @@ fn allow_once_is_offered_only_when_the_card_can_say_all_of_it() {
     let mut named = base.clone();
     named.data["use"] = serde_json::json!({ "routes": ["GET api.github.com/user"] });
     named.data["name"] = serde_json::json!(format!("x\u{202E}\nforged {}", "y".repeat(300)));
-    let phrase = super::super::home::action_phrase(&named);
+    let phrase = s.describe_request(&named).action;
     assert!(!phrase.chars().any(|c| c.is_control() || c == '\u{202E}') && phrase.chars().count() < 80, "{phrase}");
     let mut one = base.clone();
     one.data["use"] = serde_json::json!({ "routes": [read] });
     one.data["delegate"] = serde_json::Value::Null;
-    assert_eq!(super::super::home::action_phrase(&one), "read the repository");
+    assert_eq!(s.describe_request(&one).action, "read the repository");
 }
 
 /// Allow once binds only a secret that is GitHub's (`wellKnownId`) and reaches every requested
@@ -216,7 +216,7 @@ fn a_box_cannot_dress_up_a_request_with_its_own_words() {
     let long_name = format!("\u{202E}evil\u{0007}\n{}", "x".repeat(500));
     s.edit_host_inventory("demo").unwrap().boxes_mut().iter_mut().find(|b| b.id == asking).unwrap().meta =
         Some(crate::model::Metadata { name: Some(long_name), ..Default::default() });
-    let title = home::request_title(&s.view(), &item);
+    let title = s.describe_request(&item).title;
     assert!(title.ends_with(" wants to read the repository"), "the action is never cut off: {title}");
     assert!(title.chars().count() < 100, "{}", title.chars().count());
     assert!(!title.chars().any(|c| c.is_control() || c == '\u{202E}'), "{title:?}");
@@ -256,7 +256,7 @@ fn a_policy_is_answered_inline_only_when_it_is_exactly_one_plain_statement() {
     let plain = serde_json::json!([{"effect":"allow","actions":["read"],"resource":{"type":"issue"}}]);
     let ok = with(plain.clone());
     assert!(ok.answerable_inline());
-    assert_eq!(super::super::home::action_phrase(&ok), "read issues");
+    assert_eq!(s.describe_request(&ok).action, "read issues");
     for (what, statements) in [
         ("none", serde_json::json!([])),
         (
@@ -278,11 +278,7 @@ fn a_policy_is_answered_inline_only_when_it_is_exactly_one_plain_statement() {
     ] {
         let item = with(statements);
         assert!(!item.answerable_inline(), "{what} is Review only");
-        assert!(
-            super::super::home::action_phrase(&item).starts_with("use "),
-            "{what}: {}",
-            super::super::home::action_phrase(&item)
-        );
+        assert!(s.describe_request(&item).action.starts_with("use "), "{what}: {}", s.describe_request(&item).action);
     }
 }
 
@@ -411,7 +407,7 @@ fn the_activity_tab_says_what_home_says_for_the_same_request() {
     assert!(!steps.is_empty());
     for r in steps {
         let item = s.approvals.rows().find(|i| i.key.id == r.id).unwrap();
-        let words = home::request_words(&s.home, item);
+        let words = s.describe_request(item).words;
         assert_eq!(r.text, words);
         assert!(
             !words.contains("root-token") && !words.contains('\u{202E}') && words.chars().count() <= 200,

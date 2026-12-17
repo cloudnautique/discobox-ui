@@ -24,6 +24,7 @@ compile_error!(
 
 mod action;
 pub mod activity;
+pub mod asks;
 pub mod boxes;
 pub mod bulk;
 pub mod commands;
