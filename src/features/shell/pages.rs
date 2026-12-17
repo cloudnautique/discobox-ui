@@ -22,7 +22,7 @@ pub enum Page {
 
 /// The tabs of the Harnesses page.
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum HarnessTab {
     #[default]
@@ -33,7 +33,7 @@ pub enum HarnessTab {
 /// A manager's tabs (§2), in the header's order. Terminal and Files are its box's panes; the rest
 /// are pages.
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum ManagerTab {
     #[default]
@@ -54,7 +54,7 @@ impl ManagerTab {
 /// A worker's tabs, in the header's order (Act 4): Activity is a page, Terminal and Files are its
 /// box's panes. A worker opens on Activity.
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum WorkerTab {
     #[default]

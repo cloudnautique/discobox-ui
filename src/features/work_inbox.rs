@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// Which leads the page lists.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/work.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum InboxFilter {
     #[default]

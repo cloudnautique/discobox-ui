@@ -6,7 +6,7 @@ use super::HarnessConfig;
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harness.ts"))]
 #[serde(rename_all = "lowercase")]
 pub enum AgentKind {
     Claude,

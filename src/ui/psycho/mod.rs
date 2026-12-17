@@ -6,8 +6,8 @@
 //!   the window's root action ([`Action`] or [`SettingsAction`]), and the area's `apply` runs it
 //!   against the window's state in the same transaction, re-checking what the Rust view would
 //!   have disabled. A script never holds a reference into that state.
-//! - In tests `ts-rs` writes the models and actions to `psycho/model.ts`, and CI runs
-//!   `tsc -p psycho` against it, so a field renamed on either side fails the build.
+//! - In tests `ts-rs` writes the models and actions to `psycho/model/<area>.ts`, and CI runs
+//!   `tsc -p psycho` against them, so a field renamed on either side fails the build.
 //! - Release builds run the copies of `psycho/` built into the binary (see `build.rs`); there is
 //!   no disk path, environment variable or watcher in them. Only the `psycho-dev` feature reads
 //!   `psycho/` from disk and reloads it on save. An optimised build refuses it unless it is the
@@ -70,7 +70,7 @@ use host::options;
 use sources::dev;
 use sources::sources;
 #[cfg(test)]
-use sources::{embedded, model_mismatch};
+use sources::{built_model, disk_model, embedded, model_mismatch};
 
 /// `psycho/` as built into the binary: `(path, source)` for every `.ts`/`.tsx` file, written by
 /// `build.rs`. Type-only files (`model.ts`) are erased at load.

@@ -5,7 +5,7 @@ use super::*;
 /// A sheet over the Settings window, drawn by `psycho/settings/sheets.tsx`. Its frame and its
 /// default button stay Rust.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(tag = "sheet", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum SettingsSheet {
     /// "Remove saved computer?", for the saved connection named `name`.
@@ -18,7 +18,7 @@ pub enum SettingsSheet {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct EditorModel {
     /// Editing a saved connection rather than adding one.
@@ -69,7 +69,7 @@ pub fn editor_sheet(e: &crate::settings::Editor) -> SettingsSheet {
 
 /// The step a credential sheet is on (`credentials::Mode`).
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum CredentialStep {
     Details,
@@ -83,7 +83,7 @@ pub enum CredentialStep {
 /// A value a save would change, before and after. An empty host or route list is shown as
 /// "Any host" or "No allowed destinations".
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 pub struct Change {
     pub from: String,
     pub to: String,
@@ -93,7 +93,7 @@ pub struct Change {
 /// `credential-route-draft`, `credential-token` (secure) and `credential-expiry`; the title and
 /// every footer button (Save, Confirm save, Rotate token, Delete, …) stay Rust.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct CredentialModel {
     pub step: CredentialStep,

@@ -46,7 +46,7 @@ pub trait RootAction: DeserializeOwned + 'static {
 /// A script's `disabled` is presentation, not permission: each area's `apply` checks again what
 /// the Rust view would have disabled.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/actions.ts"))]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Action {
     Activity { action: activity::ActivityAction },
@@ -118,7 +118,7 @@ impl RootAction for Action {
 
 /// [`Action`] for the Settings and harness windows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/actions.ts"))]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum SettingsAction {
     Catalog { action: settings::CatalogAction },

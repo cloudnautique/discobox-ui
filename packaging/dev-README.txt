@@ -26,5 +26,5 @@ Edit psycho/**/*.tsx and save; the window updates. Type-check with Node only:
   npx -p typescript@5.9.3 tsc -p psycho
 
 If the window says the build doesn't match your scripts, your checkout's
-psycho/model.ts differs from the one this build was made from: build Discobox
-Dev for your commit. Full instructions: docs/PSYCHOSCRIPT.md, "Discobox Dev".
+psycho/model.ts or psycho/model/ differs from the one this build was made from:
+build Discobox Dev for your commit. Full instructions: docs/PSYCHOSCRIPT.md, "Discobox Dev".

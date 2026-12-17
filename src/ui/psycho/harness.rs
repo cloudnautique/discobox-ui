@@ -12,7 +12,7 @@ use serde_json::Value;
 
 /// Which body the window shows.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum HarnessPage {
     Overview,
@@ -22,7 +22,7 @@ pub enum HarnessPage {
 
 /// What the last save or discard came back as.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum Receipt {
     Saved,
@@ -34,7 +34,7 @@ pub enum Receipt {
 
 /// A saved login's kind, which picks its status and description.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum LoginKind {
     RefreshableOauth,
@@ -43,7 +43,7 @@ pub enum LoginKind {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct SavedLogin {
     /// Its disclosure's key, `binding-<id>`.
@@ -62,7 +62,7 @@ pub struct SavedLogin {
 
 /// One file of the configuration; its content only while it's expanded.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigFile {
     pub key: String,
@@ -76,7 +76,7 @@ pub struct ConfigFile {
 
 /// Saved files, personal overrides or bundle defaults.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum FileGroupKind {
     ConfiguredFiles,
@@ -85,7 +85,7 @@ pub enum FileGroupKind {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 pub struct FileGroup {
     pub group: FileGroupKind,
     pub files: Vec<ConfigFile>,
@@ -93,7 +93,7 @@ pub struct FileGroup {
 
 /// The harness's saved state, once its details have arrived.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HarnessDetails {
     pub logins: Vec<SavedLogin>,
@@ -119,7 +119,7 @@ pub struct HarnessDetails {
 
 /// A login a save would share.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct LoginChange {
     /// The account or variable; none shows "Shared login".
@@ -144,7 +144,7 @@ pub struct LoginChange {
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum FileFlag {
     Removed,
@@ -155,7 +155,7 @@ pub enum FileFlag {
 
 /// How a file is delivered, shown when it changed or the file is new.
 #[derive(Clone, Copy, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Delivery {
     pub create_only: bool,
@@ -165,7 +165,7 @@ pub struct Delivery {
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum LineChange {
     Same,
@@ -174,7 +174,7 @@ pub enum LineChange {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 pub struct DiffLine {
     pub change: LineChange,
     pub text: String,
@@ -182,7 +182,7 @@ pub struct DiffLine {
 
 /// An expanded file's comparison: changed lines, or both versions whole when it's too large.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(tag = "diff", rename_all = "camelCase")]
 pub enum Diff {
     Lines { lines: Vec<DiffLine> },
@@ -190,7 +190,7 @@ pub enum Diff {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct FileChange {
     pub key: String,
@@ -210,7 +210,7 @@ pub struct FileChange {
 
 /// The changes a box reported.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HarnessReview {
     /// The server's state for them (`pending`, `saved-handoff-pending`, `unsupported`, …).
@@ -226,7 +226,7 @@ pub struct HarnessReview {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HarnessModel {
     pub page: HarnessPage,
@@ -464,7 +464,7 @@ fn sections(model: &HarnessModel) -> Vec<&str> {
 
 /// What a script may ask of the harness window's body (`SettingsAction::HarnessWindow`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harnessWindow.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum HarnessWindowAction {
     ToggleSection {

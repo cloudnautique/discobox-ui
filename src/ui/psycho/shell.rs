@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 /// One pending request, as a row under Needs you.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Need {
     pub host: String,
@@ -26,7 +26,7 @@ pub struct Need {
 
 /// A box in a tree: its depth under the tree's root (0 for a root).
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct TreeBox {
     pub item: BoxItem,
@@ -34,7 +34,7 @@ pub struct TreeBox {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ManagerRow {
     pub item: BoxItem,
@@ -47,7 +47,7 @@ pub struct ManagerRow {
 
 /// Where harnesses stand (DESIGN, "Harness first").
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum HarnessState {
     /// Not read yet: no dot, no badge.
@@ -60,7 +60,7 @@ pub enum HarnessState {
 
 /// An archived box in the Archived section.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ArchivedRow {
     pub item: BoxItem,
@@ -74,7 +74,7 @@ pub struct ArchivedRow {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ArchivedSection {
     pub open: bool,
@@ -136,7 +136,7 @@ fn archived(s: &State, found: Vec<(&crate::app::Host, &crate::model::Sandbox)>) 
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ShellSidebarModel {
     /// *Demo*, or the one computer in scope.
@@ -345,7 +345,7 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
 /// What a script may ask of the shell (`Action::Shell`): its pages, and the sidebar's menus and
 /// links.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum ShellAction {
     Home {},
@@ -399,7 +399,7 @@ pub fn apply(s: &mut State, action: ShellAction, tx: Option<&mut Tx>) {
 
 /// One of Setup's three icons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum SetupTarget {
     Harnesses,

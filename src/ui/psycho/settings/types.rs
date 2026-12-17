@@ -4,7 +4,7 @@ use super::*;
 
 /// The page the script draws; the other tabs are still Rust.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum SettingsPage {
     Appearance,
@@ -32,7 +32,7 @@ impl SettingsPage {
 
 /// `appAppearance`.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum Theme {
     System,
@@ -62,7 +62,7 @@ impl From<Theme> for Appearance {
 
 /// A switch on these pages, by what it sets.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum Pref {
     /// `confirmShellClose`.
@@ -85,7 +85,7 @@ pub enum Pref {
 
 /// One computer's scheduled read helpers this session.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HostReads {
     pub name: String,
@@ -97,7 +97,7 @@ pub struct HostReads {
 /// One computer's connection on the Diagnostics page: how it is reached and, when it failed, which
 /// step did.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ComputerDiagnosis {
     pub name: String,
@@ -114,7 +114,7 @@ pub struct ComputerDiagnosis {
 /// A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
 /// `command-<index>`.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Binding {
     /// `newBox`, for an app shortcut.
@@ -127,7 +127,7 @@ pub struct Binding {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct KeybindingsModel {
     pub shortcuts: Vec<Binding>,
@@ -147,7 +147,7 @@ pub struct KeybindingsModel {
 
 /// A computer's state in the Connections list, which picks its badge colour.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum RowTone {
     Connected,
@@ -157,7 +157,7 @@ pub enum RowTone {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionRow {
     pub id: String,
@@ -173,7 +173,7 @@ pub struct ConnectionRow {
 
 /// The primary button for the selected computer: Show Boxes, Connect or Retry now.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectButton {
     pub title: String,
@@ -182,7 +182,7 @@ pub struct ConnectButton {
 
 /// Settings ▸ Connections. The computer name field is the slot `computer-name`.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionsPage {
     pub rows: Vec<ConnectionRow>,
@@ -199,7 +199,7 @@ pub struct ConnectionsPage {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsModel {
     pub page: SettingsPage,
@@ -255,7 +255,7 @@ pub struct SettingsModel {
 
 /// A harness on the Harnesses page.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogHarness {
     pub id: String,
@@ -269,7 +269,7 @@ pub struct CatalogHarness {
 
 /// A stored credential on the Credentials page.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogCredential {
     pub id: String,
@@ -283,7 +283,7 @@ pub struct CatalogCredential {
 /// Settings ▸ Harnesses and Credentials: the selected computer's catalog. The credential
 /// search field is the slot `credential-search`.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogPage {
     /// The computer the catalog is from, or `Computer` when none is picked.
@@ -307,7 +307,7 @@ pub struct CatalogPage {
 
 /// What a credential's button opens.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum CredentialMode {
     Rotate,
@@ -317,7 +317,7 @@ pub enum CredentialMode {
 
 /// One tab in the window's toolbar.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct TabItem {
     pub tab: Tab,
@@ -326,7 +326,7 @@ pub struct TabItem {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/settings.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsTabsModel {
     pub tabs: Vec<TabItem>,

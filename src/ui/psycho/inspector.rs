@@ -13,14 +13,14 @@ use rune::{El, Tx};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/services.ts"))]
 pub struct Fact {
     pub label: String,
     pub value: String,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/services.ts"))]
 pub struct Tag {
     pub key: String,
     pub value: String,
@@ -28,7 +28,7 @@ pub struct Tag {
 
 /// One forwarded port.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/services.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Port {
     pub port: u16,
@@ -52,7 +52,7 @@ pub(super) fn port_bind(target: &crate::app::BoxRef, (port, udp): (u16, bool)) -
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/services.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceRow {
     pub id: String,
@@ -73,7 +73,7 @@ pub struct ServiceRow {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/services.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ServicesModel {
     /// The box has a running runtime; without one the section only says how to start it.
@@ -102,7 +102,7 @@ pub struct ServicesModel {
 /// The task rail's Services tab. `pane` names the tab on screen, so a press on an earlier one is
 /// refused.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/services.ts"))]
 pub struct TaskServicesModel {
     pane: String,
     services: ServicesModel,
@@ -120,7 +120,7 @@ pub(crate) fn task_services(s: &State, p: &Palette) -> El {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/services.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct InspectorModel {
     pub facts: Vec<Fact>,
@@ -226,7 +226,7 @@ fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot) -> ServicesModel {
 /// What a script may ask of a box's services and ports (`Action::Services`, and the task rail's own
 /// through `TasksAction::Services`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/services.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum ServicesAction {
     Refresh {},

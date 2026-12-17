@@ -15,8 +15,9 @@ fn built_in_scripts_start_with_every_view() {
 fn embedded_scripts_are_the_tree() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("psycho");
     for (path, text) in EMBEDDED {
-        // The export_bindings_* tests rewrite model.ts while this runs; CI's `git diff` guards it.
-        if *path == "model.ts" {
+        // The export_bindings_* tests rewrite these while this runs; `generated_types_are_current`
+        // checks them.
+        if path.starts_with("model/") {
             continue;
         }
         assert_eq!(std::fs::read_to_string(root.join(path)).unwrap(), *text, "{path} is stale");
@@ -159,16 +160,69 @@ fn rune_types_match_the_engine() {
     }
 }
 
-/// Discobox Dev compares the scripts folder's `model.ts` with the one built in.
+/// Discobox Dev compares the scripts folder's types, every area's, with the ones built in.
 #[test]
 fn a_dev_build_says_when_the_scripts_model_differs() {
-    let built = EMBEDDED.iter().find(|(path, _)| *path == "model.ts").expect("model.ts is embedded").1;
-    assert_eq!(model_mismatch(built, Some(built)), None);
-    let newer = format!("{built}export type Extra = {{ field: string }};\n");
-    let notice = model_mismatch(built, Some(&newer)).expect("a different model.ts is reported");
+    let dir = tempfile::tempdir().unwrap();
+    assert!(model_mismatch(&built_model(), disk_model(dir.path()).as_deref()).is_some(), "no model.ts is reported");
+
+    for (path, text) in EMBEDDED.iter().filter(|(path, _)| path.starts_with("model")) {
+        let file = dir.path().join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    assert_eq!(model_mismatch(&built_model(), disk_model(dir.path()).as_deref()), None);
+
+    let pool = dir.path().join("model/pool.ts");
+    let newer = std::fs::read_to_string(&pool).unwrap() + "export type Extra = { field: string };\n";
+    std::fs::write(&pool, newer).unwrap();
+    let notice =
+        model_mismatch(&built_model(), disk_model(dir.path()).as_deref()).expect("one area's change is reported");
     assert!(notice.starts_with("This build doesn’t match your scripts: psycho/model.ts is "), "{notice}");
     assert!(notice.matches(|c: char| c.is_ascii_hexdigit()).count() >= 16, "{notice}");
-    assert!(model_mismatch(built, None).is_some(), "a folder without model.ts is reported");
+
+    std::fs::remove_file(&pool).unwrap();
+    assert!(model_mismatch(&built_model(), disk_model(dir.path()).as_deref()).is_some(), "a missing area is reported");
+}
+
+/// The committed `psycho/model/*.ts` are what the Rust types generate now: no stale file, none
+/// missing and none left over, and `model.ts` re-exports each one. This runs the `export_bindings_*`
+/// tests again into a folder of its own, since the ones in this run are rewriting the tree's.
+#[test]
+fn generated_types_are_current() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("export_bindings")
+        .env("TS_RS_EXPORT_DIR", dir.path().join("bindings"))
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stdout));
+
+    let lf = |text: &str| text.replace("\r\n", "\n");
+    let built: std::collections::BTreeMap<String, String> = EMBEDDED
+        .iter()
+        .filter(|(path, _)| path.starts_with("model/"))
+        .map(|(path, text)| (path.to_string(), lf(text)))
+        .collect();
+    let now: std::collections::BTreeMap<String, String> = std::fs::read_dir(dir.path().join("psycho/model"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .map(|p| (format!("model/{}", p.file_name().unwrap().to_str().unwrap()), std::fs::read_to_string(p).unwrap()))
+        .collect();
+    let names = |of: &std::collections::BTreeMap<String, String>| of.keys().cloned().collect::<Vec<_>>();
+    assert_eq!(names(&built), names(&now), "psycho/model/ has the wrong files: delete what no Rust type writes");
+    for (path, text) in &now {
+        assert!(
+            built[path] == *text,
+            "psycho/{path} is stale: a full cargo test rewrites it, so commit that and run again"
+        );
+    }
+
+    let index = EMBEDDED.iter().find(|(path, _)| *path == "model.ts").expect("model.ts is embedded").1;
+    let exported: Vec<_> = index.lines().filter(|line| line.starts_with("export ")).map(str::to_owned).collect();
+    let wanted: Vec<_> =
+        now.keys().map(|path| format!("export * from \"./{}\";", path.trim_end_matches(".ts"))).collect();
+    assert_eq!(exported, wanted, "psycho/model.ts re-exports every area, in order");
 }
 
 #[test]

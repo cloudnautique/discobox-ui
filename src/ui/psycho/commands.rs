@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 /// A shortcut pressed directly.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/commands.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Shortcut {
     pub title: String,
@@ -19,7 +19,7 @@ pub struct Shortcut {
 
 /// A command run after the leader.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/commands.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct LeaderCommand {
     pub command: Command,
@@ -28,7 +28,7 @@ pub struct LeaderCommand {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/commands.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct CommandsModel {
     /// The first heading says "macOS shortcuts" there.
@@ -61,7 +61,7 @@ pub fn model(s: &State) -> CommandsModel {
 
 /// What a script may ask of the Commands sheet (`Action::Commands`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/commands.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum CommandsAction {
     /// Closes the sheet and runs a leader command.

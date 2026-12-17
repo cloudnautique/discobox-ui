@@ -74,7 +74,7 @@ working log this was taken from lived outside the repo.
   cc:t25–t29 (GitHub secret copies, `slow_down` interval, setup doc, Remove confirm, lenient prefs parse), sec:t5
   (Rune key behaviour unverified), sec:t6 (a demo scene keeps the real ledger; scenes never reach a server).
 - cc3 L-b, L3, L5.
-- `psycho/model.ts` has trailing whitespace. It is ts-rs's own output. A post-process would race the parallel exports
+- `psycho/model/*.ts` have trailing whitespace. It is ts-rs's own output. A post-process would race the parallel exports
   and the start-up model comparison.
 - No test can set an ambient `DISCOBOX_DESKTOP_PREFS` safely (`set_var` is unsafe in edition 2024). `prefs::path()`
   panics under test instead.

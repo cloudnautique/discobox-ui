@@ -18,7 +18,7 @@ pub const WIDTH: f32 = 372.0;
 
 /// One quota window of the harness's usage.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/panel.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageRow {
     /// `5h`, `Week`.
@@ -33,7 +33,7 @@ pub struct UsageRow {
 
 /// What the workspace's harness has used: the pill's line and the panel's section.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/panel.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageLine {
     /// *Claude 78% · 5h / 64% wk*, *Claude · no usage reported*, or *No harness*.
@@ -53,7 +53,7 @@ pub struct UsageLine {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/panel.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct PanelModel {
     /// Docked as a column; otherwise floating.
@@ -313,7 +313,7 @@ fn stat_facts(b: &Sandbox) -> Vec<super::inspector::Fact> {
 /// What a script may ask of the panel (`Action::Panel`): a pill, the toggle, Dock or Undock, or
 /// the box switcher.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/panel.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum PanelAction {
     Open {

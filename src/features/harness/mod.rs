@@ -26,7 +26,7 @@ pub use signin::{Phase, Retry, SignIn, TAG as SIGNIN_TAG, Update as SignInUpdate
 
 /// What a person can do about a harness's check or sign-in (from the views).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/harness.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum HarnessAction {
     /// *Run the check* on a harness card.

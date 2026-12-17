@@ -13,7 +13,7 @@ use rune::{PopupItem, PopupMenu, Tx};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/pool.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum PoolHealth {
     Unknown,
@@ -24,7 +24,7 @@ pub enum PoolHealth {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/pool.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct PoolProcess {
     pub name: String,
@@ -36,7 +36,7 @@ pub struct PoolProcess {
 
 /// What a selected box shows under its row.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/pool.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct PoolBoxDetails {
     /// `2 minutes`, when the report says when it was measured.
@@ -50,7 +50,7 @@ pub struct PoolBoxDetails {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/pool.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct PoolBox {
     pub id: String,
@@ -73,7 +73,7 @@ pub struct PoolBox {
 
 /// The pool's storage walk, when it reported one.
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/pool.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct PoolStorage {
     pub data: String,
@@ -86,7 +86,7 @@ pub struct PoolStorage {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/pool.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct PoolModel {
     pub id: String,
@@ -124,7 +124,7 @@ pub struct PoolModel {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/pool.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct PoolConfirmModel {
     /// Clear Caches (which stops every running box), or Stop Selected.
@@ -134,7 +134,7 @@ pub struct PoolConfirmModel {
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/pool.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct PoolSheetModel {
     /// The computer's name.
@@ -339,7 +339,7 @@ fn row(b: &Sandbox, lead: Option<&str>, selected: bool) -> PoolBox {
 
 /// What a script may ask of the Pool resources sheet (`Action::Pool`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/pool.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum PoolAction {
     /// *Pool resources* for one computer.

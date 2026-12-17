@@ -66,7 +66,7 @@ pub struct ApiError { /* private: the `ClientError` and a class */ }  // Refused
 ```
 
 - Methods return typed values (`Vec<Sandbox>`, `Secret`, …) and `ApiError`. The error's class lets a feature tell a definite refusal (the server answered, with its status) from an unconfirmed outcome (no answer); several round-2 fixes depend on that distinction.
-- `Request` building and `decode` live in `src/api/` (`boxes`, `approvals`, `secrets`, `harness`, `pools`, `usage`, `tools`, `read`, `destroy`) and in `src/client/` (the transport), nowhere else; `src/api/guard.rs` is the test that fails if another file builds one (two allowlisted: `desktop/workspace.rs` implements `Client`, `ui/psycho/model.rs` decodes an `Action`).
+- `Request` building and `decode` live in `src/api/` (`boxes`, `approvals`, `secrets`, `harness`, `pools`, `usage`, `tools`, `read`, `destroy`) and in `src/client/` (the transport), nowhere else; `src/api/guard.rs` is the test that fails if another file builds one (one allowlisted: `desktop/workspace.rs` implements `Client`).
 - `trait Client` stays the transport (`perform`, events, attach). `client::api` (the HTTP route table: `route`, `errors`) and `client::demo` (by family: `boxes`, `credentials`, `harnesses`, `pool`) stay as the two transports; the demo keeps implementing the same wire operations, so the typed layer is exercised unchanged in `--demo` and in tests.
 - **Destructive methods** (`archive`, `purge`, `unarchive`, delete-box) are defined with `pub(in crate::api::destroy)` visibility, so only `api::destroy` can call them. See 2.4.
 
@@ -229,8 +229,8 @@ An area's action enum sits beside its model and the `apply` that matches every v
 feature handles it (`OnboardingAction`, `GithubAction`, `IdentityAction`), and in the view's module when its payloads are
 view types such as `BoxKey` or `SetupTarget`, because features must not depend on the views (`BoxesAction` in `boxes.rs`,
 `ShellAction` in `shell.rs`). `src/ui/psycho/action.rs` only names the areas. Each window has its own root: `Action` runs
-against `State`, `SettingsAction` against `Settings`, and neither decodes the other's. So an action added to one area
-touches only that area's files.
+against `State`, `SettingsAction` against `Settings`, and neither decodes the other's. `ts-rs`
+writes each area's types to its own `psycho/model/<area>.ts`. So an action added to one area touches only that area's files.
 
 ### The Settings window and `Cx`
 
