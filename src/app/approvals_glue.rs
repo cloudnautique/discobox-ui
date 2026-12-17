@@ -41,7 +41,10 @@ impl State {
 
     /// What one of the feature's jobs brought back. Whether what is on screen changed.
     pub(crate) fn update_approvals(&mut self, message: ApprovalsMsg, now: f64) -> bool {
-        self.approving(|a, cx| a.apply_at(cx, message.host, message.generation, message.update, now))
+        let before = self.approvals.last_answer().map(|(k, _)| k.clone());
+        let changed = self.approving(|a, cx| a.apply_at(cx, message.host, message.generation, message.update, now));
+        self.back_after_answer(before);
+        changed
     }
 
     pub(crate) fn approvals_wake(&self) -> Option<f64> {
@@ -55,16 +58,31 @@ impl State {
     }
 
     /// *Review approvals* on a task: the Needs you page, on the task's longest-waiting request.
+    /// Only that task's: with none listed, nothing is selected and the page says so; it never
+    /// falls back to another task's request (P1).
     pub fn open_box_approvals(&mut self, host: String, box_id: String) {
         self.refresh_approvals();
-        self.open_needs_you();
+        let origin = self.review_origin();
+        self.show_needs_you();
         let first = self
             .needs_you_groups()
             .into_iter()
             .flat_map(|g| g.entries)
             .find(|e| e.key.host == host && e.box_id == box_id && e.key.kind != crate::features::needs_you::BOX);
-        if let Some(entry) = first {
-            self.select_need(entry.key);
+        match first {
+            Some(entry) => {
+                self.needs_you.came_from(origin, Some(entry.key.clone()));
+                self.select_need(entry.key);
+            }
+            None => {
+                let name = self
+                    .host(&host)
+                    .and_then(|h| h.find(&box_id))
+                    .map_or_else(|| box_id.clone(), |b| crate::features::boxes::names::shown(b.title()).name);
+                self.approvals.close();
+                self.needs_you.nothing_from(name);
+                self.needs_you.came_from(origin, None);
+            }
         }
     }
 

@@ -117,7 +117,14 @@ function Selected({ m }: { m: AsksModel }) {
   }
   const a = m.selected;
   const interrupted = m.interruption !== undefined && <text key="needs-interruption" size={13} color="warning" wrap>{m.interruption}</text>;
-  if (a === undefined) return <col key="needs-nothing" w="full">{interrupted}</col>;
+  if (a === undefined) {
+    return (
+      <col key="needs-nothing" w="full" gap={12}>
+        {interrupted}
+        {m.nothing !== undefined && <text size={14} color="text-secondary" role="status" label={m.nothing} wrap>{m.nothing}</text>}
+      </col>
+    );
+  }
   if (a.is === "review") return <ReviewView r={a.review} />;
   return (
     <col w="full" gap={12}>
@@ -135,8 +142,15 @@ export function asksPage(_view: unknown, m: AsksModel) {
         <col w="full" gap={6}>
           <text size={22} weight={600} color="text" role="heading" label="Needs you">Needs you</text>
           {!empty && <text size={13} color="text-secondary" wrap>{waiting(m.total)}</text>}
+          {m.back !== undefined && <Link k="needs-back" onPress={() => send.asks({ op: "back" })}>{m.back}</Link>}
         </col>
-        {empty && m.unreadable && <Empty variant="inline">Couldn’t read requests.</Empty>}
+        {m.unreadable && (
+          <row w="full" gap={10} align="center">
+            {/* One computer refusing while another lists requests is said too, not only when none are listed. */}
+            {empty ? <Empty variant="inline">Couldn’t read requests.</Empty> : <text size={13} color="warning" grow={1} wrap>Some requests couldn’t be read.</text>}
+            <Button key="needs-refresh" variant="ghost" title="Refresh" onPress={() => send.asks({ op: "refresh" })} />
+          </row>
+        )}
         {empty && !m.unreadable && m.loaded && <Empty variant="inline">Nothing needs you.</Empty>}
         {m.groups.map((g) => <Group g={g} />)}
       </col>

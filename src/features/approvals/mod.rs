@@ -110,6 +110,15 @@ impl Approvals {
     }
 
     /// Drops queued requests, as another surface answering them would (tests).
+    /// The server refused the answer out for the review, with `message`, as its reply would.
+    #[cfg(test)]
+    pub(crate) fn refuse_answer_for_test(&mut self, message: &str) {
+        if let Some(review) = self.review.as_mut() {
+            review.busy = false;
+            review.error = Some(message.into());
+        }
+    }
+
     /// A computer's reply refusing to list its requests (403), as `Update::Inbox` carries it.
     #[cfg(test)]
     pub(crate) fn refused_inbox_for_test() -> Update {

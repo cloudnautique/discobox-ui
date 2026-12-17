@@ -101,6 +101,14 @@ pub struct AsksModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub away: Option<String>,
+    /// *Back to Getting started*, *Back to {task}*: where the page was opened from.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub back: Option<String>,
+    /// *Review approvals* on a task with nothing waiting: *Nothing from {task} is waiting.*
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nothing: Option<String>,
     /// Why the review closed under the person: the connection changed.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -141,6 +149,10 @@ pub enum AsksAction {
     Reload {},
     /// *GitHub accounts…*: Settings ▸ Credentials.
     GithubAccounts {},
+    /// *Back to …*: where the page was opened from.
+    Back {},
+    /// *Refresh*: every computer's requests, read again.
+    Refresh {},
 }
 
 pub fn apply(s: &mut State, action: AsksAction, tx: Option<&mut rune::Tx>) {
@@ -188,10 +200,16 @@ pub fn apply(s: &mut State, action: AsksAction, tx: Option<&mut rune::Tx>) {
             }
         }
         AsksAction::Reload {} => {
-            if s.approvals.review().as_ref().is_some_and(|r| r.item().scoped() && !r.loading() && !r.busy()) {
+            if s.approvals
+                .review()
+                .as_ref()
+                .is_some_and(|r| (r.item().scoped() || r.changed()) && !r.loading() && !r.busy())
+            {
                 s.reload_approval();
             }
         }
+        AsksAction::Back {} => s.back_from_needs_you(),
+        AsksAction::Refresh {} => s.refresh_approvals(),
         AsksAction::GithubAccounts {} => {
             if s.approvals.review().is_some() {
                 crate::settings::open(s, Some(crate::settings::Tab::Credentials));
@@ -206,13 +224,19 @@ const REVIEW_FIELDS: [&str; 3] = ["review-token", "review-seconds", "review-secr
 /// Enter and Esc with a review showing (SPEC §5). Enter approves only from the review's own text
 /// fields, never from a message box beside it; a focused button keeps Enter for itself. Esc is
 /// *Later*, unless another text field outside the review has the keyboard. Whether it was used.
-pub fn key(s: &mut State, key: &rune::Key, focused: Option<&str>, text_focused: bool) -> bool {
+pub fn key(s: &mut State, ev: &rune::KeyEvent, focused: Option<&str>, text_focused: bool) -> bool {
     let Some(r) = reviewing(s) else { return false };
+    // ⇧↩, ⌘↩ and the like are a field's own (a new line, a shortcut), never an answer.
+    if ev.mods != rune::Mods::default() {
+        return false;
+    }
     let inside = focused.is_some_and(|k| k.starts_with("review-"));
-    match key {
+    match &ev.key {
         rune::Key::Enter if focused.is_some_and(|k| REVIEW_FIELDS.contains(&k)) => {
-            // Making a credential is its own button's: Enter in its fields approves nothing.
-            if !r.creating() && !review::approve_off(r) {
+            // Making a credential is its own button's: Enter in its fields approves nothing. Nor
+            // does Enter send again an answer it sent already (a held key repeats).
+            let bound = r.bound();
+            if !r.creating() && !review::approve_off(r) && s.needs_you.enter(bound) {
                 s.answer_approval(false);
             }
             true
@@ -362,13 +386,14 @@ fn gone(s: &State, key: &Key) -> Option<Gone> {
         // here: nothing to say about it.
         return None;
     }
-    if s.approvals.interruption().is_some() {
-        return None;
-    }
+    // A late reply that says the server took the answer outranks *couldn't be confirmed*.
     if let Some((k, receipt)) = s.approvals.last_answer()
         && k == key
     {
         return Some(Gone::Answered((*receipt).to_owned()));
+    }
+    if s.approvals.interruption().is_some() {
+        return None;
     }
     let Some(h) = s.host(&key.host) else {
         return Some(Gone::Away("This computer isn’t connected. The request may still be waiting there.".into()));
@@ -408,6 +433,12 @@ pub fn model(s: &State) -> AsksModel {
         denied: answered.as_deref() == Some("Request denied"),
         answered,
         away,
-        interruption: s.approvals.interruption().map(str::to_owned),
+        back: s.needs_you.origin().map(|o| o.back()),
+        nothing: s.needs_you.nothing_from_name().map(|name| format!("Nothing from {name} is waiting.")),
+        interruption: s
+            .approvals
+            .interruption()
+            .filter(|_| !s.approvals.last_answer().is_some_and(|(k, _)| s.needs_you.selected() == Some(k)))
+            .map(str::to_owned),
     }
 }

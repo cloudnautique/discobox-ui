@@ -8,7 +8,7 @@
 //! press is refused unless that is still what the review would send (P1).
 
 use super::boxes::Avatar;
-use super::home::request_card;
+use super::home::item_card;
 use crate::app::{BoxRef, State};
 use crate::features::approvals::{Item, Review, ReviewEdit, duration_label, string};
 use serde::{Deserialize, Serialize};
@@ -147,7 +147,7 @@ pub struct ReviewModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    /// *Reload*, on a request scoped to routes: whether it is off.
+    /// *Reload*, on a request scoped to routes or one that changed under its id: whether it is off.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reload: Option<bool>,
@@ -218,7 +218,7 @@ pub enum ReviewToggle {
 /// The approve button is off: an answer or read is on its way, a credential is being made, or the
 /// answer isn't complete.
 pub(crate) fn approve_off(review: &Review) -> bool {
-    review.busy() || review.loading() || review.creating() || review.payload().is_err()
+    review.busy() || review.loading() || review.creating() || review.changed() || review.payload().is_err()
 }
 
 /// What a press in the review asks for (inside `AsksAction`).
@@ -411,8 +411,7 @@ fn trust(review: &Review) -> ReviewBody {
 pub fn model(s: &State, review: &Review) -> ReviewModel {
     let item = review.item();
     let key = &item.key;
-    let card =
-        request_card(s, key, &format!("review-{}-{}-{}", key.host, key.kind, key.id), "", None, crate::activity::now());
+    let card = item_card(s, item, &format!("review-{}-{}-{}", key.host, key.kind, key.id), crate::activity::now());
     let mut facts = Vec::new();
     for (field, label) in
         [("sandboxId", "Task"), ("envName", "Environment variable"), ("host", "Destination"), ("reason", "Reason")]
@@ -457,7 +456,7 @@ pub fn model(s: &State, review: &Review) -> ReviewModel {
         full_request: !item.consent(),
         full: (!item.consent() && review.full()).then(|| pretty(&item.data)),
         note: payload_error.filter(|_| review.error().is_none() && !review.loading()),
-        reload: item.scoped().then_some(review.loading() || review.busy()),
+        reload: (item.scoped() || review.changed()).then_some(review.loading() || review.busy()),
         later: review.busy(),
         deny: ReviewButton {
             title: if item.refresh() { "Dismiss request" } else { "Deny" }.into(),

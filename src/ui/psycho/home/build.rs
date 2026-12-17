@@ -234,6 +234,14 @@ pub fn request_card(
             request: asks::review_only(key.clone(), crate::ui::bound::suffix(&[id, text])),
         };
     };
+    item_card(s, item, id, wall)
+}
+
+/// [`request_card`] for `item` as given: the review draws its header from its own copy of the
+/// request, never from the queue, so the header and what an answer sends are the same request.
+pub fn item_card(s: &State, item: &crate::features::approvals::Item, id: &str, wall: f64) -> NeedCard {
+    let key = &item.key;
+    let go = HomeGo::Request { host: key.host.clone(), kind: key.kind.clone(), id: key.id.clone() };
     let h = s.host(&key.host);
     let asking = h.and_then(|h| h.find(item.sandbox()));
     let facts = s.describe_request(item);

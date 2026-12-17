@@ -48,6 +48,7 @@ impl State {
         changed |= self.tick_extras();
         self.tick_task_changes();
         changed |= self.tick_approvals(now);
+        changed |= self.leave_idle_review();
         changed |= self.tick_usage(now, false);
         changed |= self.tick_shell(now);
         changed |= self.sync_terminal();

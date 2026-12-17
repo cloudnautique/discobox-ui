@@ -47,7 +47,9 @@ impl State {
             return;
         }
         if self.approvals.rows().any(|row| row.key == key) {
-            self.open_needs_you();
+            let origin = self.review_origin();
+            self.show_needs_you();
+            self.needs_you.came_from(origin, Some(key.clone()));
             self.select_need(key);
         }
     }

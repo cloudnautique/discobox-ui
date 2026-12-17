@@ -6,6 +6,11 @@ use super::*;
 use crate::features::approvals::ReviewEdit;
 use crate::features::shell::Page;
 
+/// A key with nothing held.
+pub(super) fn plain(key: rune::Key) -> rune::KeyEvent {
+    rune::KeyEvent { key, mods: rune::Mods::default() }
+}
+
 fn selected(s: &State) -> Option<String> {
     s.needs_you.selected().map(|k| k.id.clone())
 }
@@ -25,7 +30,7 @@ fn later_goes_on_to_the_next_and_leaves_the_request_waiting() {
     assert_eq!(selected(&s).as_ref(), Some(&order[(at + 1) % order.len()]));
     // Esc, with nothing typed elsewhere, is Later too.
     let before = selected(&s);
-    assert!(crate::ui::psycho::asks_page::key(&mut s, &rune::Key::Escape, None, false));
+    assert!(crate::ui::psycho::asks_page::key(&mut s, &plain(rune::Key::Escape), None, false));
     assert_ne!(selected(&s), before);
     // With nothing else waiting, nothing is selected.
     let mut s = reviewing("demo-scoped");
@@ -48,16 +53,16 @@ fn enter_approves_only_from_inside_the_review() {
     s.approvals.edit(ReviewEdit::ToggleChecked);
     let key = s.approvals.review().as_ref().unwrap().item().key.clone();
     // A text field outside the review has the keyboard.
-    assert!(!crate::ui::psycho::asks_page::key(&mut s, &rune::Key::Enter, Some("side-search"), true));
-    assert!(!crate::ui::psycho::asks_page::key(&mut s, &rune::Key::Escape, Some("side-search"), true));
+    assert!(!crate::ui::psycho::asks_page::key(&mut s, &plain(rune::Key::Enter), Some("side-search"), true));
+    assert!(!crate::ui::psycho::asks_page::key(&mut s, &plain(rune::Key::Escape), Some("side-search"), true));
     assert!(s.approvals.rows().any(|r| r.key == key) && s.approvals.review().is_some(), "nothing answered");
     // A button of the review keeps Enter for itself.
-    assert!(!crate::ui::psycho::asks_page::key(&mut s, &rune::Key::Enter, Some("review-later"), false));
+    assert!(!crate::ui::psycho::asks_page::key(&mut s, &plain(rune::Key::Enter), Some("review-later"), false));
     assert!(s.approvals.rows().any(|r| r.key == key));
     // The review's own field: Enter approves.
     s.approvals.edit(ReviewEdit::Duration("custom".into()));
     s.approvals.field(crate::features::approvals::Field::Duration).unwrap().replace_text("600");
-    assert!(crate::ui::psycho::asks_page::key(&mut s, &rune::Key::Enter, Some("review-seconds"), true));
+    assert!(crate::ui::psycho::asks_page::key(&mut s, &plain(rune::Key::Enter), Some("review-seconds"), true));
     for t in 4..8 {
         s.tick(f64::from(t));
     }
@@ -71,7 +76,7 @@ fn enter_in_an_incomplete_review_approves_nothing() {
     let mut s = reviewing("demo-trust");
     s.approvals.edit(ReviewEdit::Duration("custom".into()));
     let key = s.approvals.review().as_ref().unwrap().item().key.clone();
-    assert!(crate::ui::psycho::asks_page::key(&mut s, &rune::Key::Enter, Some("review-seconds"), true));
+    assert!(crate::ui::psycho::asks_page::key(&mut s, &plain(rune::Key::Enter), Some("review-seconds"), true));
     assert!(s.approvals.review().as_ref().is_some_and(|r| !r.busy()), "unchecked: nothing sent");
     assert!(s.approvals.rows().any(|r| r.key == key));
 }

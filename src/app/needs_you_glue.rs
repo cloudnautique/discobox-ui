@@ -4,7 +4,8 @@
 use super::State;
 use crate::features::approvals::Key;
 use crate::features::managers;
-use crate::features::needs_you::{self, Entry, Group};
+use crate::features::needs_you::{self, Entry, Group, Origin};
+use crate::features::shell::Page;
 
 impl State {
     /// Everything that waits on the person, grouped and in the page's order: requests, the agent's
@@ -51,8 +52,77 @@ impl State {
 
     /// The Needs you page, on its first item.
     pub fn open_needs_you(&mut self) {
-        self.shelling(|sh, cx| sh.open_needs_you(cx));
+        self.show_needs_you();
+        self.needs_you.came_from(None, None);
         self.next_need();
+    }
+
+    /// The Needs you page, its selection as it was: for an entry point that picks the item itself.
+    pub(crate) fn show_needs_you(&mut self) {
+        self.shelling(|sh, cx| sh.open_needs_you(cx));
+    }
+
+    /// Where the person is, for a request that sends them to the page: a step of onboarding, or a
+    /// lead's workspace and the task open in its rail. Anywhere else the page stays after an answer.
+    pub(crate) fn review_origin(&self) -> Option<Origin> {
+        let name = |r: &crate::app::BoxRef| {
+            self.find_box(r).map_or_else(|| r.id.clone(), |b| crate::features::boxes::names::shown(b.title()).name)
+        };
+        match self.shell.page() {
+            Page::Onboarding(step) => Some(Origin::Onboarding(step)),
+            Page::Box => {
+                let lead = self.selection.selected()?.clone();
+                let task = self.active_task().map(|pane| pane.target().clone());
+                let shown = name(task.as_ref().unwrap_or(&lead));
+                Some(Origin::Task { lead: (lead.host, lead.id), task: task.map(|t| (t.host, t.id)), name: shown })
+            }
+            _ => None,
+        }
+    }
+
+    /// *Back to …*, and what an answer to or *Later* on the request the page was opened for does:
+    /// back where the person was. An answer on its way keeps the page.
+    pub fn back_from_needs_you(&mut self) {
+        if self.approvals.review().as_ref().is_some_and(|r| r.busy()) {
+            return;
+        }
+        let Some(origin) = self.needs_you.take_origin() else { return };
+        self.approvals.close();
+        match origin {
+            Origin::Onboarding(step) => self.shell.set_page(Page::Onboarding(step)),
+            Origin::Task { lead, task, .. } => {
+                self.open_lead(crate::app::BoxRef { host: lead.0, id: lead.1 });
+                if let Some((host, id)) = task {
+                    self.open_task(crate::app::BoxRef { host, id });
+                }
+            }
+        }
+    }
+
+    /// An answer to the request the page was opened for, from elsewhere, goes back there.
+    pub(crate) fn back_after_answer(&mut self, before: Option<Key>) {
+        let Some(key) = self.approvals.last_answer().map(|(k, _)| k.clone()) else { return };
+        if Some(&key) != before.as_ref()
+            && self.shell.page() == Page::NeedsYou
+            && self.needs_you.origin_for(&key).is_some()
+        {
+            self.back_from_needs_you();
+        }
+    }
+
+    /// A review that isn't on screen any more (another page, another item) is set aside, and any
+    /// token typed into it wiped. An answer on its way, or *Allow once* from a card, finishes first.
+    pub(crate) fn leave_idle_review(&mut self) -> bool {
+        let Some(review) = self.approvals.review() else { return false };
+        if review.busy() || self.approvals.inline().is_some() {
+            return false;
+        }
+        let shown = self.shell.page() == Page::NeedsYou && self.needs_you.selected() == Some(&review.item().key);
+        if shown {
+            return false;
+        }
+        self.approvals.close();
+        true
     }
 
     /// The person picked `key` on the page: its review opens on the right. Only an item the page
@@ -79,6 +149,11 @@ impl State {
         }
         self.approvals.close();
         let Some(current) = self.needs_you.selected().cloned() else { return };
+        // Opened from a step of onboarding or a task for this request: *Later* goes back there.
+        if self.needs_you.origin_for(&current).is_some() {
+            self.back_from_needs_you();
+            return;
+        }
         let entries: Vec<Key> = self.needs_you_groups().into_iter().flat_map(|g| g.entries).map(|e| e.key).collect();
         let at = entries.iter().position(|k| *k == current);
         let next = match at {

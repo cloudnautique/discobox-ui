@@ -417,7 +417,7 @@ fn a_scoped_deny_from_review_reaches_the_real_client_and_is_posted_only_when_unc
         let inner = s.hosts[0].transport().clone();
         *s.hosts[0].client_mut() =
             Arc::new(Wire { inner, real: crate::client::ApiClient::new(endpoint, Default::default()) });
-        s.review_approval(item.key.clone());
+        s.review_approval_row(item.key.clone());
         settle(&mut s);
         s.answer_approval(true);
         settle(&mut s);

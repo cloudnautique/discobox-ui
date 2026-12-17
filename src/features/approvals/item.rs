@@ -147,6 +147,20 @@ impl Item {
         Some((verb, noun))
     }
 
+    /// Everything the review shows of the request and an answer grants, as one string to compare:
+    /// the server's shape of it (`request_shape`) and what each kind adds (its justification,
+    /// host, certificates, duration). A request listed again under the same id with another is
+    /// another request, and the review of the old one may not answer it.
+    pub fn review_shape(&self) -> String {
+        let mut shape = crate::client::approval_contract::request_shape(&self.data);
+        for key in ["justification", "host", "certificates", "grantTTLSeconds", "name", "refresh"] {
+            if !self.data[key].is_null() {
+                shape[key] = self.data[key].clone();
+            }
+        }
+        format!("{}|{shape}", self.key.kind)
+    }
+
     /// The parts of a request a person approves on the card, as one string to compare: what it
     /// asks to use and to share, the repository, the hosts and the credential kind.
     pub fn as_shown(&self) -> String {

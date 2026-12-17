@@ -2,6 +2,9 @@ use super::queue::Queue;
 use super::*;
 use crate::api::{Api, Subject};
 
+/// What a review says when its request was listed again under its id with another shape.
+pub const REQUEST_CHANGED: &str = "The request changed. Reload to review it again.";
+
 impl Approvals {
     /// When the next read of any computer's requests is due.
     pub(crate) fn wake(&self, v: &View) -> Option<f64> {
@@ -100,7 +103,7 @@ impl Approvals {
         if let Some(inline) = self.inline.take_if(|inline| inline.key.host == host) {
             let sent = self.review.as_ref().is_some_and(|review| review.busy);
             let message = if sent {
-                "The connection changed before the answer could be confirmed. Check the inbox before trying again."
+                "The connection changed before the answer could be confirmed. Check Needs you before trying again."
             } else {
                 "The connection changed. Open Review."
             };
@@ -109,9 +112,9 @@ impl Approvals {
         }
         if let Some(review) = self.review.take_if(|review| review.item.key.host == host) {
             let message = if review.busy {
-                "The connection changed before the approval action could be confirmed. Check the inbox before trying again."
+                "The connection changed before the approval action could be confirmed. Check Needs you before trying again."
             } else {
-                "The connection changed. Reopen the request from the approval inbox."
+                "The connection changed. Select the request on Needs you to review it again."
             };
             self.interruption = Some(message);
         }
@@ -128,6 +131,12 @@ impl Approvals {
 
     pub fn reload(&mut self, cx: &mut Cx) {
         let Some(review) = self.review.as_ref() else { return };
+        // A request that changed under its id is reviewed again from the start, as it is now.
+        if review.changed && !review.busy {
+            let key = review.item.key.clone();
+            self.review_request(cx, key);
+            return;
+        }
         if !review.item.supported() || review.item.kind() != "credential" || review.item.refresh() || review.busy {
             return;
         }
@@ -143,6 +152,9 @@ impl Approvals {
     pub fn answer(&mut self, cx: &mut Cx, deny: bool) {
         let Some(review) = self.review.as_mut() else { return };
         if review.busy || review.loading || review.resolved || !review.item.supported() {
+            return;
+        }
+        if review.changed && !deny {
             return;
         }
         let key = review.item.key.clone();
@@ -283,6 +295,20 @@ impl Approvals {
                             && !items.iter().any(|item| item.key == review.item.key)
                         {
                             review.resolved = true;
+                            review_changed = true;
+                        }
+                        // The same id listed with another request: the review shows the old one.
+                        if let Some(review) = self.review.as_mut().filter(|r| r.item.key.host == host)
+                            && !review.busy
+                            && !review.resolved
+                            && !review.changed
+                            && items
+                                .iter()
+                                .find(|item| item.key == review.item.key)
+                                .is_some_and(|item| item.review_shape() != review.item.review_shape())
+                        {
+                            review.changed = true;
+                            review.error = Some(REQUEST_CHANGED.into());
                             review_changed = true;
                         }
                         if q.items == items {

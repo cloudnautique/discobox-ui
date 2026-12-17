@@ -314,6 +314,7 @@ mod rail;
 mod recognise;
 mod review;
 mod review_checklist;
+mod review_safety;
 mod sidebar;
 mod sidebar_build;
 mod sidebar_resize;

@@ -217,12 +217,13 @@ fn answering_the_agents_request_settles_read_access() {
     for t in 0..6 {
         s.tick(120.0 + f64::from(t) * 5.0);
     }
+    assert_eq!(crate::ui::psycho::asks_page::model(&s).back.as_deref(), Some("Back to Getting started"));
     s.answer_approval(false);
-    s.close_approvals();
-    s.shell.set_page(step);
     for t in 0..8 {
         s.tick(160.0 + f64::from(t) * 5.0);
     }
+    // The answer goes back to the step it was asked from, as the sheet did (R4).
+    assert_eq!(s.shell.page(), step);
     s.dismiss_proposal_sheet();
     let a11y = scene(s);
     never_says(&a11y, &["Waiting for you"]);

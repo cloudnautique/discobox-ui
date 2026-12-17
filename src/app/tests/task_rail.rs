@@ -50,7 +50,7 @@ fn worker_approval_rolls_up_to_its_lead_and_opens_the_task_review() {
     assert_eq!(source.activity.as_ref().unwrap().approvals, 1);
     assert_eq!(crate::work::status_label(source), "Needs approval");
 
-    s.open_lead(lead);
+    s.open_lead(lead.clone());
     s.open_task(worker.clone());
     s.tick(0.6);
     let mut runtime = rune::Runtime::new(s, crate::ui::view, (1350.0, 900.0), rune::Env::new(true, 1.0));
@@ -71,11 +71,18 @@ fn worker_approval_rolls_up_to_its_lead_and_opens_the_task_review() {
     assert_eq!(s.shell.page(), crate::features::shell::Page::NeedsYou);
     assert_eq!(
         s.needs_you.selected().map(|k| (k.host.clone(), k.id.clone())),
-        Some((worker.host, "demo-worker-consent".into()))
+        Some((worker.host.clone(), "demo-worker-consent".into()))
     );
     assert_eq!(s.approvals.review().as_ref().map(|r| r.item().key.id.clone()).as_deref(), Some("demo-worker-consent"));
 
-    runtime.state.close_approvals();
+    // It remembers where it came from, and *Later* goes back there: the lead, the task open (R4).
+    assert_eq!(crate::ui::psycho::asks_page::model(s).back.as_deref(), Some("Back to Review API pagination"));
+    runtime.state.review_later();
+    let s = &runtime.state;
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Box);
+    assert_eq!(s.selection.selected(), Some(&lead));
+    assert_eq!(s.active_task().map(|pane| pane.target().clone()), Some(worker.clone()));
+    assert!(s.approvals.review().is_none());
     client.set_worker_approval_pending(false);
     send(&mut runtime.state, 0.7);
     assert_eq!(runtime.state.approvals.count(), 0);

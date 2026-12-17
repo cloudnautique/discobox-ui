@@ -59,7 +59,7 @@ when: string, selected: boolean, };
 /**
  * What a script may ask of the Needs you page (`Action::Asks`).
  */
-export type AsksAction = { "op": "open", } | { "op": "select", host: string, kind: string, id: string, } | { "op": "next", } | { "op": "later", } | { "op": "menu", picker: ReviewPicker, } | { "op": "toggle", toggle: ReviewToggle, } | { "op": "answer", deny: boolean, bound: string, } | { "op": "keepExisting", bound: string, } | { "op": "createSecret", bound: string, } | { "op": "reload", } | { "op": "githubAccounts", };
+export type AsksAction = { "op": "open", } | { "op": "select", host: string, kind: string, id: string, } | { "op": "next", } | { "op": "later", } | { "op": "menu", picker: ReviewPicker, } | { "op": "toggle", toggle: ReviewToggle, } | { "op": "answer", deny: boolean, bound: string, } | { "op": "keepExisting", bound: string, } | { "op": "createSecret", bound: string, } | { "op": "reload", } | { "op": "githubAccounts", } | { "op": "back", } | { "op": "refresh", };
 
 /**
  * What the Needs you page may show.
@@ -92,6 +92,14 @@ denied: boolean,
  * couldn't be read: it may still be waiting there, so it is never called answered.
  */
 away?: string, 
+/**
+ * *Back to Getting started*, *Back to {task}*: where the page was opened from.
+ */
+back?: string, 
+/**
+ * *Review approvals* on a task with nothing waiting: *Nothing from {task} is waiting.*
+ */
+nothing?: string, 
 /**
  * Why the review closed under the person: the connection changed.
  */
@@ -179,7 +187,7 @@ fullRequest: boolean, full?: string,
  */
 note?: string, 
 /**
- * *Reload*, on a request scoped to routes: whether it is off.
+ * *Reload*, on a request scoped to routes or one that changed under its id: whether it is off.
  */
 reload?: boolean, 
 /**
