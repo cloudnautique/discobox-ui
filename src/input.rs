@@ -139,10 +139,6 @@ pub(crate) fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-pub(crate) fn not_yet(s: &mut State, what: &str) {
-    s.notice = Some((format!("{what} isn’t available in this build yet."), false));
-}
-
 pub(crate) fn run_action(s: &mut State, action: AppAction, tx: &mut Tx) {
     let _ = tx;
     match action {
@@ -158,11 +154,15 @@ pub(crate) fn run_action(s: &mut State, action: AppAction, tx: &mut Tx) {
     }
 }
 
+/// The tool the Changes chord opens (UX-SPEC §3.2).
+const CHANGES_TOOL: &str = "ai.discobox.diff";
+
 pub(crate) fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
     let _ = tx;
     match command {
         Command::Audit => ui::audit_tools::open_audit(s, tx),
         Command::Tools => s.open_tools(),
+        Command::Changes => s.open_tool_now(CHANGES_TOOL),
         Command::Files => s.show_files_tab(),
         Command::PreviousBox => s.select_relative(-1),
         Command::NextBox => s.select_relative(1),
@@ -181,7 +181,6 @@ pub(crate) fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
                 s.disconnect(&id);
             }
         }
-        other => not_yet(s, other.title()),
     }
 }
 

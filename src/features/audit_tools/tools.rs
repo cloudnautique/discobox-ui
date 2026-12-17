@@ -16,6 +16,8 @@ pub struct Tools {
     pub(crate) loading: bool,
     pub(crate) busy: bool,
     pub(crate) error: Option<String>,
+    /// A tool to open as soon as the catalog arrives (the Changes chord).
+    pub(super) then_open: Option<String>,
 }
 
 impl Tools {

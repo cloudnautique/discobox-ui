@@ -41,6 +41,10 @@ impl State {
         self.extra(|e, cx| e.open_tools(cx));
     }
 
+    pub fn open_tool_now(&mut self, tool: &str) {
+        self.extra(|e, cx| e.open_tool_now(cx, tool));
+    }
+
     pub fn close_tools(&mut self) {
         self.extras.close_tools();
     }
