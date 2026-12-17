@@ -2,7 +2,7 @@
 
 use crate::model::{Indicator, IndicatorState};
 use crate::theme::{Palette, font};
-use rune::{Cursor, El, Icon, LoopSpec, el, icon, row, text};
+use rune::{Cursor, Cycle, El, Icon, LoopSpec, el, icon, row, text};
 
 /// A borderless toolbar button: an icon that takes a hover wash, with a tooltip.
 pub fn icon_button(key: &str, glyph: &'static Icon, help: &str, p: &Palette) -> El {
@@ -39,11 +39,17 @@ pub fn button(key: &str, title: &str, prominent: bool, p: &Palette) -> El {
         .child(text(title.to_string()).font(font::CALLOUT_MEDIUM).color(fg))
 }
 
+/// How the working light's halos fade. Its own 12 Hz timer is the point: a display-rate loop redraws
+/// the whole window every frame for as long as any working box shows. An opacity cycle keeps to its
+/// rate; `LoopSpec::scale(..).fps(12.0)` was measured and does not.
+const WORKING_FADE: Cycle =
+    Cycle { period: 2.4, phase: 0.0, stops: &[(0.0, 1.0), (0.5, 0.25), (1.0, 1.0)], still: 1.0, fps: 12.0 };
+
 // 64% of a 14 pt circle, centered in the 18 pt icon to leave space for the stroke.
 /// A status light (Act 4, `docs/design/act4/DESIGN.md` §Status lights). Stopped is a ring, running
-/// a solid dot, working a dot with two halos that breathe (2.4 s, 1 to 1.35; still when `animate`
-/// is off, which is when the window is hidden, and under reduced motion), and needs-you a still dot
-/// with a glow: the disco gradient's solid stand-in, since Rune can't draw the gradient.
+/// a solid dot, working a dot with two halos that fade in brightness ([`WORKING_FADE`]; still when
+/// `animate` is off, which is when the window is hidden, and under reduced motion), and needs-you a
+/// still dot with a glow: the disco gradient's solid stand-in, since Rune can't draw the gradient.
 pub fn status_light(indicator: Indicator, animate: bool, p: &Palette) -> El {
     const DOT: f32 = 7.0;
     let color = match indicator.state {
@@ -61,7 +67,7 @@ pub fn status_light(indicator: Indicator, animate: bool, p: &Palette) -> El {
     }
     let mut light = el().size(18.0, 18.0).min_w(18.0).min_h(18.0).center().a11y_hidden();
     if indicator.is_working {
-        // Two halos, 3 px at 12% and 6 px at 7% outside the dot, breathing together.
+        // Two halos, 3 px at 12% and 6 px at 7% outside the dot, fading together.
         let halo = |size: f32, alpha: f32| el().size(size, size).radius(size / 2.0).fill(color.alpha(alpha));
         let outer = DOT + 12.0;
         let halos = el()
@@ -71,7 +77,7 @@ pub fn status_light(indicator: Indicator, animate: bool, p: &Palette) -> El {
             .absolute((18.0 - outer) / 2.0, (18.0 - outer) / 2.0)
             .child(halo(outer, 0.07).absolute(0.0, 0.0))
             .child(halo(DOT + 6.0, 0.12));
-        light = light.child(if animate { halos.looping(LoopSpec::scale(2.4, 0.0, 1.0, 1.35)) } else { halos });
+        light = light.child(if animate { halos.looping(LoopSpec::cycle(WORKING_FADE)) } else { halos });
     }
     light.child(dot)
 }
@@ -356,8 +362,44 @@ mod status_light_tests {
                 Env::new(true, 1.0),
             );
             rt.set_system_reduced_motion(reduced);
-            assert_eq!(rt.frame(0.0), animating, "working={working}, active={active}, reduced={reduced}, top={top}");
+            let case = format!("working={working}, active={active}, reduced={reduced}, top={top}");
+            assert!(!rt.frame(0.0), "{case}: the light must not ask for every display frame");
+            assert_eq!(rt.next_wake().is_some(), animating, "{case}");
         }
+    }
+
+    /// Frames a 60 Hz display draws over one second: those the last frame asked for outright, and
+    /// those whose timer came due.
+    fn frames_in_a_second(reduced: bool) -> usize {
+        const STEP: f64 = 1.0 / 60.0;
+        let mut rt = Runtime::new(
+            (),
+            |_: &(), cx: &mut Cx<()>| {
+                let indicator = Indicator { state: IndicatorState::On, is_working: true };
+                el().size(80.0, 80.0).child(status_light(indicator, !cx.is_reduced_motion(), &Palette::new(true)))
+            },
+            (80.0, 80.0),
+            Env::new(true, 1.0),
+        );
+        rt.set_system_reduced_motion(reduced);
+        let mut every_frame = rt.frame(0.0);
+        let (mut frames, mut since) = (0, 0.0);
+        for _ in 0..60 {
+            since += STEP;
+            if every_frame || rt.next_wake().is_some_and(|wake| wake.as_secs_f64() <= since) {
+                every_frame = rt.frame(since);
+                frames += 1;
+                since = 0.0;
+            }
+        }
+        frames
+    }
+
+    #[test]
+    fn a_working_light_draws_about_twelve_frames_a_second_and_none_under_reduced_motion() {
+        let frames = frames_in_a_second(false);
+        assert!((10..=13).contains(&frames), "{frames} frames in a second");
+        assert_eq!(frames_in_a_second(true), 0, "reduced motion");
     }
 
     #[test]
@@ -378,11 +420,13 @@ mod status_light_tests {
             Env::new(true, 1.0),
         );
         rt.update(|s, tx| crate::on_focus(s, true, tx));
-        assert!(rt.frame(0.0), "breathing while focused");
+        rt.frame(0.0);
+        assert!(rt.next_wake().is_some(), "breathing while focused");
         let breathing = |rt: &mut Runtime<State>, phase: &str| {
             for _ in 0..12 {
                 rt.update(|s, _| s.now += STEP);
-                assert!(rt.frame(STEP), "{phase}: the halos stopped");
+                rt.frame(STEP);
+                assert!(rt.next_wake().is_some(), "{phase}: the halos stopped");
             }
         };
         breathing(&mut rt, "before occlusion");
@@ -414,7 +458,7 @@ mod status_light_tests {
         rt.frame(STEP);
         assert_eq!(rt.state.window.presence(), Presence::Hidden);
         // It settles within a few frames (the lights cool to still), then nothing animates.
-        let settled = (0..120).any(|_| !rt.frame(STEP));
+        let settled = (0..120).any(|_| !rt.frame(STEP) && rt.next_wake().is_none());
         assert!(settled, "hidden: nothing animates");
     }
 }
