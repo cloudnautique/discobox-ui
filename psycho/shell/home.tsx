@@ -4,23 +4,18 @@
 // prototype's setup.tsx, minus its demo-only "Start over").
 import { send } from "../send";
 import type { Child, IconName } from "@rune/ui";
-import type { BoxItem, BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker, NeedCard, AnsweredCard } from "../model";
+import type { BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker, NeedCard, AnsweredCard } from "../model";
+import { AnswerError, Answering, RequestActions, requestId } from "../asks/request";
 import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { Toggle } from "../kit/form";
 import { Note } from "../kit/notes";
-import { Light, boxAttention, boxRunning } from "../kit/indicators";
+import { Light, boxLight } from "../kit/indicators";
 import { FirstRunStep, Hairline, Header } from "../kit/rows";
 import { Avatar } from "../kit/avatar";
 import { OutcomeRow } from "../kit/feed";
 import { ChevronRow, QuietLine } from "../kit/lines";
-
-/** A box's light, as the sidebar draws it (`lightOf` in sidebar.tsx). */
-function lightOf(b: BoxItem): "attention" | "working" | "done" | "idle" {
-  if (b.working) return "working";
-  return boxAttention(b) ? "attention" : boxRunning(b) ? "done" : "idle";
-}
 
 const FIRST_INTRO = "Every manager and task runs a harness: the coding agent that works in it, Claude Code, Codex, OpenCode or GitHub Copilot. Nothing runs without one, so set it up first. Then it sets up your first manager with you.";
 
@@ -118,18 +113,11 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
   );
 }
 
-/** The newest request: who asks, what for and of what; Deny, Review and Allow once. A request that
- * isn't a repository-scoped GitHub one has Review only, which opens the sheet. */
+/** The newest request: who asks, what for and of what, and what answers it. */
 function NeedCardView({ c }: { c: NeedCard }) {
-  const busy = c.busy !== undefined;
-  const g = c.go;
-  const answer = (deny: boolean) => () => g.to === "request" && send.approvals({ op: "answerInline", host: g.host, kind: g.kind, id: g.id, deny, shown: c.shown });
-  const review = go(g);
-  // Everything that answers is keyed by the request it was drawn for, so a press made on one
-  // request's controls can never land on the next request that takes their place.
-  const rid = g.to === "request" ? `${g.host}-${g.kind}-${g.id}` : "none";
+  const r = c.request;
   return (
-    <col key={`home-needs-card-${rid}`} w="full" px={18} py={16} gap={10} radius={16} fill="surface" border="activity-attention" borderWidth={1.5}
+    <col key={`home-needs-card-${requestId(r)}`} w="full" px={18} py={16} gap={10} radius={16} fill="surface" border="activity-attention" borderWidth={1.5}
       shadow="disco-glow" role="region" label={c.title}>
       <row w="full" gap={14} align="center">
         <Avatar {...(c.avatar !== undefined ? { avatar: c.avatar } : { initials: "!" })} size={36} />
@@ -144,14 +132,10 @@ function NeedCardView({ c }: { c: NeedCard }) {
             </row>
           )}
         </col>
-        <row gap={8} align="center">
-          {c.inline && <Button key={`home-card-deny-${rid}${c.bind}`} variant="ghost" disabled={busy} label={`Deny: ${c.title}`} onPress={answer(true)} title="Deny" />}
-          {review !== undefined && <Button key={`home-card-review-${rid}${c.bind}`} variant={c.inline ? "secondary" : "primary"} disabled={busy} onPress={review} title="Review" />}
-          {c.inline && <Button key={`home-card-allow-${rid}${c.bind}`} variant="primary" disabled={busy} label={`Allow once: ${c.title}`} onPress={answer(false)} title="Allow once" />}
-        </row>
+        <RequestActions r={r} title={c.title} layout="card" />
       </row>
-      {busy && <text {...T.caption}>{c.busy === "deny" ? "Denying…" : "Allowing…"}</text>}
-      {c.error !== undefined && <text size={12} color="warning" wrap>{c.error}</text>}
+      {r.busy !== undefined && <Answering r={r} />}
+      {r.error !== undefined && <AnswerError why={r.error} />}
     </col>
   );
 }
@@ -175,7 +159,7 @@ function WorkerLine({ w, last, animate }: { w: HomeWorker; last: boolean; animat
       cursor="pointer" hover="hover" onPress={() => send.boxes({ op: "select", key: w.key, shift: false, add: false })}>
       <col w={1} h={26}><box w={1} h={last ? 13 : 26} fill="border" /></col>
       <box w={8} h={1} fill="border" ml={-8} />
-      <row w={12} center><Light state={lightOf(w.item)} animate={animate} /></row>
+      <row w={12} center><Light state={boxLight(w.item)} animate={animate} /></row>
       <row grow={1} minW={0} gap={8} align="center">
         <text size={12.5} weight={500} color="text" shrink minW={0} noWrap truncate>{w.name}</text>
         {w.doing !== undefined && <text size={12} color="text-secondary" grow={1} minW={0} noWrap truncate>{w.doing}</text>}

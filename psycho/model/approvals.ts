@@ -4,3 +4,32 @@
  * What a person can do to the approval queue (from the views).
  */
 export type ApprovalsAction = { "op": "inbox", } | { "op": "reviewBox", host: string, id: string, } | { "op": "answerInline", host: string, kind: string, id: string, deny: boolean, shown: string, };
+
+export type RequestCard = { host: string, kind: string, id: string, 
+/**
+ * *to acme/web with your GitHub*: what the request is for.
+ */
+text: string, 
+/**
+ * Allow once and Deny answer here: a repository-scoped GitHub request. Anything else shows
+ * only *Review*, which opens the sheet.
+ */
+inline: boolean, 
+/**
+ * What is shown (`RequestFacts::shown`): Allow once and Deny carry it back. Empty when they
+ * aren't offered.
+ */
+shown: string, 
+/**
+ * Key suffix of the controls (`ui::bound::suffix`): another request, or the same one drawn
+ * with other content, gets other keys.
+ */
+bind: string, 
+/**
+ * An answer is on its way: `allow` or `deny`.
+ */
+busy?: string, 
+/**
+ * Why the last answer didn't go through.
+ */
+error?: string, };

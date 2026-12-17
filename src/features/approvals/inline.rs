@@ -28,22 +28,16 @@ impl Approvals {
     /// *Allow once* or *Deny* on Home's card, for a repository-scoped GitHub request: the sheet's
     /// own review and answer, with its defaults (the requested routes, an automatic duration and
     /// the one credential that fits), without opening the sheet. A request that needs a choice
-    /// leaves a note on the card to use Review. `shown` is what the card said: its title, and the
-    /// name of the credential it named, when it named one.
-    pub(super) fn answer_inline(
-        &mut self,
-        cx: &mut Cx,
-        key: Key,
-        deny: bool,
-        shown: Option<(String, Option<(String, String)>)>,
-    ) {
+    /// leaves a note on the card to use Review. `facts` is what the card said: its title, and
+    /// the credential it named, when it named one.
+    pub(super) fn answer_inline(&mut self, cx: &mut Cx, key: Key, deny: bool, facts: Option<RequestFacts>) {
         if self.open || self.review.is_some() || self.inline.is_some() {
             return;
         }
         let Some(item) = self.rows().find(|row| row.key == key && row.answerable_inline()).cloned() else {
             return;
         };
-        let Some((title, credential)) = shown else { return };
+        let Some(RequestFacts { title, credential, .. }) = facts else { return };
         let Some(generation) = cx.host(&key.host).map(|h| h.generation()) else { return };
         self.inline_error = None;
         self.inline = Some(InlineAnswer { key: key.clone(), deny, title });

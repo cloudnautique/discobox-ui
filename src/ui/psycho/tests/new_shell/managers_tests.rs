@@ -1,4 +1,5 @@
 use super::*;
+use crate::scenes::fixtures::advance;
 
 #[test]
 fn scene_manager_tabs() {
@@ -52,9 +53,7 @@ fn refused() -> State {
     let mut s = State::new(vec![crate::hosts::demo_refused()], Prefs::default());
     s.jobs.set_inline(true);
     s.connect_all();
-    for t in 0..8 {
-        s.tick(f64::from(t));
-    }
+    advance(&mut s, 0.0, 1.0, 8);
     s
 }
 
@@ -380,4 +379,62 @@ fn files_split_the_workspace_and_maximize_and_close_go_back() {
     press(&mut rt, "files-close");
     press(&mut rt, "box-tab-Files");
     assert!(!rt.state.shell.files_max());
+}
+
+/// How many trees `f` derives.
+fn trees(f: impl FnOnce()) -> usize {
+    let derived = || crate::features::managers::DERIVED.get();
+    let before = derived();
+    f();
+    derived() - before
+}
+
+/// The tree is sorted by name, so it isn't free: a frame of Home works it out once, not once for
+/// each thing it asks, and neither does a view that shows a manager.
+#[test]
+fn a_home_tick_and_each_view_derive_the_tree_at_most_once() {
+    let mut s = shell();
+    s.open_home();
+    s.tick(1.0);
+    assert!(s.home_showing());
+    let home = trees(|| {
+        s.tick(2.0);
+        s.next_wake();
+    });
+    assert_eq!(home, 1, "one tick of Home, and when it is next due");
+    assert_eq!(trees(|| drop(home::model(&s, 1200.0, false))), 1, "Home");
+
+    for id in ["demo-manager", "demo-worker-triage", "demo-ui"] {
+        let s = open_box(id);
+        let (h, b) = s.selected_box().unwrap();
+        assert_eq!(trees(|| drop(workspace::box_header_model(&s, h, b, false, 1200.0))), 1, "{id}: header");
+        assert_eq!(trees(|| drop(panel::model(&s, h, b, false))), 1, "{id}: panel");
+        assert_eq!(trees(|| drop(managers::page(&s, h, b, false))), 1, "{id}: page");
+        // A row walks up from its own box.
+        assert_eq!(trees(|| drop(boxes::item(&s, h, b))), 0, "{id}: row");
+        assert_eq!(trees(|| assert_eq!(s.worker_tab().is_some(), id == "demo-worker-triage")), 0, "{id}: tabs");
+    }
+}
+
+/// A task whose manager is archived is the person's own on every surface: its avatar, its tabs,
+/// its header and the panel agree.
+#[test]
+fn every_surface_agrees_that_an_archived_manager_owns_nothing() {
+    let mut s = open_box("demo-worker-triage");
+    let look = |s: &State| {
+        let (h, b) = s.selected_box().unwrap();
+        (
+            boxes::item(s, h, b).avatar.kind,
+            s.worker_tab().is_some(),
+            workspace::box_header_model(s, h, b, false, 1200.0).sub.contains("a task for"),
+            panel::model(s, h, b, false).switch,
+            home::recorded_manager(s, h, b).is_some(),
+        )
+    };
+    let recorded = look(&s).4;
+    assert_eq!(look(&s), ("worker".into(), true, true, Some("Task".into()), recorded));
+    for b in s.edit_host_inventory("demo").unwrap().boxes_mut().iter_mut().filter(|b| b.id == "demo-manager") {
+        b.runtime.state = "archived".into();
+    }
+    assert_eq!(look(&s), ("box".into(), false, false, None, false));
 }

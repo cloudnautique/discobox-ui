@@ -9,11 +9,11 @@ pub(super) const SETTINGS: Scenes<Settings> = &[
     }),
     ("notifications", |w| w.tab = settings::Tab::Notifications),
     ("connections", |w| {
-        w.load(demo_snapshot());
+        w.load(lab_snapshot(4.0));
         w.tab = settings::Tab::Connections;
     }),
     ("editor", |w| {
-        w.load(demo_snapshot());
+        w.load(lab_snapshot(4.0));
         w.tab = settings::Tab::Connections;
         w.edit(None);
         if let Some(e) = &mut w.editor {
@@ -23,7 +23,7 @@ pub(super) const SETTINGS: Scenes<Settings> = &[
         }
     }),
     ("diagnostics", |w| {
-        w.load(demo_snapshot());
+        w.load(lab_snapshot(4.0));
         w.tab = settings::Tab::Diagnostics;
     }),
     ("harnesses", |w| settings_catalog_scene(w, settings::Tab::Harnesses)),

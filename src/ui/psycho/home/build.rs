@@ -1,10 +1,12 @@
 //! Building Home's model from the state.
 
+use super::super::asks;
 use super::super::boxes::{self, BoxKey};
 use super::*;
 use crate::activity::Activity;
 use crate::app::Host;
 use crate::app::State;
+use crate::features::approvals::{WHO_LIMIT, clip};
 use crate::features::harness::Health;
 use crate::features::harness::Outcome;
 use crate::features::home::{FeedKind, agent_state};
@@ -192,8 +194,8 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
 
 /// The manager a box's request is asked on behalf of, only if this desktop made that manager: a
 /// box can tag itself `manager` and copy another's hue (L9).
-pub fn recorded_manager<'a>(s: &'a State, h: &Host, b: &'a Sandbox) -> Option<&'a Sandbox> {
-    managers::manager_of(&s.hosts, h.id(), b).filter(|m| crate::features::managers::recorded(&s.ledger, h, m))
+pub fn recorded_manager<'a>(s: &State, h: &'a Host, b: &'a Sandbox) -> Option<&'a Sandbox> {
+    managers::manager_or_self(h, b).filter(|m| managers::recorded(&s.ledger, h, m))
 }
 
 /// The newest request as a card, and how many more wait behind it.
@@ -213,31 +215,25 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
             detail: newest.detail.clone().unwrap_or_default(),
             chips: Vec::new(),
             go: newest.go.clone(),
-            inline: false,
-            shown: String::new(),
-            bind: crate::ui::bound::suffix(&[&newest.id, &newest.text]),
-            busy: None,
-            error: None,
+            request: asks::review_only(key, crate::ui::bound::suffix(&[&newest.id, &newest.text])),
         };
         return (Some(card), more);
     };
     let h = s.host(host);
     let asking = h.and_then(|h| h.find(item.sandbox()));
-    let title = request_title(&s.view(), item);
-    let mut detail = request_words(&s.home, item);
+    let facts = s.describe_request(item);
+    let request = asks::request(s, item, &facts, &[&newest.id, &facts.title, &facts.words]);
+    let mut detail = facts.words;
     let when = item.data["createdAt"]
         .as_str()
         .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
         .map(|t| super::super::managers::ago((wall - t.timestamp() as f64).max(0.0) as i64));
     // A manager is named, and lends its hue, only if this desktop made it: a box can tag itself
     // `manager` and copy another's hue (L9).
-    let recorded = |m: &Sandbox| h.is_some_and(|h| crate::features::managers::recorded(&s.ledger, h, m));
-    let manager = asking
-        .and_then(|b| managers::manager_of(&s.hosts, host, b))
-        .filter(|m| recorded(m))
+    let manager = h
+        .zip(asking)
+        .and_then(|(h, b)| recorded_manager(s, h, b))
         .map(|m| clip(&crate::features::boxes::names::shown(m.title()).name, WHO_LIMIT));
-    let hue_recorded =
-        asking.and_then(|b| crate::features::managers::manager_of(&s.hosts, host, b)).is_some_and(recorded);
     let by = match (&when, &manager) {
         (Some(w), Some(m)) => format!("asked {w} by a task for {m}"),
         (Some(w), None) => format!("asked {w}"),
@@ -247,30 +243,21 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
     if !by.is_empty() {
         detail = if detail.is_empty() { by } else { format!("{detail} \u{b7} {by}") };
     }
-    let inline = item.answerable_inline();
-    let pending = s.approvals.inline().as_ref().filter(|i| i.key == key).map(|i| if i.deny { "deny" } else { "allow" });
-    let error = s.approvals.inline_error().as_ref().filter(|(k, _)| *k == key).map(|(_, m)| m.clone());
-    let shown = if inline { super::words::card_fingerprint(&s.view(), &s.home, item) } else { String::new() };
-    let bind = crate::ui::bound::suffix(&[&newest.id, &title, &request_words(&s.home, item), &shown]);
     let card = NeedCard {
         id: newest.id.clone(),
         avatar: asking.zip(h).map(|(b, h)| {
             let mut avatar = boxes::item(s, h, b).avatar;
-            if !hue_recorded {
+            if manager.is_none() {
                 avatar.hue.clear();
                 "box".clone_into(&mut avatar.kind);
             }
             avatar
         }),
-        title,
+        title: facts.title,
         detail,
         chips: asking.and_then(|b| b.branch()).map(|b| clip(&b, WHO_LIMIT)).into_iter().collect(),
         go: newest.go.clone(),
-        inline,
-        shown,
-        bind,
-        busy: pending.map(str::to_owned),
-        error,
+        request,
     };
     (Some(card), more)
 }

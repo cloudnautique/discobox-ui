@@ -104,7 +104,7 @@ impl Item {
         }
     }
 
-    /// The access asked for is a single kind of thing, which `home::action_phrase` names whole.
+    /// The access asked for is a single kind of thing, which `describe` names whole.
     fn one_action(&self) -> bool {
         let routes = self.use_routes();
         if routes.is_empty() {

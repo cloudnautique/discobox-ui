@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::State;
+use crate::scenes::fixtures::connect_demo;
 
 #[test]
 fn requests_are_unread_until_the_computer_answers_either_way() {
@@ -9,11 +10,7 @@ fn requests_are_unread_until_the_computer_answers_either_way() {
 
     let host = Host::new("demo", "Demo", "demo://", true, Arc::new(DemoClient::new(false)));
     let mut state = State::new(vec![host], Default::default());
-    state.jobs.set_inline(true);
-    state.connect_all();
-    for _ in 0..5 {
-        state.tick(0.0);
-    }
+    connect_demo(&mut state, 5);
     state.approvals.queues.clear();
     state.tick_approvals(0.0);
     assert!(state.approvals.unread(), "asked, not answered: Nothing needs you would be a guess");
@@ -35,11 +32,7 @@ fn inbox_poll_debounces_events_backs_off_and_reports_only_changes() {
 
     let host = Host::new("demo", "Demo", "demo://", true, Arc::new(DemoClient::new(false)));
     let mut state = State::new(vec![host], Default::default());
-    state.jobs.set_inline(true);
-    state.connect_all();
-    for _ in 0..5 {
-        state.tick(0.0);
-    }
+    connect_demo(&mut state, 5);
     let generation = state.host("demo").unwrap().generation();
     let inbox = |state: &mut State, now, result| {
         state.apply(ApprovalsMsg { host: "demo".into(), generation, update: Update::Inbox(result) }.into(), now)
@@ -116,11 +109,7 @@ fn durations_distinguish_automatic_zero_and_the_grant_limit() {
 #[test]
 fn reconnect_closes_an_approval_with_an_answer_in_flight() {
     let mut state = State::new(vec![crate::hosts::demo()], Default::default());
-    state.jobs.set_inline(true);
-    state.connect_all();
-    for _ in 0..5 {
-        state.tick(0.0);
-    }
+    connect_demo(&mut state, 5);
     state.open_approvals();
     let key = state.approvals.rows().find(|item| item.key.id == "demo-request").unwrap().key.clone();
     state.review_approval(key.clone());
@@ -141,11 +130,7 @@ fn reconnect_closes_an_approval_with_an_answer_in_flight() {
 #[test]
 fn demo_approval_records_a_receipt_and_keeps_other_requests() {
     let mut state = State::new(vec![crate::hosts::demo()], Default::default());
-    state.jobs.set_inline(true);
-    state.connect_all();
-    for _ in 0..5 {
-        state.tick(0.0);
-    }
+    connect_demo(&mut state, 5);
     assert_eq!(state.approvals.count(), 4);
     state.open_approvals();
     let key = state.approvals.rows().find(|item| item.key.id == "demo-request").unwrap().key.clone();
@@ -172,11 +157,7 @@ fn demo_approval_records_a_receipt_and_keeps_other_requests() {
 #[test]
 fn the_sheet_is_changed_only_by_named_edits_and_none_apply_without_one() {
     let mut state = State::new(vec![crate::hosts::demo()], Default::default());
-    state.jobs.set_inline(true);
-    state.connect_all();
-    for _ in 0..5 {
-        state.tick(0.0);
-    }
+    connect_demo(&mut state, 5);
     // Nothing is open: an edit has nothing to change, and there's no text box to hand out.
     state.approvals.edit(ReviewEdit::ToggleFull);
     assert!(state.approvals.field(Field::Name).is_none());

@@ -1,25 +1,8 @@
 use crate::app::State;
 use crate::*;
+use fixtures::*;
 
-/// What the main window's demo would send Settings, for its scenes.
-pub(crate) fn demo_snapshot() -> settings::Snapshot {
-    let mut s = State::new(vec![hosts::demo()], Prefs::default());
-    s.hosts.add(Host::new("lab", "Lab", "discobox://d1-lab", false, Arc::new(DemoClient::new(false))));
-    s.prefs.saved_connections = vec![prefs::ConnectionProfile {
-        name: "Lab".into(),
-        endpoint: "discobox://d1-lab".into(),
-        ..Default::default()
-    }];
-    s.jobs.set_inline(true);
-    s.connect_all();
-    s.disconnect("lab");
-    for _ in 0..4 {
-        s.tick(0.0);
-    }
-    s.tick(4.0);
-    s.tick(4.0);
-    s.settings_snapshot()
-}
+pub(crate) mod fixtures;
 
 pub(crate) fn harness_management_scene(w: &mut settings::Settings, review: bool) {
     settings_catalog_scene(w, settings::Tab::Harnesses);
@@ -36,7 +19,7 @@ pub(crate) fn harness_management_scene(w: &mut settings::Settings, review: bool)
 
 pub(crate) fn settings_catalog_scene(w: &mut settings::Settings, tab: settings::Tab) {
     w.jobs.set_inline(true);
-    w.load(demo_snapshot());
+    w.load(lab_snapshot(4.0));
     w.set_tab(tab);
     w.tick();
 }
@@ -150,11 +133,7 @@ pub(crate) fn demo_scene(s: &mut State) {
     s.prefs_path = None;
     s.terminals.set_live(false);
     s.selection.deselect();
-    s.jobs.set_inline(true);
-    s.connect_all();
-    for _ in 0..4 {
-        s.tick(0.0);
-    }
+    connect_demo(s, 4);
     s.jobs.set_inline(false);
 }
 
@@ -169,9 +148,7 @@ pub(crate) fn refused_scene(s: &mut State) {
     s.selection.deselect();
     s.jobs.set_inline(true);
     s.connect_all();
-    for t in 0..8 {
-        s.tick(f64::from(t));
-    }
+    advance(s, 0.0, 1.0, 8);
     s.jobs.set_inline(false);
 }
 
@@ -183,43 +160,20 @@ pub(crate) fn new_box_scene(s: &mut State) {
     s.jobs.set_inline(false);
 }
 
-/// The demo in the managers shell (docs/design/new-shell), with `box_id` open if given.
+/// The Getting started box's manager proposed ([`proposal_ready`]), with jobs back on their workers.
 pub(crate) fn proposal_scene(s: &mut app::State) {
-    managers_scene(s, None);
-    s.jobs.set_inline(true);
-    s.open_onboarding(features::onboarding::Step::Harness);
-    s.run_harness_check("demo", "demo-harness");
-    for t in 0..30 {
-        s.tick(10.0 + f64::from(t));
-    }
-    s.start_onboarding();
-    for t in 0..8 {
-        s.tick(60.0 + f64::from(t) * 5.0);
-    }
-    let key = s.approvals.rows().find(|r| r.key.id == "demo-onboarding-read").map(|r| r.key.clone());
-    if let Some(key) = key {
-        s.review_approval_row(key);
-        for t in 0..6 {
-            s.tick(120.0 + f64::from(t) * 5.0);
-        }
-        s.answer_approval(false);
-        s.close_approvals();
-    }
-    for t in 0..12 {
-        s.tick(160.0 + f64::from(t) * 6.0);
-    }
+    proposal_ready(s);
     s.jobs.set_inline(false);
 }
 
+/// The demo in the managers shell (docs/design/new-shell), with `box_id` open if given.
 pub(crate) fn managers_scene(s: &mut State, box_id: Option<&str>) {
     demo_scene(s);
     s.jobs.set_inline(true);
     if let Some(id) = box_id {
         s.select(app::BoxRef::new("demo", id));
     }
-    for _ in 0..8 {
-        s.tick(0.0);
-    }
+    hold(s, 0.0, 8);
     s.jobs.set_inline(false);
 }
 
@@ -228,9 +182,7 @@ pub(crate) fn signin_scene(s: &mut State, reads: u32) {
     managers_scene(s, None);
     s.jobs.set_inline(true);
     s.open_harnesses(crate::features::shell::HarnessTab::Harnesses);
-    for _ in 0..4 {
-        s.tick(0.0);
-    }
+    hold(s, 0.0, 4);
     s.start_sign_in("demo", "demo-unconfigured");
     for i in 1..=reads {
         s.tick(100.0 + 3.5 * f64::from(i));
@@ -254,9 +206,7 @@ pub(crate) fn home_card_scene(s: &mut State) {
     for key in others {
         s.review_approval(key);
         s.answer_approval(true);
-        for _ in 0..4 {
-            s.tick(1.0);
-        }
+        hold(s, 1.0, 4);
         s.approvals.leave_review();
     }
     s.jobs.set_inline(false);
@@ -336,9 +286,7 @@ pub(crate) fn demo_box_scene(s: &mut State, box_id: &str) {
     demo_scene(s);
     s.jobs.set_inline(true);
     s.select(app::BoxRef::new("demo", box_id));
-    for _ in 0..4 {
-        s.tick(0.0);
-    }
+    hold(s, 0.0, 4);
     s.jobs.set_inline(false);
 }
 
@@ -386,15 +334,11 @@ pub(crate) fn shell_scene(s: &mut State, side_by_side: bool) {
     demo_scene(s);
     s.jobs.set_inline(true);
     s.select(app::BoxRef::new("demo", "demo-ui"));
-    for _ in 0..3 {
-        s.tick(0.0);
-    }
+    hold(s, 0.0, 3);
     s.open_shell_tab("shell-1");
     s.new_shell(true);
     s.shell_orientation(side_by_side);
-    for _ in 0..4 {
-        s.tick(1.0);
-    }
+    hold(s, 1.0, 4);
     s.jobs.set_inline(false);
 }
 
@@ -402,9 +346,7 @@ pub(crate) fn files_scene(s: &mut State) {
     demo_scene(s);
     s.jobs.set_inline(true);
     s.select(app::BoxRef::new("demo", "demo-ui"));
-    for _ in 0..4 {
-        s.tick(0.0);
-    }
+    hold(s, 0.0, 4);
     s.toggle_files();
     s.tick(0.0);
     s.jobs.set_inline(false);

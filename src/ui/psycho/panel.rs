@@ -7,6 +7,7 @@ use super::shell::Need;
 use super::usage::Number;
 use crate::app::BoxRef;
 use crate::app::{Host, State};
+use crate::features::managers::Tree;
 use crate::features::shell::PanelTab;
 use crate::features::usage::card;
 use crate::model::Sandbox;
@@ -169,11 +170,11 @@ pub fn tab(s: &State, manager: bool) -> PanelTab {
 }
 
 /// The box switcher's label: what the panel is about. A plain box has no one to switch to.
-fn switch(h: &Host, b: &Sandbox) -> Option<String> {
+fn switch(tree: &Tree, h: &Host, b: &Sandbox) -> Option<String> {
     if crate::features::managers::is_manager(b) {
         Some("Manager".into())
     } else {
-        managers::manager_of(h, b).map(|_| "Task".into())
+        tree.owner_of_task(&BoxRef::new(h.id(), &b.id)).map(|_| "Task".into())
     }
 }
 
@@ -217,20 +218,17 @@ pub fn grip(p: &crate::theme::Palette) -> rune::El {
 pub fn box_menu(s: &State, tx: &mut rune::Tx) {
     use rune::{PopupItem, PopupMenu};
     let Some((h, b)) = s.selected_box() else { return };
-    let top = if crate::features::managers::is_manager(b) { Some(b) } else { managers::manager_of(h, b) };
+    let tree = crate::features::managers::derive([h]);
+    let group = tree.manager_or_self(&BoxRef::new(h.id(), &b.id));
+    // An archived manager has no group, and still has its own line.
+    let top = group.map(|m| m.b).or_else(|| Some(b).filter(|b| crate::features::managers::is_manager(b)));
     let Some(top) = top else { return };
     let mut menu = PopupMenu::new();
     let mut ids = vec![top.id.clone()];
     menu = menu.item(
         PopupItem::new(format!("box:{}", top.id), format!("Manager \u{2014} {}", top.title())).checked(top.id == b.id),
     );
-    for w in crate::features::managers::derive([h])
-        .managers
-        .into_iter()
-        .find(|m| m.b.id == top.id)
-        .map(|m| m.workers)
-        .unwrap_or_default()
-    {
+    for w in group.map_or(&[][..], |m| &m.workers) {
         ids.push(w.b.id.clone());
         menu = menu.item(
             PopupItem::new(format!("box:{}", w.b.id), format!("Task \u{2014} {}", w.b.title())).checked(w.b.id == b.id),
@@ -261,6 +259,8 @@ pub fn box_menu(s: &State, tx: &mut rune::Tx) {
 
 pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
     let manager = crate::features::managers::is_manager(b);
+    let tree = crate::features::managers::derive([h]);
+    let workers = managers::workers(&tree, h, b);
     let details = super::inspector::model(s, h, b);
     let (jobs, jobs_error) = if manager {
         let files = managers::files_view(s, h, b);
@@ -274,12 +274,12 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
         tab: tab(s, manager),
         shortcut: crate::keys::display(crate::keys::PANEL_CHORD),
         name: b.title().to_owned(),
-        switch: switch(h, b),
+        switch: switch(&tree, h, b),
         manager,
-        needs: managers::needs(s, h, b),
+        needs: managers::needs(s, h, b, workers),
         needs_unreadable: s.approvals.error().is_some(),
         needs_unread: s.approvals.unread(),
-        workers: if manager { managers::worker_rows(s, h, b) } else { Vec::new() },
+        workers: managers::worker_rows(s, h, workers),
         jobs,
         jobs_error,
         activity: if manager { managers::activity(s, h, b) } else { Vec::new() },

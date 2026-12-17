@@ -1,14 +1,11 @@
 use super::*;
 use crate::app::State;
 use crate::model::Sandbox;
+use crate::scenes::fixtures::connect_demo;
 
 fn demo_with_inline_jobs() -> State {
     let mut s = State::new(vec![crate::hosts::demo()], crate::prefs::Prefs::default());
-    s.jobs.set_inline(true);
-    s.connect_all();
-    for _ in 0..4 {
-        s.tick(0.0);
-    }
+    connect_demo(&mut s, 4);
     s
 }
 

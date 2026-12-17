@@ -78,13 +78,19 @@ fn the_oldest_steps_fold_after_twenty_until_asked_for() {
     assert!(m.steps.len() > activity::SHOWN);
 }
 
+/// The credential a request's words name: what follows *with your*.
+fn credential(s: &State, item: &crate::features::approvals::Item) -> String {
+    let words = s.describe_request(item).words;
+    words.split_once(" with your ").unwrap_or_else(|| panic!("no credential in {words:?}")).1.to_owned()
+}
+
 #[test]
 fn a_request_names_the_credential_it_would_use() {
     let mut s = inline_state();
     let item = s.approvals.rows().find(|r| r.key.id == "demo-scoped").unwrap().clone();
     // Before the computer's credentials are known: just GitHub.
     s.home.credentials_mut().clear();
-    assert_eq!(home::credential_phrase(&s.home, &item), "GitHub");
+    assert_eq!(credential(&s, &item), "GitHub");
     s.home.credentials_mut().insert(
         "demo".into(),
         vec![crate::features::home::Credential {
@@ -94,7 +100,7 @@ fn a_request_names_the_credential_it_would_use() {
             hosts: vec!["api.github.com".into()],
         }],
     );
-    assert_eq!(home::credential_phrase(&s.home, &item), "GitHub token github-acme", "the only one is the one");
+    assert_eq!(credential(&s, &item), "GitHub token github-acme", "the only one is the one");
     s.home.credentials_mut().insert(
         "demo".into(),
         vec![
@@ -112,7 +118,7 @@ fn a_request_names_the_credential_it_would_use() {
             },
         ],
     );
-    assert_eq!(home::credential_phrase(&s.home, &item), "GitHub", "two could be, so it doesn’t guess");
+    assert_eq!(credential(&s, &item), "GitHub", "two could be, so it doesn’t guess");
     // One that is not GitHub's, or whose routes don't reach the request's hosts, is not it, and
     // the box's own name for the request never names one.
     s.home.credentials_mut().insert(
@@ -132,18 +138,18 @@ fn a_request_names_the_credential_it_would_use() {
             },
         ],
     );
-    assert_eq!(home::credential_phrase(&s.home, &item), "GitHub");
+    assert_eq!(credential(&s, &item), "GitHub");
     let mut named = item.clone();
     named.data["name"] = serde_json::json!("Your bank password");
     named.data["secretName"] = serde_json::json!("bank");
-    assert_eq!(home::credential_phrase(&s.home, &named), "GitHub", "the task's words are not used");
+    assert_eq!(credential(&s, &named), "GitHub", "the task's words are not used");
     // The demo reads the credentials by itself while the card shows.
     let mut s = inline_state();
     for t in 6..12 {
         s.tick(f64::from(t));
     }
     let item = s.approvals.rows().find(|r| r.key.id == "demo-request").unwrap().clone();
-    assert_eq!(home::credential_phrase(&s.home, &item), "GitHub token", "the one made for GitHub, by its own name");
+    assert_eq!(credential(&s, &item), "GitHub token", "the one made for GitHub, by its own name");
 }
 
 #[test]

@@ -3,8 +3,13 @@
 //! `parentSandboxId`; every other box is the person's own, listed as a tree by parent.
 //!
 //! Nothing here is stored: the sidebar derives it again whenever the inventory changes.
+//!
+//! *Which manager owns this task?* has one answer: the nearest manager above it, through boxes
+//! that aren't archived. A view that lists a group asks its [`Tree`]; one that asks about a single
+//! box ([`owner_of_task`], [`manager_or_self`], [`hue_of`]) walks up from it, without a tree.
+//! Neither says the manager is the person's own: next to an approval that takes [`recorded`].
 
-use crate::app::{Host, natural_cmp};
+use crate::app::{BoxRef, Host, natural_cmp};
 use crate::model::Sandbox;
 use std::collections::{HashMap, HashSet};
 
@@ -22,18 +27,18 @@ pub const HUE_TAG: &str = "hue";
 /// The manager hues of the Act 4 direction, in the order they are handed out.
 pub const HUES: [&str; 4] = ["violet", "orchid", "teal", "ember"];
 
-fn managers_in_order(hosts: &[Host]) -> Vec<(&str, &str)> {
-    let mut all: Vec<(&str, &str, &str)> = hosts
-        .iter()
-        .flat_map(|h| {
-            h.boxes()
-                .iter()
-                .filter(|b| is_manager(b) && !b.is_archived())
-                .map(move |b| (b.created_at.as_deref().unwrap_or(""), h.id(), b.id.as_str()))
-        })
-        .collect();
-    all.sort();
-    all.into_iter().map(|(_, h, b)| (h, b)).collect()
+/// The managers of `h`, archived ones left out, in the order the computer lists them.
+pub fn live_managers(h: &Host) -> impl Iterator<Item = &Sandbox> {
+    h.boxes().iter().filter(|b| is_manager(b) && !b.is_archived())
+}
+
+/// How many managers were made before the manager `m` on `h`: its place among them all.
+fn place(hosts: &[Host], h: &Host, m: &Sandbox) -> usize {
+    fn made<'a>(h: &'a Host, b: &'a Sandbox) -> (&'a str, &'a str, &'a str) {
+        (b.created_at.as_deref().unwrap_or(""), h.id(), b.id.as_str())
+    }
+    let at = made(h, m);
+    hosts.iter().flat_map(|h| live_managers(h).map(move |b| made(h, b))).filter(|other| *other < at).count()
 }
 
 /// The hue of the manager a box is, or works under: the one its tag names, else (a manager made
@@ -43,10 +48,8 @@ pub fn hue_of(hosts: &[Host], host: &str, b: &Sandbox) -> Option<(&'static str, 
     let h = hosts.iter().find(|h| h.id() == host)?;
     let (at, worker) = manager_above(h, b)?;
     let named = at.tag(HUE_TAG).and_then(|t| HUES.iter().find(|name| **name == t));
-    let hue = named.copied().or_else(|| {
-        let place = managers_in_order(hosts).iter().position(|(h, id)| *h == host && *id == at.id)?;
-        Some(HUES[place % HUES.len()])
-    })?;
+    // An archived manager has no place among the live ones.
+    let hue = named.copied().or_else(|| (!at.is_archived()).then(|| HUES[place(hosts, h, at) % HUES.len()]))?;
     Some((hue, worker))
 }
 
@@ -61,18 +64,23 @@ pub fn recorded(ledger: &crate::ledger::Ledger, h: &Host, m: &Sandbox) -> bool {
 
 /// The managers on `h` that this desktop didn't make, so far as it knows.
 pub fn unrecorded<'a>(ledger: &crate::ledger::Ledger, h: &'a Host) -> Vec<&'a Sandbox> {
-    h.boxes().iter().filter(|b| !b.is_archived() && is_manager(b) && !recorded(ledger, h, b)).collect()
+    live_managers(h).filter(|b| !recorded(ledger, h, b)).collect()
 }
 
-/// The manager a box is, or works under.
-pub fn manager_of<'a>(hosts: &'a [Host], host: &str, b: &'a Sandbox) -> Option<&'a Sandbox> {
-    let h = hosts.iter().find(|h| h.id() == host)?;
+/// The manager `b` is, or works under.
+pub fn manager_or_self<'a>(h: &'a Host, b: &'a Sandbox) -> Option<&'a Sandbox> {
     manager_above(h, b).map(|(m, _)| m)
+}
+
+/// The manager `b` works under; `None` for a manager.
+pub fn owner_of_task<'a>(h: &'a Host, b: &'a Sandbox) -> Option<&'a Sandbox> {
+    manager_above(h, b).filter(|(_, worker)| *worker).map(|(m, _)| m)
 }
 
 /// The manager `b` is or works under, and whether it works under it. The server's parents are
 /// data a box wrote about itself, so the walk visits each box once: a parent cycle (a box its own
-/// parent, or a→b→a) has no manager.
+/// parent, or a→b→a) has no manager. Nor has a box whose way up goes through an archived one, as
+/// [`derive`] has it.
 fn manager_above<'a>(h: &'a Host, b: &'a Sandbox) -> Option<(&'a Sandbox, bool)> {
     let mut at = b;
     let mut seen = HashSet::new();
@@ -81,7 +89,7 @@ fn manager_above<'a>(h: &'a Host, b: &'a Sandbox) -> Option<(&'a Sandbox, bool)>
         if !seen.insert(at.id.as_str()) {
             return None;
         }
-        at = at.parent_sandbox_id.as_deref().and_then(|id| h.find(id))?;
+        at = at.parent_sandbox_id.as_deref().and_then(|id| h.find(id)).filter(|up| !up.is_archived())?;
         worker = true;
     }
     Some((at, worker))
@@ -89,7 +97,7 @@ fn manager_above<'a>(h: &'a Host, b: &'a Sandbox) -> Option<(&'a Sandbox, bool)>
 
 /// The hue a new manager gets: the next in order, wrapping.
 pub fn next_hue(hosts: &[Host]) -> &'static str {
-    HUES[managers_in_order(hosts).len() % HUES.len()]
+    HUES[hosts.iter().flat_map(live_managers).count() % HUES.len()]
 }
 
 /// A box in a tree, with its depth below the tree's root (a manager, or a top-level box).
@@ -114,12 +122,46 @@ pub struct Tree<'a> {
     pub(crate) boxes: Vec<Node<'a>>,
 }
 
+impl<'a> Tree<'a> {
+    /// The manager `target` is, with its workers.
+    pub fn group(&self, target: &BoxRef) -> Option<&Manager<'a>> {
+        self.managers.iter().find(|m| m.b.id == target.id && m.host.id() == target.host)
+    }
+
+    /// The manager `target` works under; `None` for a manager.
+    pub fn owner_of_task(&self, target: &BoxRef) -> Option<&Manager<'a>> {
+        self.managers.iter().find(|m| m.host.id() == target.host && m.workers.iter().any(|w| w.b.id == target.id))
+    }
+
+    /// The manager `target` is, or works under.
+    pub fn manager_or_self(&self, target: &BoxRef) -> Option<&Manager<'a>> {
+        self.group(target).or_else(|| self.owner_of_task(target))
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many trees this thread has derived, for the tests that count them.
+    pub(crate) static DERIVED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The managers, workers and plain boxes of `hosts`, archived boxes left out. Parents are looked
 /// up within a computer; a box whose parent isn't listed (archived, or never read) is a root.
 pub fn derive<'a>(hosts: impl IntoIterator<Item = &'a Host>) -> Tree<'a> {
+    #[cfg(test)]
+    DERIVED.set(DERIVED.get() + 1);
     let mut tree = Tree::default();
     for host in hosts {
-        let live: Vec<&Sandbox> = host.boxes().iter().filter(|b| !b.is_archived()).collect();
+        // By the name shown (a spinner or a status in the stored name doesn't move a box). Each
+        // name is worked out once, and every list below keeps this order.
+        let mut named: Vec<(String, &Sandbox)> = host
+            .boxes()
+            .iter()
+            .filter(|b| !b.is_archived())
+            .map(|b| (crate::features::boxes::names::shown(b.title()).name, b))
+            .collect();
+        named.sort_by(|(a, _), (b, _)| natural_cmp(a, b));
+        let live: Vec<&Sandbox> = named.into_iter().map(|(_, b)| b).collect();
         let by_id: HashMap<&str, &Sandbox> = live.iter().map(|b| (b.id.as_str(), *b)).collect();
         let mut children: HashMap<&str, Vec<&Sandbox>> = HashMap::new();
         let mut roots: Vec<&Sandbox> = Vec::new();
@@ -129,20 +171,9 @@ pub fn derive<'a>(hosts: impl IntoIterator<Item = &'a Host>) -> Tree<'a> {
                 None => roots.push(b),
             }
         }
-        // By the name shown (a spinner or a status in the stored name doesn't move a box).
-        let by_title = |a: &&Sandbox, b: &&Sandbox| {
-            natural_cmp(
-                &crate::features::boxes::names::shown(a.title()).name,
-                &crate::features::boxes::names::shown(b.title()).name,
-            )
-        };
-        roots.sort_by(by_title);
-        children.values_mut().for_each(|c| c.sort_by(by_title));
 
         let mut seen: HashSet<String> = HashSet::new();
-        let mut managers: Vec<&Sandbox> = live.iter().copied().filter(|b| is_manager(b)).collect();
-        managers.sort_by(by_title);
-        for m in managers {
+        for m in live.iter().copied().filter(|b| is_manager(b)) {
             let mut workers = Vec::new();
             let below = children.get(m.id.as_str()).map_or(&[][..], Vec::as_slice);
             visit(host, below, 1, &children, &mut seen, &mut workers);
@@ -155,9 +186,7 @@ pub fn derive<'a>(hosts: impl IntoIterator<Item = &'a Host>) -> Tree<'a> {
             visit(host, &[root], 0, &children, &mut seen, &mut tree.boxes);
         }
         // A parent cycle has no root; list what is left rather than hide it.
-        let mut left: Vec<&Sandbox> =
-            live.iter().copied().filter(|b| !seen.contains(&b.id) && !is_manager(b)).collect();
-        left.sort_by(by_title);
+        let left: Vec<&Sandbox> = live.iter().copied().filter(|b| !seen.contains(&b.id) && !is_manager(b)).collect();
         for b in left {
             visit(host, &[b], 0, &children, &mut seen, &mut tree.boxes);
         }
@@ -195,15 +224,12 @@ fn visit<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scenes::fixtures::connect_demo;
 
     #[test]
     fn a_manager_wears_its_tag_else_its_place_and_a_worker_wears_its_managers() {
         let mut s = crate::app::State::new(vec![crate::hosts::demo()], crate::prefs::Prefs::default());
-        s.jobs.set_inline(true);
-        s.connect_all();
-        for _ in 0..4 {
-            s.tick(0.0);
-        }
+        connect_demo(&mut s, 4);
         let (host, manager) = {
             let (h, b) = s.hosts.iter().find_map(|h| h.boxes().iter().find(|b| is_manager(b)).map(|b| (h, b))).unwrap();
             (h.id().to_owned(), b.id.clone())
@@ -214,7 +240,7 @@ mod tests {
         };
         let (derived, worker) = hue(&s, &manager).unwrap();
         assert!(!worker && HUES.contains(&derived));
-        assert_eq!(next_hue(&s.hosts), HUES[managers_in_order(&s.hosts).len() % HUES.len()]);
+        assert_eq!(next_hue(&s.hosts), HUES[s.hosts.iter().flat_map(live_managers).count() % HUES.len()]);
         // A tag wins over position.
         let want = HUES.iter().find(|h| **h != derived).unwrap();
         for h in s.hosts.iter_mut() {
@@ -337,7 +363,7 @@ mod tests {
         let id_of_host = hosts[0].id().to_owned();
         for id in ["a", "b", "self"] {
             let bx = hosts[0].find(id).unwrap();
-            assert!(manager_of(&hosts, &id_of_host, bx).is_none(), "{id}");
+            assert!(manager_or_self(&hosts[0], bx).is_none(), "{id}");
             assert!(hue_of(&hosts, &id_of_host, bx).is_none(), "{id}");
         }
     }
@@ -346,7 +372,7 @@ mod tests {
     fn a_worker_still_finds_its_manager_and_hue() {
         let hosts = [host(&[b("m", None, true), b("w", Some("m"), false)])];
         let (id, w) = (hosts[0].id().to_owned(), hosts[0].find("w").unwrap());
-        assert_eq!(manager_of(&hosts, &id, w).map(|m| m.id.as_str()), Some("m"));
+        assert_eq!(manager_or_self(&hosts[0], w).map(|m| m.id.as_str()), Some("m"));
         assert_eq!(hue_of(&hosts, &id, w).map(|(_, worker)| worker), Some(true));
     }
 
@@ -360,5 +386,92 @@ mod tests {
         h.boxes_mut().push(old);
         let t = derive([&h]);
         assert_eq!(t.managers.len(), 1);
+    }
+
+    /// Who the tree says owns `id` on `h`, checked against the walk up from that one box.
+    fn owner(tree: &Tree, h: &Host, id: &str) -> Option<String> {
+        let target = BoxRef::new(h.id(), id);
+        let bx = h.find(id).unwrap();
+        let name = |m: &Sandbox| m.id.clone();
+        let owner = tree.owner_of_task(&target).map(|m| name(m.b));
+        assert_eq!(owner, owner_of_task(h, bx).map(name), "{id}: the tree and the walk agree");
+        assert_eq!(tree.manager_or_self(&target).map(|m| name(m.b)), manager_or_self(h, bx).map(name), "{id}");
+        assert_eq!(tree.group(&target).is_some(), is_manager(bx), "{id}: only a manager has a group");
+        assert_eq!(hue_of(std::slice::from_ref(h), h.id(), bx).is_some(), manager_or_self(h, bx).is_some(), "{id}");
+        owner
+    }
+
+    #[test]
+    fn a_task_has_one_owner_however_it_is_asked() {
+        let h = host(&[
+            b("outer", None, true),
+            b("inner", Some("outer"), true),
+            b("w", Some("inner"), false),
+            b("sub", Some("w"), false),
+            b("orphan", Some("gone"), false),
+            b("a", Some("b"), false),
+            b("b", Some("a"), false),
+        ]);
+        let t = derive([&h]);
+        assert_eq!(owner(&t, &h, "w").as_deref(), Some("inner"), "the nearest manager");
+        assert_eq!(owner(&t, &h, "sub").as_deref(), Some("inner"), "a task's own task");
+        for none in ["outer", "inner", "orphan", "a", "b"] {
+            assert_eq!(owner(&t, &h, none), None, "{none}");
+        }
+        let inner = t.manager_or_self(&BoxRef::new(h.id(), "inner")).unwrap();
+        assert_eq!(inner.b.id, "inner", "a manager under a manager is its own");
+        assert_eq!(ids(&inner.workers), [("w", 1), ("sub", 2)]);
+    }
+
+    /// An archived parent is left out everywhere: what hung from it is the person's own, with no
+    /// manager, no manager's hue and no manager's page.
+    #[test]
+    fn an_archived_parent_owns_nothing() {
+        let mut h = host(&[
+            b("m", None, true),
+            b("under-m", Some("m"), false),
+            b("live", None, true),
+            b("between", Some("live"), false),
+            b("below", Some("between"), false),
+        ]);
+        for old in h.boxes_mut().iter_mut().filter(|b| b.id == "m" || b.id == "between") {
+            old.runtime.state = "archived".into();
+        }
+        let t = derive([&h]);
+        assert_eq!(owner(&t, &h, "under-m"), None, "its manager is archived");
+        assert_eq!(owner(&t, &h, "below"), None, "the task between it and its manager is archived");
+        assert_eq!(ids(&t.boxes), [("below", 0), ("under-m", 0)]);
+        assert!(t.group(&BoxRef::new(h.id(), "m")).is_none());
+    }
+
+    #[test]
+    fn the_same_id_on_two_computers_is_two_boxes() {
+        let one = host(&[b("m", None, true), b("w", Some("m"), false)]);
+        let mut two = Host::new("two", "Two", "demo://two", true, one.transport().clone());
+        *two.boxes_mut() = host(&[b("m", None, false), b("w", Some("m"), false), b("x", None, true)]).boxes().to_vec();
+        let t = derive([&one, &two]);
+        assert_eq!(owner(&t, &one, "w").as_deref(), Some("m"));
+        assert_eq!(owner(&t, &two, "w"), None, "on this computer m is a plain task");
+        assert_eq!(owner(&t, &two, "m"), None);
+        assert!(t.group(&BoxRef::new("two", "x")).is_some() && t.group(&BoxRef::new(one.id(), "x")).is_none());
+    }
+
+    /// A manager with no hue tag wears its place among every computer's managers, oldest first.
+    #[test]
+    fn a_managers_place_is_by_when_it_was_made_then_computer_then_id() {
+        let made = |id: &str, at: &str| {
+            let mut m = b(id, None, true);
+            m["createdAt"] = at.into();
+            m
+        };
+        let one = host(&[made("z", "2026-01-02"), made("y", "2026-01-02"), made("first", "2026-01-01")]);
+        let mut two = Host::new("aaa", "Two", "demo://two", true, one.transport().clone());
+        *two.boxes_mut() = host(&[made("q", "2026-01-02")]).boxes().to_vec();
+        let hosts = [one, two];
+        let hue = |h: &Host, id: &str| hue_of(&hosts, h.id(), h.find(id).unwrap()).unwrap().0;
+        assert_eq!(hue(&hosts[0], "first"), HUES[0]);
+        assert_eq!(hue(&hosts[1], "q"), HUES[1]);
+        assert_eq!(hue(&hosts[0], "y"), HUES[2]);
+        assert_eq!(hue(&hosts[0], "z"), HUES[3]);
     }
 }

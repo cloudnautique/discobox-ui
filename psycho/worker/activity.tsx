@@ -3,6 +3,7 @@
 import { send } from "../send";
 import type { ActivityModel, Asked, Step } from "../model";
 import { Label, T } from "../kit/text";
+import { AnswerError, RequestActions, requestId } from "../asks/request";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { ActivityMarker, Pill } from "../kit/indicators";
@@ -10,14 +11,8 @@ import { Avatar } from "../kit/avatar";
 
 function TimelineEntry({ st, last, animate }: { st: Step; last: boolean; animate: boolean }) {
   const r = st.request;
-  const answer = (deny: boolean) => () =>
-    r !== undefined && send.approvals({ op: "answerInline", host: r.host, kind: r.kind, id: r.id, deny, shown: r.shown });
-  const busy = r?.busy !== undefined;
-  // Everything that answers is keyed by the request it was drawn for, as Home's card is, so a
-  // press begun on one request's controls can never land on the next one that takes their place.
-  const rid = r !== undefined ? `${r.host}-${r.kind}-${r.id}` : "none";
   return (
-    <row key={r !== undefined ? `step-request-${rid}` : `step-${st.title}-${st.when}`} w="full" gap={14} align="stretch">
+    <row key={r !== undefined ? `step-request-${requestId(r)}` : `step-${st.title}-${st.when}`} w="full" gap={14} align="stretch">
       <col w={22} align="center" gap={4}>
         <ActivityMarker state={st.state} animate={animate} />
         {!last && <box w={1} grow={1} minH={14} fill="border" />}
@@ -36,14 +31,8 @@ function TimelineEntry({ st, last, animate }: { st: Step; last: boolean; animate
         {r !== undefined && (
           <col w="full" pad={12} gap={10} radius={10} fill="selection" role="group" label={st.title}>
             {r.text !== "" && <text size={13} color="text-secondary" wrap>{r.text}</text>}
-            <row gap={8} align="center">
-              {r.inline && <Button key={`step-allow-${rid}${r.bind}`} variant="primary" disabled={busy} label={`Allow once: ${st.title}`} onPress={answer(false)} title="Allow once" />}
-              {r.inline && <Button key={`step-deny-${rid}${r.bind}`} variant="ghost" disabled={busy} label={`Deny: ${st.title}`} onPress={answer(true)} title="Deny" />}
-              <Button key={`step-review-${rid}${r.bind}`} variant={r.inline ? "secondary" : "primary"} disabled={busy}
-                onPress={() => send.shell({ op: "review", host: r.host, kind: r.kind, id: r.id })} title="Review" />
-              {busy && <text {...T.caption}>{r.busy === "deny" ? "Denying…" : "Allowing…"}</text>}
-            </row>
-            {r.error !== undefined && <text size={12} color="warning" wrap>{r.error}</text>}
+            <RequestActions r={r} title={st.title} layout="step" />
+            {r.error !== undefined && <AnswerError why={r.error} />}
           </col>
         )}
       </col>
