@@ -15,6 +15,7 @@ pub use tree::*;
 
 use crate::app::{BoxRef, Msg};
 use crate::cx::{Cx, Effect};
+use crate::data::Poll;
 use crate::features::files::transfer::Access;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -58,11 +59,12 @@ impl Managers {
 
     fn tick_one(&mut self, cx: &mut Cx, target: &BoxRef, now: f64) {
         let Some(generation) = cx.host(&target.host).map(|h| h.generation()) else { return };
-        let files = self.by_box.entry(key(target)).or_insert_with(|| ManagerFiles { generation, ..Default::default() });
-        if files.generation != generation {
-            *files = ManagerFiles { generation, ..Default::default() };
+        let fresh = || ManagerFiles { poll: Poll::new(generation, 0.0), ..Default::default() };
+        let files = self.by_box.entry(key(target)).or_insert_with(fresh);
+        if !files.poll.is_for(generation) {
+            *files = fresh();
         }
-        if files.reading || files.next > now {
+        if !files.poll.due(now) {
             return;
         }
         self.read(cx, target, now);
@@ -79,8 +81,8 @@ impl Managers {
         };
         let generation = host.generation();
         let Some(files) = self.by_box.get_mut(&key(target)) else { return };
-        files.reading = true;
-        files.next = now + files::EVERY;
+        files.poll.start();
+        files.poll.schedule(now + files::EVERY);
         let want = files.selected.clone();
         let target = target.clone();
         cx.spawn(move || {
@@ -93,11 +95,7 @@ impl Managers {
     pub fn wake(&self, targets: &[BoxRef]) -> Option<f64> {
         targets
             .iter()
-            .filter_map(|target| match self.files(target) {
-                Some(files) if files.reading => None,
-                Some(files) => Some(files.next),
-                None => Some(0.0),
-            })
+            .filter_map(|target| self.files(target).map_or(Some(0.0), |files| files.poll.wake()))
             .reduce(f64::min)
     }
 
@@ -111,8 +109,8 @@ impl Managers {
         files.revision += 1;
         // Shown at once as loading; the read that follows fills it in.
         files.body = None;
-        if !files.reading {
-            files.next = 0.0;
+        if !files.poll.reading() {
+            files.poll.soon();
         }
         self.tick(cx, targets, now);
     }
@@ -126,14 +124,17 @@ impl Managers {
     fn apply(&mut self, cx: &mut Cx, reply: Reply) {
         // The cache is cleared when the connection changes; a read for an earlier one is the
         // dispatcher's to drop, and one for an earlier cache is dropped here.
-        let Some(files) = self.by_box.get_mut(&key(&reply.target)).filter(|f| f.generation == reply.generation) else {
+        let Some(files) = self.by_box.get_mut(&key(&reply.target)).filter(|f| f.poll.is_for(reply.generation)) else {
             return;
         };
-        files.reading = false;
+        files.poll.finish(cx.now, &reply.result);
+        if files.poll.refused() {
+            files.poll.schedule(files.poll.next() + files::REFUSED_EVERY - files::EVERY);
+        }
         files.revision += 1;
         let newest = match &reply.result {
             Ok(read) => Some(read.reports.first().map(|r| {
-                let title = crate::ui::psycho::managers::report_title(read.latest.as_deref().unwrap_or(""), &r.name);
+                let title = files::report_title(read.latest.as_deref().unwrap_or(""), &r.name);
                 (r.path.clone(), title)
             })),
             Err(_) => None,
@@ -147,19 +148,14 @@ impl Managers {
                 files.latest = read.latest;
                 // A choice made while this read ran wins: ask again.
                 match (&files.selected, &read.body) {
-                    (Some(chosen), Some((path, _))) if chosen != path => files.next = 0.0,
+                    (Some(chosen), Some((path, _))) if chosen != path => files.poll.soon(),
                     _ => files.body = read.body,
                 }
                 if files.selected.as_ref().is_some_and(|p| !files.reports.iter().any(|r| r.path == *p)) {
                     files.selected = None;
                 }
             }
-            Err(error) => {
-                if error.refused() {
-                    files.next += files::REFUSED_EVERY - files::EVERY;
-                }
-                files.error = Some(error.message);
-            }
+            Err(error) => files.error = Some(error.message),
         }
         if let Some(newest) = newest {
             cx.emit(Effect::NewestReport { target: reply.target, newest });
@@ -169,7 +165,7 @@ impl Managers {
     /// Both folders read as empty, for tests.
     #[cfg(test)]
     pub fn set_empty_for_test(&mut self, target: &BoxRef, generation: u64) {
-        let files = ManagerFiles { generation, loaded: true, next: f64::INFINITY, ..Default::default() };
+        let files = ManagerFiles { poll: Poll::new(generation, f64::INFINITY), loaded: true, ..Default::default() };
         self.by_box.insert(key(target), files);
     }
 
@@ -191,7 +187,7 @@ impl Managers {
     #[cfg(test)]
     pub fn set_reading_for_test(&mut self, target: &BoxRef) {
         if let Some(files) = self.by_box.get_mut(&key(target)) {
-            files.reading = true;
+            files.poll.start();
         }
     }
 

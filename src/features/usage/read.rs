@@ -57,9 +57,6 @@ pub(super) struct Cursor {
     retry_at: f64,
 }
 
-/// How long a refused usage read waits before asking again.
-pub(super) const REFUSED_SECONDS: f64 = 300.0;
-
 #[derive(Clone, Default)]
 pub struct Snapshot {
     pub(crate) readings: BTreeMap<String, Reading>,

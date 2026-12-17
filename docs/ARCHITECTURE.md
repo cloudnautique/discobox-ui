@@ -162,6 +162,7 @@ State a module owns is private to it.
 |---|---|
 | `api/` | `Api`, `ApiError`, typed methods (`boxes`, `approvals`, `secrets`, `harness`, `pools`, `usage`, `tools`, `read`) and `api::destroy`, the only builder of archive and purge requests; `guard.rs` |
 | `client/` | the transport: `Client`, the HTTP route table (`api/`), the offline `demo/`, attach, files |
+| `data/` | what every read of the server shares: `Poll` (one resource's reads: running, next, connection, failures, refusal), `Every` (how often, by `Presence`), `REFUSED_SECONDS`; `layers.rs`, the layer rule (§8) |
 | `jobs.rs`, `cx.rs` | `Jobs`, `Scope`, `Scoped<T>`; `Cx`, `View`, `Effect` |
 | `app.rs` and `app/` | `State`, the composition root: `Msg`, the effect drain (`effects`), clocks and message routing (`run`), layout toggles (`layout`), and one `*_glue.rs` per feature, the only places a feature meets another's data |
 | `ledger.rs` | the boxes this desktop made, keyed by server identity; the only authority for automatic destruction |
@@ -241,3 +242,34 @@ share, take an `Ax<M>`: the window's `Env` (computer, demo flag, the App form), 
 wrap an `Update` as `M`. It is the only place those three travel together; the accounts' code
 itself reaches the server through the same typed `Api` (`Project::api()`) as the main window's
 features. The window's sync with the main window stays through `Prefs` and the snapshot types.
+
+## 8. Layers
+
+Three layers, each using only the one below it:
+
+| Layer | Code | Does | Never |
+|---|---|---|---|
+| **Data** | `src/client/` (the transports: HTTP, demo), `src/api/` (typed calls), `src/data/` (what reads share) | Talks to the server, or to the demo, and nothing else | Names a feature, a view or `State` |
+| **Domain** | `src/features/*`, `src/app/` | Holds state, rules, jobs and generations; reads and writes through the data layer, on a job | Names a view |
+| **Presentation** | `src/ui/**` (models and Rust views), `psycho/**` (TSX) | Reads feature state, builds models, sends actions | Calls the client or the API |
+
+**Keeping a resource fresh.** A feature that reads something again and again keeps one `data::Poll` per
+thing it reads and an `Every` for its cadence. `Poll` says whether a read runs and when the next is due,
+which connection (generation) it belongs to so a stale answer is dropped, how many failed in a row, and
+whether the server refused this sign-in (`ClientError::refused`: 401, 403, or a refused sign-in), after
+which the read waits `REFUSED_SECONDS` (five minutes; manager folders, two). The feature keeps what it
+reads, what makes a read due sooner (a reread, an inventory change, a chosen report) and whether Manual
+refresh or a pause switches it off. Usage, harness configurations and sign-ins, requests and manager
+folders read this way; a new read (a manager's conversation, its questions) starts here.
+
+**One reading of an error status.** `ClientError::from_status` (and `answered`, which takes the
+server's reason from the body) is the only place a status becomes an error kind: 401 and 403 are
+`Unauthorized`, 502–504 `Transport` (recovery retries), anything else `Other`. A terminal connection
+also retries other 5xx answers, and says so with `retry_server_errors`.
+
+**The rule, as a test.** `src/data/layers.rs` reads every `crate::` path in `src/` (in `use` lines,
+groups and code): `src/ui/**` may not name `crate::client` or `crate::api`; `src/features/**` may not
+name `crate::ui`; `src/client/`, `src/api/` and `src/data/` may not name `crate::features`, `crate::ui`
+or `crate::app`. The files that broke it when it was written are listed in the test. **That list may
+only shrink**: the test fails when a listed file keeps the rule (take it off) and when an unlisted one
+breaks it (move the code instead).

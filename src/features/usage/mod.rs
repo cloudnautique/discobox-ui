@@ -3,10 +3,11 @@
 pub mod card;
 mod read;
 
-use crate::app::{Msg, Presence};
+use crate::app::Msg;
 use crate::cx::{Cx, View};
+use crate::data::{Every, Poll, REFUSED_SECONDS};
+use read::collect;
 pub use read::{Page, Record, Snapshot, Window, unix_now};
-use read::{REFUSED_SECONDS, collect};
 use std::collections::BTreeMap;
 
 /// What one computer's usage read brought back, and the connection it was asked of.
@@ -23,13 +24,15 @@ impl Reply {
     }
 }
 
+/// How often usage is read: the pill bar and panel show it on every box, so it is read whenever
+/// the window shows.
+const EVERY: Every = Every { focused: Some(20.0), visible: Some(60.0), hidden: None };
+
 pub struct Computer {
     pub(crate) name: String,
-    pub(crate) reading: bool,
     pub(crate) snapshot: Snapshot,
     pub(crate) error: Option<String>,
-    generation: u64,
-    next: f64,
+    poll: Poll,
 }
 
 #[derive(Default)]
@@ -53,24 +56,16 @@ impl Usage {
 
     /// Any computer is being read.
     pub fn reading(&self) -> bool {
-        self.computers.values().any(|c| c.reading)
+        self.computers.values().any(|c| c.poll.reading())
     }
 
     fn next_wake(&self) -> Option<f64> {
-        self.computers.values().filter(|h| !h.reading && h.next.is_finite()).map(|h| h.next).reduce(f64::min)
+        self.computers.values().filter_map(|h| h.poll.wake()).filter(|next| next.is_finite()).reduce(f64::min)
     }
 
     fn interval(&self, v: &View) -> Option<f64> {
         let policy = v.prefs.discobox_refresh_policy;
-        // The pill bar and panel show the reading on every box, so it is read always.
-        if policy.manual || policy.pause_usage {
-            return None;
-        }
-        match v.presence {
-            Presence::Focused => Some(20.0),
-            Presence::Visible => Some(60.0),
-            Presence::Hidden => None,
-        }
+        EVERY.at(v.presence, policy.manual || policy.pause_usage)
     }
 
     /// When the next read is due.
@@ -116,7 +111,7 @@ impl Usage {
         let hosts = cx.hosts();
         self.computers.retain(|id, state| {
             hosts.iter().any(|host| {
-                host.id() == *id && host.connection().is_connected() && state.generation == host.generation()
+                host.id() == *id && host.connection().is_connected() && state.poll.is_for(host.generation())
             })
         });
         let mut changed = arranged || prior != self.computers.len();
@@ -128,14 +123,12 @@ impl Usage {
             let Some(api) = host.api() else { continue };
             let state = self.computers.entry(host.id().to_owned()).or_insert_with(|| Computer {
                 name: host.name().to_owned(),
-                reading: false,
                 snapshot: Snapshot::default(),
-                generation: host.generation(),
-                next: now,
                 error: None,
+                poll: Poll::new(host.generation(), now),
             });
             state.name = host.name().to_owned();
-            if state.reading || state.next > now {
+            if !state.poll.due(now) {
                 continue;
             }
             let boxes: BTreeMap<_, _> = host
@@ -143,7 +136,7 @@ impl Usage {
                 .iter()
                 .filter_map(|b| Some((b.id.clone(), (b.config.harness_config_id.clone()?, b.pool_id.clone()))))
                 .collect();
-            state.reading = true;
+            state.poll.start();
             changed = true;
             reads.push((api, boxes, host.id().to_owned(), host.generation(), state.snapshot.clone()));
         }
@@ -159,21 +152,18 @@ impl Usage {
     /// What a read brought back.
     pub fn apply(&mut self, cx: &mut Cx, reply: Reply, now: f64) {
         let interval = self.interval(&cx.view()).unwrap_or(20.0);
-        let Some(computer) = self.computers.get_mut(&reply.host).filter(|c| c.generation == reply.generation) else {
+        let Some(computer) = self.computers.get_mut(&reply.host).filter(|c| c.poll.is_for(reply.generation)) else {
             return;
         };
-        computer.reading = false;
-        computer.next = now + interval;
+        computer.poll.finish(now, &reply.result);
+        // A sign-in that is refused isn't let in a few seconds later: ask again in five minutes.
+        computer.poll.schedule(now + computer.poll.after(interval, REFUSED_SECONDS));
         match reply.result {
             Ok(snapshot) => {
                 computer.snapshot = snapshot;
                 computer.error = None;
             }
             Err(error) => {
-                // A sign-in that is refused isn't let in a few seconds later: ask again in five minutes.
-                if matches!(error.http_status, Some(401 | 403)) {
-                    computer.next = now + REFUSED_SECONDS;
-                }
                 computer.error = Some(format!("Usage unavailable: {}", error.message));
             }
         }

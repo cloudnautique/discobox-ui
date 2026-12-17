@@ -50,7 +50,7 @@ impl Approvals {
     /// An inventory change on `host` is a reason to read its requests soon.
     pub(crate) fn inventory_changed(&mut self, manual: bool, host: &str, now: f64) {
         if !manual && let Some(queue) = self.queues.get_mut(host) {
-            queue.failures = 0;
+            queue.poll.forgive();
             queue.event_at = Some(now + 0.5);
         }
     }
@@ -62,10 +62,8 @@ impl Approvals {
         let active = v.active_host().map(|h| h.id().to_owned());
         let mut changed = false;
         self.queues.retain(|id, q| {
-            let keep = v
-                .hosts
-                .iter()
-                .any(|h| h.id() == *id && h.connection().is_connected() && h.generation() == q.generation);
+            let keep =
+                v.hosts.iter().any(|h| h.id() == *id && h.connection().is_connected() && q.poll.is_for(h.generation()));
             changed |= !keep && (!q.items.is_empty() || q.error.is_some());
             keep
         });
@@ -77,13 +75,13 @@ impl Approvals {
             let Some(api) = host.api() else { continue };
             let q = self.queues.entry(host.id().to_owned()).or_insert_with(|| Queue {
                 requested: true,
-                generation: host.generation(),
+                poll: crate::data::Poll::new(host.generation(), now),
                 ..Queue::default()
             });
             if q.wake(now, manual, presence, active.as_deref() == Some(host.id())).is_none_or(|at| at > now) {
                 continue;
             }
-            q.reading = true;
+            q.poll.start();
             q.requested = false;
             q.event_at = None;
             reads.push((api, host.id().to_owned(), host.generation()));
@@ -286,18 +284,16 @@ impl Approvals {
         match update {
             Update::Inbox(result) => {
                 let Some(q) = self.queues.get_mut(&host) else { return false };
-                q.reading = false;
-                q.read_at = Some(now);
-                q.failures = if result.is_ok() { 0 } else { (q.failures + 1).min(5) };
+                q.poll.landed(now, &result);
                 // An inbox reply already in flight could still contain an answered request.
                 if std::mem::take(&mut q.answered_during_read) {
                     return false;
                 }
+                q.poll.judge(&result);
                 let old_error = q.error.take();
                 let mut review_changed = false;
                 let items_changed = match result {
                     Ok(items) => {
-                        q.refused = false;
                         if let Some(review) = self.review.as_mut().filter(|r| r.item.key.host == host)
                             && !review.busy
                             && !review.resolved
@@ -314,7 +310,6 @@ impl Approvals {
                         }
                     }
                     Err(error) => {
-                        q.refused = matches!(error.http_status, Some(401 | 403));
                         q.error = Some(error.message);
                         matches!(error.http_status, Some(401 | 403 | 404 | 405))
                             && !std::mem::take(&mut q.items).is_empty()
@@ -362,7 +357,7 @@ impl Approvals {
                         q.index_items();
                         self.revision = self.revision.wrapping_add(1);
                     }
-                    q.answered_during_read = q.reading;
+                    q.answered_during_read = q.poll.reading();
                     q.requested = true;
                     cx.emit(Effect::ApprovalNotices { host: host.clone(), now });
                 }

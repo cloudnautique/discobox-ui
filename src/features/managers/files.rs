@@ -23,6 +23,16 @@ const MAX_WAKES: usize = 30;
 const NOTE_BYTES: usize = 512;
 const REPORT_BYTES: usize = 128_000;
 
+/// A report's title: its first heading, else its file name.
+pub fn report_title(text: &str, name: &str) -> String {
+    text.lines()
+        .map(str::trim)
+        .find(|l| l.starts_with('#'))
+        .map(|l| l.trim_start_matches('#').trim().to_owned())
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| name.to_owned())
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Report {
     pub(crate) name: String,
@@ -44,9 +54,9 @@ pub type Body = std::result::Result<String, String>;
 
 #[derive(Default)]
 pub struct ManagerFiles {
-    pub(super) generation: u64,
-    pub(super) reading: bool,
-    pub(super) next: f64,
+    /// The folders' reads. The next is due `EVERY` after one starts; a refused one waits
+    /// `REFUSED_EVERY` from its start.
+    pub(super) poll: crate::data::Poll,
     /// Both folders have been read once.
     pub(crate) loaded: bool,
     /// Newest first.

@@ -1,28 +1,25 @@
 use super::{Item, Presence};
+use crate::data::{Every, Poll, REFUSED_SECONDS, poll::backoff};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(super) struct Queue {
-    pub(super) generation: u64,
-    pub(super) reading: bool,
-    pub(super) read_at: Option<f64>,
+    /// The reads of this computer's requests. A refused one (this sign-in may not list requests)
+    /// asks again in minutes, not seconds.
+    pub(super) poll: Poll,
     pub(super) requested: bool,
     pub(super) event_at: Option<f64>,
-    pub(super) failures: u32,
     pub(super) answered_during_read: bool,
     pub(super) items: Vec<Item>,
     pub(super) counts: BTreeMap<String, usize>,
     pub(super) error: Option<String>,
-    /// The server said this sign-in may not list requests: ask again in minutes, not seconds.
-    pub(super) refused: bool,
 }
 
-/// How long a refused read of the requests waits before asking again.
-pub(super) const REFUSED_SECONDS: f64 = 300.0;
-
 impl Queue {
+    /// When the requests are next read. Unlike the other reads, the wait is measured from the last
+    /// answer at the window's presence *now*, so coming forward shortens it at once.
     pub(super) fn wake(&self, now: f64, manual: bool, presence: Presence, active: bool) -> Option<f64> {
-        if self.reading {
+        if self.poll.reading() {
             return None;
         }
         if self.requested {
@@ -31,21 +28,21 @@ impl Queue {
         if manual {
             return None;
         }
-        let interval = match (presence, active) {
-            (Presence::Focused, true) => 2.0,
-            (Presence::Hidden, _) if self.items.is_empty() => 30.0,
-            (Presence::Hidden, _) => 10.0,
-            _ => 5.0,
+        let every = Every {
+            focused: Some(if active { 2.0 } else { 5.0 }),
+            visible: Some(5.0),
+            hidden: Some(if self.items.is_empty() { 30.0 } else { 10.0 }),
         };
-        let delay = if self.refused {
+        let interval = every.at(presence, false).expect("requests are read at every presence");
+        let delay = if self.poll.refused() {
             REFUSED_SECONDS
-        } else if self.failures > 0 {
-            let backoff = 20.0 * 2_f64.powi(self.failures as i32 - 1);
+        } else if self.poll.failures() > 0 {
+            let backoff = backoff(self.poll.failures());
             if presence == Presence::Focused && active { backoff.min(30.0) } else { backoff }
         } else {
             interval
         };
-        let regular = self.read_at.map_or(now, |at| at + delay);
+        let regular = self.poll.read_at().map_or(now, |at| at + delay);
         Some(self.event_at.map_or(regular, |at| at.min(regular)))
     }
 
@@ -72,6 +69,6 @@ impl Queue {
 
     /// The computer has answered at least once.
     pub(super) fn read(&self) -> bool {
-        self.read_at.is_some()
+        self.poll.read_at().is_some()
     }
 }

@@ -262,12 +262,7 @@ fn api_error(status: u16, body: &[u8]) -> ClientError {
     };
     // A refusal is about who is asking, and says so in a sentence: no status prefix.
     let refused = matches!(status, 401 | 403);
-    let mut error = ClientError::new(if refused { detail } else { format!("HTTP {status}: {detail}") });
-    if refused {
-        error.kind = super::ErrorKind::Unauthorized;
-    }
-    error.http_status = Some(status);
-    error
+    ClientError::from_status(status, if refused { detail } else { format!("HTTP {status}: {detail}") })
 }
 
 pub fn file_error(error: impl std::fmt::Display) -> ClientError {

@@ -58,7 +58,7 @@ use std::path::PathBuf;
 /// A selected scope re-reads an inventory older than this.
 const STALE_SECONDS: f64 = 5.0;
 /// A read the server refused for this sign-in is asked again after this long.
-pub(crate) const REFUSED_SECONDS: f64 = 300.0;
+pub(crate) use crate::data::REFUSED_SECONDS;
 /// How long a box's first terminal read may take before the pane says so and offers Retry.
 /// How long a just-started box is read often for its harness, and how often.
 pub(crate) const BOOT_WINDOW: f64 = 90.0;

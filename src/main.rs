@@ -11,6 +11,7 @@ mod app_icon;
 mod client;
 mod credentials;
 mod cx;
+mod data;
 mod desktop;
 mod diag;
 mod editor;
