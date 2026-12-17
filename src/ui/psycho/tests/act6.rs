@@ -1,13 +1,13 @@
 //! Act 6's foundation: every lane has its area, view and scene list, and none of it is reachable
-//! yet: a lane's action decodes to nothing, the manager's Chat tab can't be opened, and nothing
-//! opens the Tasks page.
+//! until its lane fills it: a lane's action decodes to nothing and the manager's Chat tab can't be
+//! opened. (The tasks lane's page is filled: `tests/taskboard.rs`.)
 
 use super::*;
-use crate::features::shell::{ManagerTab, Page};
+use crate::features::shell::ManagerTab;
 
 #[test]
 fn the_lanes_actions_are_empty() {
-    for area in ["chat", "asks", "taskboard"] {
+    for area in ["chat", "asks"] {
         let text = format!(r#"{{"type":"{area}","action":{{"op":"open"}}}}"#);
         assert!(Action::decode(&json(&text)).is_err(), "{area} took an action");
         let text = format!(r#"{{"type":"{area}","action":{{}}}}"#);
@@ -28,5 +28,4 @@ fn the_chat_tab_cannot_be_opened_yet() {
         crate::ui::psycho::apply(&mut s, Action::decode(&json(text)).unwrap(), None);
         assert_eq!(s.manager_tab(), tab, "a script asking for it, from {tab:?}");
     }
-    assert_ne!(s.shell.page(), Page::Taskboard);
 }

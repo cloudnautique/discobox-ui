@@ -160,7 +160,7 @@ lucide!(
 
 /// The Act 4 line set (`docs/design/act4/icons/`): a 24-unit grid, 1.7 stroke, round caps and
 /// joins, drawn at 14 to 18. The scripts name them as `home`, `inbox`, `sparkles`, `gear`,
-/// `search`, `file`, `services`, `issue`, `doc`, `clock`, `computer`, `panel` and `code`.
+/// `search`, `file`, `services`, `issue`, `doc`, `clock`, `computer`, `panel`, `code` and `tasks`.
 pub mod line {
     use rune::Icon;
 
@@ -202,6 +202,8 @@ pub mod line {
     line!(COMPUTER, "computer", r#"<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>"#);
     line!(PANEL, "panel", r#"<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>"#);
     line!(CODE, "code", r#"<path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 5l-3 14"/>"#);
+    // Act 6 (`icons/tasks.svg` of its handoff): the sidebar's Tasks.
+    line!(TASKS, "tasks", r#"<path d="m3.5 6.5 1.8 1.8 3.2-3.4M3.5 16.5l1.8 1.8 3.2-3.4M12.5 6.5h8M12.5 16.5h8"/>"#);
 }
 
 /// The Act 5 agent glyphs (`docs/design/act5/icons/`): original drawings, not vendor logos, on a

@@ -24,7 +24,7 @@ pub(crate) fn init() -> State {
         } else if std::env::args().any(|a| a == "--refused") {
             hosts::demo_refused()
         } else {
-            hosts::demo()
+            hosts::demo_with_tasks()
         };
         let mut s = State::new(vec![host], Prefs::load());
         s.connect_all();

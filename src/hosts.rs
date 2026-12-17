@@ -143,6 +143,11 @@ pub fn demo() -> Host {
     Host::new("demo", "Demo computer", "demo://", true, Arc::new(DemoClient::new(true)))
 }
 
+/// The demo a `--demo` launch shows: with the Tasks page's managers and tasks too.
+pub fn demo_with_tasks() -> Host {
+    Host::new("demo", "Demo computer", "demo://", true, Arc::new(DemoClient::new(true).with_tasks()))
+}
+
 /// The demo as a first run (`--demo --first-run`): no manager yet, so Home starts with the way in.
 pub fn demo_first_run() -> Host {
     Host::new("demo", "Demo computer", "demo://", true, Arc::new(DemoClient::new(true).without_managers()))

@@ -6,7 +6,7 @@
 import { send } from "../send";
 import type { UiEvent } from "@rune/ui";
 import type { Child } from "@rune/ui";
-import type { ArchivedRow, ArchivedSection, BoxItem, BulkBar, ManagerRow, Need, ShellSidebarModel, TreeBox, UsageCard } from "../model";
+import type { BoxItem, BulkBar, ManagerRow, Need, ShellSidebarModel, TreeBox, UsageCard } from "../model";
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { SelectionBar } from "../kit/cards";
@@ -16,6 +16,7 @@ import { Hairline, NavRow, SectionHeader, SelectableRow } from "../kit/rows";
 import { Avatar } from "../kit/avatar";
 import { UsageAgentRow, UsageRestLine } from "../kit/usage";
 import { Find, Group, NoMatch } from "./find";
+import { Archived } from "../taskboard/archived";
 
 /** The line under a row's title: what needs doing, else where it is. */
 function sub(b: BoxItem, computer: boolean): string {
@@ -104,63 +105,6 @@ function ManagerGroup(p: { g: ManagerRow; fixed: boolean; animate: boolean; comp
           {g.workersNeeds && <Dot color="accent" size={6} />}
         </row>
       )}
-    </col>
-  );
-}
-
-/** One archived box: when it will be purged, and Restore and Purge for it. */
-function ArchivedBox(p: { r: ArchivedRow }) {
-  const r = p.r;
-  const k = `${r.item.key.host}-${r.item.key.box}`;
-  const pick = () => send.boxes({ op: "pickArchived", key: r.item.key });
-  return (
-    <row key={`side-archived-${k}`} w="full" px={8} py={6} gap={8} align="start" radius={7}
-      fill={r.picked ? "surface" : "sidebar"} border={r.picked ? "border" : "sidebar"} borderWidth={1}
-      opacity={r.item.reachable ? 1 : 0.6}>
-      <semantics role="option" checked={r.picked}>
-        <row key={`archived-pick-${k}`} w={16} h={16} center radius={4} fill={r.picked ? "accent" : "surface"}
-        border={r.picked ? "accent" : "border"} borderWidth={1}
-        label={`Select ${r.item.name} for purge`} cursor="pointer" focusable onPress={pick}>
-        {r.picked && <text size={10} weight={700} color="on-accent">✓</text>}
-      </row>
-      </semantics>
-      <col grow={1} minW={0} gap={2}>
-        <text size={12.5} weight={500} color="text" noWrap truncate>{r.item.name}</text>
-        <text {...T.caption} wrap>{r.note}</text>
-        <row gap={12} pt={2}>
-          {r.canRestore && (
-            <Link k={`archived-restore-${k}`} onPress={() => send.boxes({ op: "confirm", key: r.item.key, action: "unarchive" })}>Restore</Link>
-          )}
-          {r.canPurge && (
-            <Link k={`archived-purge-${k}`} onPress={() => send.boxes({ op: "confirm", key: r.item.key, action: "purge" })}>Purge</Link>
-          )}
-        </row>
-      </col>
-    </row>
-  );
-}
-
-/** Collapsed by default at the bottom: archived boxes, which the server purges after a day. */
-function Archived(p: { a: ArchivedSection; fixed: boolean }) {
-  const a = p.a;
-  if (a.rows.length === 0) return <col key="side-archived" />;
-  const toggle = { k: "archived-toggle", label: `Archived, ${a.rows.length}`, open: a.open, onPress: () => send.boxes({ op: "toggleArchived" }) };
-  return (
-    <col key="side-archived" gap={2} w="full">
-      <SectionHeader title={`Archived · ${a.rows.length}`} {...(p.fixed ? {} : { fold: toggle })}>
-        {a.open && a.picked > 0 && a.purgeLabel.length <= 9 && (
-          <Link k="archived-purge-picked" onPress={() => send.boxes({ op: "purgePicked" })}>{a.purgeLabel}</Link>
-        )}
-        {a.open && a.picked === 0 && a.rows.length > 1 && (
-          <Link k="archived-pick-all" onPress={() => send.boxes({ op: "pickAllArchived" })}>Select all</Link>
-        )}
-      </SectionHeader>
-      {a.open && a.picked > 0 && a.purgeLabel.length > 9 && (
-        <row px={8} pb={2}>
-          <Link k="archived-purge-picked" onPress={() => send.boxes({ op: "purgePicked" })}>{a.purgeLabel}</Link>
-        </row>
-      )}
-      {a.open && a.rows.map((r) => <ArchivedBox r={r} />)}
     </col>
   );
 }
@@ -294,11 +238,14 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
           ))}
         </Fold>}
         {m.find.empty && <NoMatch f={m.find} />}
-        <Archived a={m.archived} fixed={narrowed} />
+        <Archived k="side" on="sidebar" a={m.archived} fixed={narrowed}
+          pickAll={() => send.boxes({ op: "pickAllArchived" })} purge={() => send.boxes({ op: "purgePicked" })} />
       </col>
       {m.bulk !== undefined && <Bulk b={m.bulk} />}
       <Hairline />
       <col key="side-setup" w="full" gap={2}>
+        <NavRow k="nav-tasks" icon="tasks" label="Tasks" note={String(m.taskCount)} selected={m.taskboard}
+          onPress={() => send.shell({ op: "taskboard" })} />
         <NavRow k="nav-harnesses" icon="sparkles" label="Harnesses" {...(badge !== undefined ? { note: badge, hot: true } : {})}
           onPress={() => send.shell({ op: "setup", target: "harnesses" })} />
         <NavRow k="nav-credentials" icon="key" label="Credentials" onPress={() => send.shell({ op: "setup", target: "credentials" })} />

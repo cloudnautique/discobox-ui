@@ -232,6 +232,8 @@ pub struct State {
     /// What the Settings window was last sent, so it's sent only what changed.
     pub settings_sent: Option<crate::settings::Snapshot>,
     pub sidebar: crate::features::sidebar::Sidebar,
+    /// The Tasks page's search (`Page::Taskboard`).
+    pub taskboard: crate::features::taskboard::Taskboard,
     pub(crate) chooser: crate::features::chooser::Chooser,
     /// The Commands sheet (Workspace Help, §3.4) is showing.
     pub commands_open: bool,
@@ -306,6 +308,7 @@ impl State {
             title: String::new(),
             settings_sent: None,
             sidebar: Default::default(),
+            taskboard: Default::default(),
             chooser: Default::default(),
             commands_open: false,
             snap_kit: false,

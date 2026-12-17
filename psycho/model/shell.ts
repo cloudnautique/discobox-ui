@@ -73,7 +73,7 @@ export type SetupTarget = "harnesses" | "credentials" | "settings";
  * What a script may ask of the shell (`Action::Shell`): its pages, and the sidebar's menus and
  * links.
  */
-export type ShellAction = { "op": "home", } | { "op": "work", } | { "op": "newManager", } | { "op": "review", host: string, kind: string, id: string, } | { "op": "menu", } | { "op": "computerMenu", } | { "op": "setup", target: SetupTarget, } | { "op": "foldSection", key: string, };
+export type ShellAction = { "op": "home", } | { "op": "work", } | { "op": "taskboard", } | { "op": "newManager", } | { "op": "review", host: string, kind: string, id: string, } | { "op": "menu", } | { "op": "computerMenu", } | { "op": "setup", target: SetupTarget, } | { "op": "foldSection", key: string, };
 
 export type ShellSidebarModel = { 
 /**
@@ -107,7 +107,15 @@ home: boolean,
 /**
  * The Work page is.
  */
-work: boolean, needs: Array<Need>, 
+work: boolean, 
+/**
+ * The Tasks page is.
+ */
+taskboard: boolean, 
+/**
+ * What *Tasks* counts: every task in scope that isn't archived. Managers aren't tasks.
+ */
+taskCount: number, needs: Array<Need>, 
 /**
  * The computer refused to list requests: *Nothing needs you* would be a guess.
  */
