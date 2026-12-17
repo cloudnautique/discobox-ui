@@ -24,13 +24,13 @@ compile_error!(
 
 mod action;
 pub mod activity;
+pub mod archived;
 pub mod asks;
 pub mod asks_page;
 pub mod boxes;
 pub mod bulk;
 pub mod chat;
 pub mod commands;
-pub mod find;
 pub mod github;
 pub mod harness;
 pub mod harnesses;

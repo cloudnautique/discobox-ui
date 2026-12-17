@@ -19,19 +19,6 @@ hue: string,
 kind: string, };
 
 /**
- * A group of boxes: a repository, a harness, a state or a tag's value.
- */
-export type BoxGroup = { name: string, kind: GroupKind, 
-/**
- * How many it has, shown or folded away.
- */
-count: number, open: boolean, 
-/**
- * Something in it needs you: a dot on its header when it is folded.
- */
-needs: boolean, items: Array<BoxItem>, };
-
-/**
  * Everything about one box a view may show.
  */
 export type BoxItem = { key: BoxKey, 
@@ -107,10 +94,11 @@ tags: Array<string>, avatar: Avatar, };
 export type BoxKey = { host: string, box: string, };
 
 /**
- * What a script may ask of the boxes and the sidebar's list of them (`Action::Boxes`). Each names
+ * What a script may ask of the boxes, the sidebar's managers and the Tasks page's Archived
+ * (`Action::Boxes`). Each names
  * its box by key, which must still resolve.
  */
-export type BoxesAction = { "op": "select", key: BoxKey, shift: boolean, add: boolean, } | { "op": "confirm", key: BoxKey, action: string, } | { "op": "toggleArchived", } | { "op": "pickArchived", key: BoxKey, } | { "op": "pickAllArchived", } | { "op": "purgePicked", } | { "op": "filterMenu", } | { "op": "removeFilter", tag?: string, } | { "op": "clearFilters", } | { "op": "showAllComputers", } | { "op": "toggleGroup", name: string, } | { "op": "selectAll", } | { "op": "bulkMenu", } | { "op": "start", key: BoxKey, };
+export type BoxesAction = { "op": "select", key: BoxKey, shift: boolean, add: boolean, } | { "op": "confirm", key: BoxKey, action: string, } | { "op": "toggleArchived", } | { "op": "pickArchived", key: BoxKey, } | { "op": "pickAllArchived", } | { "op": "purgePicked", } | { "op": "showAllComputers", } | { "op": "selectAll", } | { "op": "bulkMenu", } | { "op": "start", key: BoxKey, };
 
 /**
  * What the bar says and offers for the picked boxes.
@@ -133,41 +121,6 @@ bind: string,
  * *⌘-click or ⇧-click to select boxes. Bulk actions apply to one computer at a time.*
  */
 hint: string, };
-
-export type FindModel = { 
-/**
- * Search, a state or tags hide boxes: every section is open and an empty one isn't drawn.
- */
-narrowed: boolean, 
-/**
- * The list is narrowed or grouped by the menu: its button is lit.
- */
-active: boolean, 
-/**
- * The state filter, as a chip: *Running*, *Needs attention*, *Archived*.
- */
-state?: string, 
-/**
- * `key` or `key=value`, a chip each.
- */
-tags: Array<string>, 
-/**
- * A box must have every tag (*All:*), or any of them (*Any:*).
- */
-matchAll: boolean, 
-/**
- * Nothing matches.
- */
-empty: boolean, 
-/**
- * One of several computers is in scope: *Show all computers* may find more.
- */
-scoped: boolean, };
-
-/**
- * What a group of boxes is (`Grouping`), for its icon and how its name reads.
- */
-export type GroupKind = "repository" | "harness" | "state" | "tag";
 
 /**
  * The status light's colour (`widgets::status_light`).

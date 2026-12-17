@@ -32,8 +32,7 @@ fn probe(s: &State, _: &mut rune::Cx<State>) -> El {
     DRAWN.set(DRAWN.get() + 1);
     MODEL.with_borrow(|m| {
         let model = m.as_ref().expect("a model to draw");
-        let render = || s.psycho.render("shellSidebar", &Probe(model, READABLE.get()), &Palette::new(true));
-        crate::ui::psycho::with_slots(vec![("side-search".to_owned(), rune::text("Find a task"))], render)
+        s.psycho.render("shellSidebar", &Probe(model, READABLE.get()), &Palette::new(true))
     })
 }
 
@@ -58,7 +57,7 @@ fn runtime(readable: bool) -> Runtime<State> {
 fn a_second_render_of_an_equal_model_serialises_nothing() {
     let mut rt = runtime(true);
     assert_eq!(redraw(&mut rt, 0.0), 1, "the first render is a miss");
-    assert!(rt.a11y_json().contains("Find a task"), "the sidebar is drawn");
+    assert!(rt.a11y_json().contains("Managers"), "the sidebar is drawn");
     assert_eq!(redraw(&mut rt, 1.0), 0, "an equal model is a hit");
     // A different model is a miss again.
     MODEL.with_borrow_mut(|m| m.as_mut().unwrap().home = !m.as_ref().unwrap().home);
@@ -77,5 +76,5 @@ fn a_model_that_cant_become_json_says_so_every_time() {
     // Readable again, it draws.
     READABLE.set(true);
     assert_eq!(redraw(&mut rt, 3.0), 1);
-    assert!(rt.a11y_json().contains("Find a task"));
+    assert!(rt.a11y_json().contains("Managers"));
 }

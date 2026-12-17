@@ -206,10 +206,11 @@ fn new_task_opens_the_new_box_sheet() {
 fn select_all_and_purge_reach_only_what_the_page_shows() {
     let mut s = page();
     s.taskboard.search_mut().replace_text("spike");
-    act(&mut s, TaskboardAction::PickAllArchived {});
+    let boxes = |s: &mut State, action| crate::ui::psycho::apply(s, Action::Boxes { action }, None);
+    boxes(&mut s, crate::ui::psycho::boxes::BoxesAction::PickAllArchived {});
     assert_eq!(s.boxes.picks(), [BoxRef::new("demo", "demo-spike")]);
     s.pick_archived(BoxRef::new("demo", "demo-docs-site"));
-    act(&mut s, TaskboardAction::PurgePicked {});
+    boxes(&mut s, crate::ui::psycho::boxes::BoxesAction::PurgePicked {});
     let sheet = s.action_sheet().expect("the purge confirmation");
     let ids: Vec<&str> = sheet.targets().iter().map(|t| t.id.id.as_str()).collect();
     assert_eq!(ids, ["demo-spike"], "the hidden tick isn't purged");

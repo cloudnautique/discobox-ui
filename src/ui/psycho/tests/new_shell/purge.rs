@@ -21,16 +21,15 @@ fn archived_key(id: &str) -> crate::ui::psycho::boxes::BoxKey {
     crate::ui::psycho::boxes::BoxKey::of(h, h.find(id).unwrap())
 }
 
-/// Archived boxes aren't in the tree; they sit in a collapsed section at the bottom, with
-/// when the server will purge each.
+/// Archived boxes aren't among the tasks; they sit in a collapsed section at the foot of the
+/// Tasks page, with when the server will purge each.
 #[test]
 fn archived_boxes_wait_in_a_collapsed_section_with_restore_and_purge() {
     let mut s = shell();
     archive(&mut s, &["demo-api", "demo-tests"]);
     s.boxes.set_archived_open(false);
     s.boxes.set_picks(Vec::new());
-    // A box open, so Home's feed (which says what was archived) isn't on screen.
-    s.select(BoxRef::new("demo", "demo-manager"));
+    s.open_taskboard();
     let a11y = scene(s);
     says(&a11y, &["Archived, 2"]);
     never_says(&a11y, &["Review API pagination", "Purged automatically", "Restore"]);
@@ -40,6 +39,7 @@ fn archived_boxes_wait_in_a_collapsed_section_with_restore_and_purge() {
     s.boxes.set_picks(Vec::new());
     s.boxes.set_archived_open(false);
     apply(&mut s, Action::Boxes { action: BoxesAction::ToggleArchived {} }, None);
+    s.open_taskboard();
     let a11y = scene(s);
     says(&a11y, &["Review API pagination", "Investigate integration tests", "Restore", "Purge", "Select all"]);
     says(&a11y, &["Purged automatically in 24 hr."]);
@@ -56,6 +56,7 @@ fn archiving_opens_the_section_but_never_ticks_a_box_for_purge() {
     archive(&mut s, &["demo-api"]);
     assert!(s.boxes.archived_open());
     assert_eq!(s.boxes.picks(), vec![BoxRef::new("demo", "demo-tests")], "only the archived task is unticked");
+    s.open_taskboard();
     let a11y = scene(s);
     says(&a11y, &["Review API pagination"]);
     never_says(&a11y, &["Purge 1"]);
@@ -97,7 +98,7 @@ fn restore_and_purge_use_the_confirmation_sheet_and_bulk_purge_takes_the_ticked_
     assert!(s.boxes.picks().is_empty());
 }
 
-/// Two computers, archived boxes on both: the section lists them all.
+/// Two computers, archived boxes on both: the Tasks page's section lists them all.
 fn two_computers_with_archived_boxes() -> State {
     let mut s = shell();
     let client = std::sync::Arc::new(crate::client::DemoClient::new(false).without_managers());
@@ -156,6 +157,7 @@ fn purge_acts_only_on_ticks_in_the_computer_in_scope() {
     let (lab, demo) = (archived(&s, "lab")[0].clone(), archived(&s, "demo")[0].clone());
     s.boxes.set_picks(vec![lab.clone(), demo.clone()]);
     s.set_scope(Some("demo".into()));
+    s.open_taskboard();
     let a11y = scene(std::mem::replace(&mut s, shell()));
     says(&a11y, &["Purge 1"]);
     never_says(&a11y, &["on Lab"]);
@@ -197,6 +199,7 @@ fn select_all_in_one_computer_keeps_the_ticks_of_another() {
 fn archived_rows_name_their_computer_and_the_link_says_what_it_purges_next() {
     let mut s = two_computers_with_archived_boxes();
     apply(&mut s, Action::Boxes { action: BoxesAction::PickAllArchived {} }, None);
+    s.open_taskboard();
     let a11y = scene(s);
     says(
         &a11y,
@@ -210,12 +213,14 @@ fn archived_rows_name_their_computer_and_the_link_says_what_it_purges_next() {
     let mut s = two_computers_with_archived_boxes();
     apply(&mut s, Action::Boxes { action: BoxesAction::PickAllArchived {} }, None);
     s.boxes.set_picks(s.boxes.picks().iter().filter(|t| t.host == "lab").cloned().collect());
+    s.open_taskboard();
     let a11y = scene(s);
     says(&a11y, &["Purge 2"]);
     never_says(&a11y, &["on Lab"]);
     // One computer in view: no computer in the note.
     let mut one = shell();
     archive(&mut one, &["demo-api"]);
+    one.open_taskboard();
     never_says(&scene(one), &["24 hr. ·"]);
 }
 
@@ -253,7 +258,7 @@ fn purging_every_archived_box_takes_two_rounds_and_leaves_nothing_ticked() {
     assert!(s.boxes.picks().is_empty(), "{:?}", s.boxes.picks());
 }
 
-/// A pick that can't be purged yet doesn't stop the others, and when none can go the sidebar
+/// A pick that can't be purged yet doesn't stop the others, and when none can go the page
 /// says so instead of doing nothing; an open sheet is named too.
 #[test]
 fn purge_picked_never_does_nothing_silently() {
@@ -289,7 +294,7 @@ fn purge_picked_never_does_nothing_silently() {
 
 #[test]
 fn the_purge_note_counts_down_the_servers_day() {
-    use crate::ui::psycho::shell::purge_note;
+    use crate::ui::psycho::archived::purge_note;
     assert_eq!(purge_note(None, 0), "Purged automatically 24 hours after it was archived.");
     assert_eq!(purge_note(Some(0), 3_600), "Purged automatically in 23 hr.");
     assert_eq!(purge_note(Some(0), 86_400 - 600), "Purged automatically in 10 min.");
@@ -297,7 +302,7 @@ fn the_purge_note_counts_down_the_servers_day() {
     assert_eq!(purge_note(Some(0), 90_000), "Purged automatically soon.");
 }
 
-/// Archive is in the ⋯ menu and the sidebar's context menu (both are the box menu) for a box
+/// Archive is in the ⋯ menu and a row's context menu (both are the box menu) for a box
 /// that isn't archived; an archived one offers Restore and Purge instead.
 #[test]
 fn the_box_menu_offers_archive_then_restore_and_purge() {

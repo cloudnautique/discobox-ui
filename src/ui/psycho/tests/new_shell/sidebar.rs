@@ -35,37 +35,28 @@ fn scene_shell_sidebar() {
     // Sections are headings; Home, Review, All and the setup icons are buttons.
     says(
         &a11y,
-        &[
-            "Discobox",
-            "Computers: Demo",
-            "Home",
-            "Needs you",
-            "Managers, 1, expanded",
-            "Tasks, 3, expanded",
-            "New manager",
-            "All",
-        ],
+        &["Discobox", "Computers: Demo", "Home", "Needs you", "Managers, 1, expanded", "Tasks", "New manager", "All"],
     );
     says(&a11y, &["Approve GitHub access", "Approve GitHub sharing", "Turn on Discobox API", "Review"]);
-    says(&a11y, &["terraform-manager", "Triage 4 new issues", "Nudge reviews over 7 days"]);
-    says(&a11y, &["Native macOS workspace", "Review API pagination", "Investigate integration tests"]);
+    says(&a11y, &["terraform-manager", "side-box-demo-demo-manager", "nav-tasks"]);
+    // Its tasks are on the Tasks page, not here (Act 6).
+    never_says(&a11y, &["side-box-demo-demo-worker", "side-box-demo-demo-ui", "side-section-boxes"]);
     // The harness is ready, so the icon carries no badge.
     says(&a11y, &["Harnesses", "Credentials", "Settings"]);
     never_says(&a11y, &["Set up", "Nothing needs you.", "A manager follows a factory repo"]);
 }
 
+/// Act 6: the sidebar lists managers only. Their workers, every other task and the archived
+/// boxes are on the Tasks page.
 #[test]
-fn the_sidebar_lists_a_manager_with_its_workers_and_not_under_boxes() {
+fn the_sidebar_lists_managers_and_no_tasks() {
     let s = shell();
     let m = crate::ui::psycho::shell::model(&s, false);
-    let manager = m.managers.iter().find(|g| g.item.key.id == "demo-manager").expect("a manager");
-    let workers: Vec<_> = manager.workers.iter().map(|w| (w.item.key.id.as_str(), w.depth)).collect();
-    assert_eq!(workers, [("demo-worker-reviews", 1), ("demo-worker-triage", 1)]);
-    let boxes: Vec<_> = m.boxes.iter().map(|b| b.item.key.id.as_str()).collect();
-    assert!(!boxes.contains(&"demo-manager") && !boxes.contains(&"demo-worker-triage"));
-    // demo-api is a child of demo-ui: a tree under Boxes.
-    let tree: Vec<_> = m.boxes.iter().map(|b| (b.item.key.id.as_str(), b.depth)).collect();
-    assert!(tree.windows(2).any(|w| w[0] == ("demo-ui", 0) && w[1] == ("demo-api", 1)), "{tree:?}");
+    let managers: Vec<_> = m.managers.iter().map(|b| b.key.id.as_str()).collect();
+    assert_eq!(managers, ["demo-manager"]);
+    let a11y = scene(s);
+    // Home, beside it, names tasks: look for the sidebar's rows and fields by key.
+    never_says(&a11y, &["side-box-demo-demo-worker", "side-box-demo-demo-ui", "side-archived", "side-search"]);
 }
 
 #[test]
@@ -100,8 +91,6 @@ fn nothing_needing_you_no_manager_and_no_harness_say_so() {
 #[test]
 fn pressing_a_row_opens_it_and_review_opens_the_sheet() {
     let mut rt = runtime(shell());
-    press(&mut rt, "side-box-demo-demo-worker-triage");
-    assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-worker-triage"));
     press(&mut rt, "side-box-demo-demo-manager");
     assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-manager"), "a manager opens its task");
     press(&mut rt, "side-needs-demo-credential-demo-request");
@@ -177,60 +166,35 @@ fn an_answered_approval_leaves_the_sidebar_without_a_refresh() {
     says(&scene(s), &["Needs you"]);
 }
 
-/// MANAGERS and BOXES collapse from their headers; a collapsed header keeps its count and a dot
-/// when something in it needs you; each manager's workers collapse too; all of it is remembered.
+/// MANAGERS collapses from its header; collapsed, the header keeps its count; it is remembered.
 #[test]
 fn sidebar_sections_collapse_and_are_remembered() {
     let mut s = shell();
-    let a11y = scene(open_box("demo-ui"));
-    says(&a11y, &["Review API pagination", "Triage 4 new issues"]);
-    apply(&mut s, Action::Shell { action: ShellAction::FoldSection { key: "boxes".into() } }, None);
-    assert!(s.prefs.sidebar_collapsed.contains(&"boxes".to_owned()), "kept in prefs");
-    let a11y = scene({
-        let mut s = open_box("demo-ui");
-        apply(&mut s, Action::Shell { action: ShellAction::FoldSection { key: "boxes".into() } }, None);
-        s
-    });
-    never_says(&a11y, &["Review API pagination"]);
-    // The header says it is collapsed, keeps the count, and flags a box that needs you.
-    says(&a11y, &["Tasks, 3, collapsed, needs you"]);
-    says(&a11y, &["Triage 4 new issues"]);
-    // Managers collapse on their own, and the workers of one manager apart from the rest.
+    apply(&mut s, Action::Shell { action: ShellAction::FoldSection { key: "managers".into() } }, None);
+    assert!(s.prefs.sidebar_collapsed.contains(&"managers".to_owned()), "kept in prefs");
     let a11y = scene({
         let mut s = open_box("demo-ui");
         apply(&mut s, Action::Shell { action: ShellAction::FoldSection { key: "managers".into() } }, None);
         s
     });
-    never_says(&a11y, &["terraform-manager", "Triage 4 new issues"]);
-    says(&a11y, &["Managers, 1, collapsed", "Review API pagination"]);
-    let a11y = scene({
-        let mut s = open_box("demo-ui");
-        apply(
-            &mut s,
-            Action::Shell { action: ShellAction::FoldSection { key: "workers:demo/demo-manager".into() } },
-            None,
-        );
-        s
-    });
-    says(&a11y, &["terraform-manager", "Review API pagination", "2 tasks, collapsed"]);
-    never_says(&a11y, &["Triage 4 new issues"]);
+    never_says(&a11y, &["side-box-demo-demo-manager"]);
+    says(&a11y, &["Managers, 1, collapsed"]);
     // Expanding again forgets it.
-    apply(&mut s, Action::Shell { action: ShellAction::FoldSection { key: "boxes".into() } }, None);
+    apply(&mut s, Action::Shell { action: ShellAction::FoldSection { key: "managers".into() } }, None);
     assert!(s.prefs.sidebar_collapsed.is_empty());
-    // Archived is remembered too.
+    // Archived, on the Tasks page, is remembered too.
     assert!(!s.prefs.shell_archived_open);
     apply(&mut s, Action::Boxes { action: BoxesAction::ToggleArchived {} }, None);
     assert!(s.prefs.shell_archived_open);
 }
 
-/// The headers are buttons the keyboard reaches (focusable, like the Archived toggle).
+/// The header is a button the keyboard reaches (focusable, like the Archived toggle).
 #[test]
 fn sidebar_section_headers_are_buttons() {
     let a11y = scene(shell());
-    for label in ["Tasks, 3, expanded", "Managers, 1, expanded"] {
-        let at = a11y.find(&format!("\"t\":\"{label}\"")).unwrap_or_else(|| panic!("{label} in {a11y}"));
-        assert!(a11y[..at].rsplit("{\"k\":").next().unwrap().starts_with("\"button\""), "{label} is a button");
-    }
+    let label = "Managers, 1, expanded";
+    let at = a11y.find(&format!("\"t\":\"{label}\"")).unwrap_or_else(|| panic!("{label} in {a11y}"));
+    assert!(a11y[..at].rsplit("{\"k\":").next().unwrap().starts_with("\"button\""), "{label} is a button");
 }
 
 /// Pool resources is reachable from the new shell: each computer's row on Home, the
@@ -266,9 +230,9 @@ fn what_the_sidebar_shows_is_what_its_memo_is_keyed_by() {
     let mut s = shell();
     let before = key(&s);
     assert_eq!(before, key(&s), "unchanged inputs, unchanged key");
-    apply(&mut s, Action::Shell { action: ShellAction::FoldSection { key: "boxes".into() } }, None);
+    apply(&mut s, Action::Shell { action: ShellAction::FoldSection { key: "managers".into() } }, None);
     let collapsed = key(&s);
     assert_ne!(before, collapsed, "a collapsed section");
-    apply(&mut s, Action::Boxes { action: BoxesAction::ToggleArchived {} }, None);
-    assert_ne!(collapsed, key(&s), "the archived disclosure");
+    s.open_taskboard();
+    assert_ne!(collapsed, key(&s), "the Tasks row, selected");
 }

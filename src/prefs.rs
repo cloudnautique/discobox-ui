@@ -233,11 +233,11 @@ pub struct Prefs {
     /// The computer the last new manager was set up on, so *New manager* starts there next time.
     #[serde(deserialize_with = "lenient")]
     pub shell_onboarding_computer: Option<String>,
-    /// Sidebar sections the person collapsed: `managers`, `boxes`, and `workers:<host>/<box>` for
-    /// one manager's worker list.
+    /// Sidebar sections the person collapsed: `managers`. (`boxes` and `workers:<host>/<box>`,
+    /// from before Act 6 moved tasks to their own page, may still be saved; nothing reads them.)
     #[serde(deserialize_with = "lenient")]
     pub sidebar_collapsed: Vec<String>,
-    /// The sidebar's Archived section is open (it starts collapsed).
+    /// The Archived section, on the Tasks page since Act 6, is open (it starts collapsed).
     #[serde(deserialize_with = "lenient")]
     pub shell_archived_open: bool,
     #[serde(rename = "harnessLaunchDefaults.v1", deserialize_with = "lenient")]
