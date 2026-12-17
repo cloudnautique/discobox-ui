@@ -87,7 +87,8 @@ pub(super) fn task_activity(s: &State, task: &Pane, animate: bool, p: &Palette) 
 fn chat(s: &State, h: &Host, b: &Sandbox, animate: bool, p: &Palette) -> El {
     let target = BoxRef::new(h.id(), &b.id);
     rune::memo(
-        "manager-chat",
+        // The root's own key: a memo's key replaces its root's.
+        "chat-page",
         (
             s.inventory_view_revision(),
             &s.selection.selected(),
