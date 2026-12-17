@@ -1,8 +1,8 @@
 use super::{ApiClient, ClientError, ErrorKind, Operation, Request, Result, valid_id};
+use crate::client::approval_contract::{self as contract, Proof};
 use bytes::Bytes;
 use serde::Serialize;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::time::Duration;
 
 const DEADLINE: Duration = Duration::from_secs(25);
@@ -107,7 +107,7 @@ impl ApiClient {
                 .into_iter()
                 .flatten()
                 .find(|entry| entry["id"] == id && entry["status"] == "pending")
-                .ok_or_else(|| ClientError::new("This request has already been answered; refresh the inbox."))?;
+                .ok_or_else(|| ClientError::new(contract::ANSWERED))?;
             if action == "deny" {
                 return self
                     .approval_call("POST", &format!("{project}/secret-refresh-requests/{id}/dismiss"), None)
@@ -123,32 +123,20 @@ impl ApiClient {
             _ => return Err(ClientError::new("Request needs a compatible client")),
         };
         let path = format!("{project}/{resource}/{id}");
+        // Read again just before answering: the contract is checked against the server's request now.
         let request = self.pending(&path).await?;
-        if kind == "credential" && action == "refresh" && request["reason"] == "refresh" {
-            return self.refresh_token(project, &request, &id, action, submitted).await;
-        }
-        if !matches!(action, "approve" | "deny") {
-            return Err(ClientError::new("Invalid approval action"));
-        }
-        let payload = if matches!(kind, "adoption" | "apiAccess") {
-            None
-        } else if kind == "credential" && action == "approve" && scoped(&request) {
-            let metadata = self.context(project, request).await?;
-            let candidate = &submitted["approval"];
-            if !candidate.is_object() || submitted["contextFingerprint"] != metadata["fingerprint"] {
-                return Err(ClientError::new(
-                    "The credential or its bindings changed; reload and review the effect before applying.",
-                ));
+        let payload = match contract::proof(kind, action, &request).map_err(ClientError::new)? {
+            Proof::Refresh => return self.refresh_token(project, &request, &id, action, submitted).await,
+            Proof::Consent => None,
+            Proof::Pending => Some(submitted),
+            Proof::Shown => {
+                contract::check_shown(&request, req.shown.as_ref()).map_err(ClientError::new)?;
+                Some(submitted)
             }
-            if let Some(conflict) = crate::features::approvals::binding_conflict(&metadata, candidate) {
-                return Err(ClientError::new(conflict));
+            Proof::Context => {
+                let context = self.context(project, request).await?;
+                Some(contract::check_context(&context, submitted).map_err(ClientError::new)?)
             }
-            Some(candidate)
-        } else {
-            if kind == "credential" {
-                changed_since_shown(&request, req.shown.as_ref())?;
-            }
-            Some(submitted)
         };
         self.approval_call("POST", &format!("{path}/{action}"), payload).await
     }
@@ -162,10 +150,7 @@ impl ApiClient {
         payload: &Value,
     ) -> Result<Vec<u8>> {
         let secret = valid_id(request["secretId"].as_str(), "credential")?;
-        let value = payload["value"]
-            .as_str()
-            .filter(|s| !s.is_empty() && s.len() <= 65536)
-            .ok_or_else(|| ClientError::new("Enter a replacement token."))?;
+        let value = contract::refresh_value(payload).map_err(ClientError::new)?;
         if action != "refresh" {
             return Err(ClientError::new("Invalid credential action"));
         }
@@ -180,7 +165,7 @@ impl ApiClient {
     async fn pending(&self, path: &str) -> Result<Value> {
         let request = self.approval_json(path).await?;
         if request["status"] != "pending" {
-            return Err(ClientError::new("This request has already been answered; refresh the inbox."));
+            return Err(ClientError::new(contract::ANSWERED));
         }
         Ok(request)
     }
@@ -200,9 +185,7 @@ impl ApiClient {
         } else {
             (self.approval_json(&secrets_path).await?["secrets"].clone(), json!([]), json!([]))
         };
-        let mut snapshot = json!({"request":request,"secrets":secrets,"held":held,"bindings":bindings});
-        snapshot["fingerprint"] = json!(context_fingerprint(&snapshot));
-        Ok(snapshot)
+        Ok(contract::context(request, secrets, held, bindings))
     }
 
     async fn approval_json(&self, path: &str) -> Result<Value> {
@@ -224,44 +207,9 @@ fn decode_error(error: serde_json::Error) -> ClientError {
     ClientError::new(format!("Couldn’t read approval data: {error}"))
 }
 
-fn scoped(request: &Value) -> bool {
-    !request["use"].is_null() || !request["delegate"].is_null()
-}
-
-/// The approval context's hash, over canonical JSON (sorted keys), so the same context read twice
-/// hashes the same whatever order the server sent its fields in.
-/// A plain credential request is approved only if, read again just now, it is what the person
-/// was shown: the same policy, hosts and recipient. Nothing shown means nothing to compare with,
-/// which is refused too.
-fn changed_since_shown(live: &Value, shown: Option<&Value>) -> Result<()> {
-    match shown {
-        Some(shown) if crate::features::approvals::request_shape(live) == *shown => Ok(()),
-        _ => Err(ClientError::new("The request changed. Open Review.")),
-    }
-}
-
-fn context_fingerprint(snapshot: &Value) -> String {
-    format!("{:x}", Sha256::digest(crate::client::canonical_json(snapshot)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_context_fingerprint_ignores_field_order() {
-        let a: Value =
-            serde_json::from_str(r#"{"request":{"id":"r","sandboxId":"b"},"secrets":[],"held":[],"bindings":[]}"#)
-                .unwrap();
-        let b: Value =
-            serde_json::from_str(r#"{"bindings":[],"held":[],"secrets":[],"request":{"sandboxId":"b","id":"r"}}"#)
-                .unwrap();
-        assert_eq!(context_fingerprint(&a), context_fingerprint(&b));
-        let c: Value =
-            serde_json::from_str(r#"{"request":{"id":"r","sandboxId":"c"},"secrets":[],"held":[],"bindings":[]}"#)
-                .unwrap();
-        assert_ne!(context_fingerprint(&a), context_fingerprint(&c));
-    }
 
     // The real client against a loopback server that records what it is sent (cx4:t1, t14).
 
@@ -299,7 +247,7 @@ mod tests {
     /// body differ in extra fields (the order case is below); the same request is posted, a changed one is not.
     #[test]
     fn a_plain_answer_posts_when_unchanged_and_not_when_changed_or_unshown() {
-        let shown = crate::features::approvals::request_shape(&plain());
+        let shown = contract::request_shape(&plain());
         for action in ["approve", "deny"] {
             let (endpoint, seen) = serve(plain());
             let mut live = plain();
@@ -324,7 +272,7 @@ mod tests {
     /// unchanged one is posted, a changed one is not.
     #[test]
     fn a_scoped_deny_posts_when_unchanged_and_not_when_changed() {
-        let shown = crate::features::approvals::request_shape(&delegating());
+        let shown = contract::request_shape(&delegating());
         let (endpoint, seen) = serve(delegating());
         assert!(answer_through(endpoint, "deny", Some(shown.clone())).0.is_ok());
         assert_eq!(posts(&seen), 1);
@@ -343,7 +291,7 @@ mod tests {
             r#"{"id":"r1","status":"pending","sandboxId":"b1","wellKnownId":"github","hosts":["api.github.com"],"policy":{"mode":"ask","limits":{"ttl":60,"uses":3}},"reason":"why"}"#,
         )
         .unwrap();
-        let shown = crate::features::approvals::request_shape(&shown);
+        let shown = contract::request_shape(&shown);
         let reordered: Value = serde_json::from_str(
             r#"{"reason":"why","policy":{"limits":{"uses":3,"ttl":60},"mode":"ask"},"hosts":["api.github.com"],"wellKnownId":"github","sandboxId":"b1","status":"pending","id":"r1"}"#,
         )

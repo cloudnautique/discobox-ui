@@ -180,7 +180,7 @@ impl Approvals {
         // be what this review showed (cx3:t3, t4; cx4:t1). Allowing a delegating or `use` request
         // is held to its context fingerprint instead; denying one has no context to compare, so it
         // carries the reviewed shape like any other.
-        let shown = (review.item.kind() == "credential" && (deny || !review.item.scoped()))
+        let shown = crate::client::approval_contract::carries_shown(review.item.kind(), action, &review.item.data)
             .then(|| request_shape(&review.item.data));
         self.job(
             cx,

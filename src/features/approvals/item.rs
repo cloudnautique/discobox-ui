@@ -24,7 +24,7 @@ impl Item {
     }
 
     pub fn scoped(&self) -> bool {
-        self.kind() == "credential" && (!self.data["use"].is_null() || !self.data["delegate"].is_null())
+        self.kind() == "credential" && crate::client::approval_contract::is_scoped(&self.data)
     }
 
     pub fn consent(&self) -> bool {
@@ -510,30 +510,7 @@ pub fn string<'a>(value: &'a Value, key: &str, fallback: &'a str) -> &'a str {
     value[key].as_str().filter(|s| !s.is_empty()).unwrap_or(fallback)
 }
 
-/// The parts of a pending request that say what an answer grants and to whom, as the server
-/// wrote them. The answer is refused when the request read again just before it differs from
-/// the one the person was shown (a policy a box changed, another recipient).
-pub fn request_shape(request: &Value) -> Value {
-    let mut shape = serde_json::Map::new();
-    for key in [
-        "id",
-        "kind",
-        "policy",
-        "sandboxId",
-        "requesterSandboxId",
-        "envName",
-        "hosts",
-        "use",
-        "delegate",
-        "wellKnownId",
-        "reason",
-    ] {
-        if !request[key].is_null() {
-            shape.insert(key.to_owned(), request[key].clone());
-        }
-    }
-    Value::Object(shape)
-}
+pub use crate::client::approval_contract::request_shape;
 
 #[cfg(test)]
 mod route_tests {

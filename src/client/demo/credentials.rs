@@ -1,6 +1,7 @@
 //! The offline demo's approvals and credentials.
 
 use super::{DemoClient, Inner, approval_fixtures, demo_github_logins, demo_secret, ok};
+use crate::client::approval_contract::{self as contract, Proof};
 use crate::client::{ClientError, Operation, Request, Result};
 use serde_json::{Value, json};
 
@@ -17,34 +18,31 @@ impl DemoClient {
             }
             Operation::Answer => {
                 let id = request.request_id.as_deref().unwrap_or_default();
-                let exists = approval_fixtures(inner).iter().any(|row| row[row["kind"].as_str().unwrap()]["id"] == id);
-                // As a server read again before the answer: a request that is not what was shown.
-                if let (Some(shown), Some(live)) = (
-                    request.shown.as_ref(),
-                    approval_fixtures(inner).into_iter().find_map(|row| {
-                        let data = row[row["kind"].as_str().unwrap()].clone();
-                        (data["id"] == id).then_some(data)
-                    }),
-                ) && crate::features::approvals::request_shape(&live) != *shown
-                {
-                    return Err(ClientError::new("The request changed. Open Review."));
+                let kind = request.kind.as_deref().unwrap_or_default();
+                let action = request.action.as_deref().unwrap_or_default();
+                // As the server does: the request read again, by its kind and id, must be pending.
+                let live = Self::pending(inner, kind, id)?;
+                let empty = json!({});
+                let submitted = request.payload.as_ref().unwrap_or(&empty);
+                match contract::proof(kind, action, &live).map_err(ClientError::new)? {
+                    Proof::Refresh if action == "deny" => {}
+                    Proof::Refresh => {
+                        contract::refresh_value(submitted).map_err(ClientError::new)?;
+                    }
+                    Proof::Consent | Proof::Pending => {}
+                    Proof::Shown => contract::check_shown(&live, request.shown.as_ref()).map_err(ClientError::new)?,
+                    Proof::Context => {
+                        let context = Self::context(inner, live);
+                        contract::check_context(&context, submitted).map_err(ClientError::new)?;
+                    }
                 }
-                if !exists || !inner.answered_requests.insert(id.to_string()) {
-                    return Err(ClientError::new("This request has already been answered; refresh the inbox."));
-                }
+                inner.answered_requests.insert(id.to_string());
                 ok(json!({}))
             }
             Operation::ApprovalContext => {
-                let row = approval_fixtures(inner)
-                    .into_iter()
-                    .find(|row| row["credential"]["id"].as_str() == request.request_id.as_deref())
-                    .ok_or_else(|| ClientError::new("Request not found"))?;
-                let secrets = if inner.deleted_demo_secret {
-                    Vec::new()
-                } else {
-                    vec![inner.demo_secret.clone().unwrap_or_else(demo_secret)]
-                };
-                ok(json!({"request":row["credential"],"secrets":secrets,"held":[],"bindings":[],"fingerprint":"demo"}))
+                let id = request.request_id.as_deref().unwrap_or_default();
+                let live = Self::pending(inner, "credential", id)?;
+                ok(Self::context(inner, live))
             }
             Operation::Secrets => ok(json!({ "secrets": Self::listed_secrets(inner) })),
             Operation::CredentialDetails => {
@@ -125,6 +123,29 @@ impl DemoClient {
             Operation::CredentialRoutes => Err(ClientError::new("Editing routes requires a connected computer.")),
             _ => unreachable!("routed by `perform`"),
         }
+    }
+
+    /// The pending request of `kind` with `id`, as the server would read it again: one that was
+    /// answered, or never existed, is refused the way the server refuses it.
+    fn pending(inner: &Inner, kind: &str, id: &str) -> Result<Value> {
+        if inner.answered_requests.contains(id) {
+            return Err(ClientError::new(contract::ANSWERED));
+        }
+        approval_fixtures(inner)
+            .into_iter()
+            .find_map(|row| (row["kind"] == kind && row[kind]["id"] == id).then(|| row[kind].clone()))
+            .ok_or_else(|| ClientError::new(contract::ANSWERED))
+    }
+
+    /// A scoped request's context as the demo's server has it now, with the fingerprint the real
+    /// client computes: it changes when the demo's credential does.
+    fn context(inner: &Inner, request: Value) -> Value {
+        let secrets = if inner.deleted_demo_secret {
+            Vec::new()
+        } else {
+            vec![inner.demo_secret.clone().unwrap_or_else(demo_secret)]
+        };
+        contract::context(request, json!(secrets), json!([]), json!([]))
     }
 
     /// The credentials the demo's server keeps, as its listing shows them.

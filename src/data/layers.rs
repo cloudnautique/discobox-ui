@@ -40,12 +40,10 @@ const ALLOWED: &[&str] = &[
     "src/features/approvals/review.rs",
     "src/features/approvals/tests.rs",
     "src/features/box_editor/mod.rs",
-    // The data layer reaching up: a feature's types on the wire (a port, a box reference), the
-    // approval checks that live with the approvals feature, and the demo's fixtures.
+    // The data layer reaching up: a feature's types on the wire (a port, a box reference) and the
+    // demo's fixtures.
     "src/api/read.rs",
     "src/client/api.rs",
-    "src/client/approval_api.rs",
-    "src/client/demo/credentials.rs",
     "src/client/demo_files.rs",
     "src/client/mod.rs",
     "src/client/usage_api.rs",

@@ -4,6 +4,7 @@
 
 mod api;
 pub use api::{OWN_BOX, server_error_message};
+pub mod approval_contract;
 pub mod attach;
 pub(crate) mod candidate;
 mod demo;
