@@ -63,11 +63,16 @@ fn not_now_leaves_a_needs_you_item_that_reopens_the_sheet() {
     assert!(!s.onboarding.sheet(), "a later read doesn’t reopen what was put off");
     let need = crate::ui::psycho::shell::proposal_need(&s).expect("a Needs you item");
     assert_eq!((need.kind.as_str(), need.short.as_str()), ("proposal", "Manager proposal ready: terraform-manager"));
-    // On Home and in the sidebar.
-    let mut home = proposed_step();
-    home.dismiss_proposal_sheet();
-    home.open_home();
-    let a11y = scene(home);
+    // On the Needs you page.
+    let mut page = proposed_step();
+    page.dismiss_proposal_sheet();
+    page.open_needs_you();
+    page.select_need(crate::features::approvals::Key {
+        host: need.host.clone(),
+        kind: need.kind.clone(),
+        id: need.id.clone(),
+    });
+    let a11y = scene(page);
     says(&a11y, &["Manager proposal ready: terraform-manager", "Review"]);
     // Review reopens the sheet, from the same key the row dispatches.
     let mut s2 = proposed_step();

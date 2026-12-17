@@ -59,6 +59,8 @@ struct Inner {
     refused: bool,
     /// The Tasks page's boxes and request are listed too (`taskboard`).
     tasks: bool,
+    /// Two managers' tasks ask instead of the usual requests (`asks`), timed from this moment.
+    asks: Option<chrono::DateTime<chrono::Utc>>,
     /// The manager's conversation, played from a recording (`chat`).
     chat: Option<super::replay::ReplayClient>,
 }
@@ -148,6 +150,9 @@ impl DemoClient {
         if inner.tasks {
             boxes.extend(taskboard::boxes());
         }
+        if inner.asks.is_some() {
+            boxes.extend(asks::boxes());
+        }
         boxes.extend(inner.new_boxes.iter().cloned());
         boxes
             .into_iter()
@@ -199,6 +204,8 @@ fn approval_fixtures(inner: &Inner) -> Vec<Value> {
             json!({"kind":"trust","trust":{"id":"demo-trust","sandboxId":"demo-ui","status":"pending","grantTTLSeconds":7200,"host":"preview.example.test:443","justification":"Read the development service’s certificate.","certificates":[{"subject":"preview.example.test","spkiSha256":"4a00611bde40495298203be4edf10c55","isCA":false}]}}),
             json!({"kind":"apiAccess","apiAccess":{"id":"demo-consent","sandboxId":"demo-ui","status":"pending","reason":"Read project state from the command line.","justification":"Check whether the required test pool has available capacity."}}),
         ]
+    } else if let Some(at) = inner.asks {
+        asks::requests(at)
     } else {
         Vec::new()
     };

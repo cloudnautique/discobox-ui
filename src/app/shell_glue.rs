@@ -8,7 +8,10 @@ use crate::features::shell::{HarnessTab, ManagerTab, Page, PanelTab, WorkerTab};
 
 impl State {
     /// Runs a call into the shell with a `Cx` that doesn't lend it, then settles what it asked for.
-    fn shelling<R>(&mut self, f: impl FnOnce(&mut crate::features::shell::Shell, &mut crate::cx::Cx) -> R) -> R {
+    pub(super) fn shelling<R>(
+        &mut self,
+        f: impl FnOnce(&mut crate::features::shell::Shell, &mut crate::cx::Cx) -> R,
+    ) -> R {
         let mut cx = cx!(self, without_shell);
         let r = f(&mut self.shell, &mut cx);
         self.settle();

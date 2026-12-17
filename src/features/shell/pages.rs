@@ -21,6 +21,8 @@ pub enum Page {
     /// The Tasks page (Act 6, board 32): every manager's tasks, grouped. On screen it is *Tasks*;
     /// `tasks` already names the work inbox's task rail.
     Taskboard,
+    /// The Needs you page (Act 6, board 26): what waits on the person, grouped by manager.
+    NeedsYou,
 }
 
 /// The tabs of the Harnesses page.

@@ -32,12 +32,11 @@ fn running_boxes_are_green_in_the_sidebar() {
 #[test]
 fn scene_shell_sidebar() {
     let a11y = scene(shell());
-    // Sections are headings; Home, Review, All and the setup icons are buttons.
-    says(
-        &a11y,
-        &["Discobox", "Computers: Demo", "Home", "Needs you", "Managers, 1, expanded", "Tasks", "New manager", "All"],
-    );
-    says(&a11y, &["Approve GitHub access", "Approve GitHub sharing", "Turn on Discobox API", "Review"]);
+    // Sections are headings; Home, Needs you and the setup icons are buttons.
+    says(&a11y, &["Discobox", "Computers: Demo", "Home", "Needs you", "Managers, 1, expanded", "Tasks", "New manager"]);
+    // Needs you is a page with a count, not a list (Act 6 §4).
+    says(&a11y, &["Needs you: 5"]);
+    never_says(&a11y, &["Approve GitHub access", "Approve GitHub sharing", "Turn on Discobox API", "side-inbox-open"]);
     says(&a11y, &["terraform-manager", "side-box-demo-demo-manager", "nav-tasks"]);
     // Its tasks are on the Tasks page, not here (Act 6).
     never_says(&a11y, &["side-box-demo-demo-worker", "side-box-demo-demo-ui", "side-section-boxes"]);
@@ -76,10 +75,7 @@ fn nothing_needing_you_no_manager_and_no_harness_say_so() {
     s.set_harness_configs_for_test("demo", Vec::new());
     s.tick(0.5);
     let a11y = scene(s);
-    says(
-        &a11y,
-        &["Nothing needs you.", "A manager runs on a harness. Set one up first, then ask it for a manager with +."],
-    );
+    says(&a11y, &["A manager runs on a harness. Set one up first, then ask it for a manager with +."]);
     says(&a11y, &["Harnesses: Set up"]);
     never_says(&a11y, &["NEEDS YOU · "]);
     // With a harness ready the empty text points at "+".
@@ -93,16 +89,24 @@ fn pressing_a_row_opens_it_and_review_opens_the_sheet() {
     let mut rt = runtime(shell());
     press(&mut rt, "side-box-demo-demo-manager");
     assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-manager"), "a manager opens its task");
-    press(&mut rt, "side-needs-demo-credential-demo-request");
+    review_from_needs_you(&mut rt, "credential-demo-request");
     assert!(rt.state.approvals.open());
     assert_eq!(rt.state.approvals.review().as_ref().map(|r| r.item().key.id.clone()).as_deref(), Some("demo-request"));
+}
+
+/// Needs you, the request's row, then its Review: the approval sheet on it.
+fn review_from_needs_you(rt: &mut Runtime<State>, request: &str) {
+    press(rt, "nav-needs-you");
+    press(rt, &format!("needs-row-demo-{request}"));
+    let review = key_starting(rt, &format!("home-card-review-demo-{request}")).expect("Review");
+    press(rt, &review);
 }
 
 /// The approval sheet names the box the way the sidebar does, not by its id.
 #[test]
 fn the_approval_sheet_names_the_box_not_its_id() {
     let mut rt = runtime(shell());
-    press(&mut rt, "side-needs-demo-credential-demo-request");
+    review_from_needs_you(&mut rt, "credential-demo-request");
     rt.frame(0.5);
     let a11y = rt.a11y_json();
     says(&a11y, &["Native macOS workspace"]);
@@ -136,7 +140,7 @@ fn a_notice_goes_when_you_open_another_page_or_box() {
 }
 
 #[test]
-fn home_all_and_plus_do_what_the_sidebar_says() {
+fn home_needs_you_and_plus_do_what_the_sidebar_says() {
     let mut rt = runtime(shell());
     press(&mut rt, "side-manager-add");
     assert!(rt.state.new_box.is_none(), "never a form");
@@ -146,15 +150,17 @@ fn home_all_and_plus_do_what_the_sidebar_says() {
     assert!(rt.state.selection.selected().is_none());
     assert_eq!(rt.state.shell.page(), crate::features::shell::Page::Home);
     let mut rt = runtime(shell());
-    press(&mut rt, "side-inbox-open");
-    assert!(rt.state.approvals.open() && rt.state.approvals.review().is_none(), "All opens the inbox");
+    press(&mut rt, "nav-needs-you");
+    assert_eq!(rt.state.shell.page(), crate::features::shell::Page::NeedsYou);
+    assert!(!rt.state.approvals.open(), "a page, not the sheet");
+    assert!(shell::model(&rt.state, false).needs_you && !shell::model(&rt.state, false).home);
 }
 
 #[test]
 fn an_answered_approval_leaves_the_sidebar_without_a_refresh() {
     use crate::features::approvals::Update;
     let mut s = shell();
-    assert_eq!(crate::ui::psycho::shell::model(&s, false).needs.len(), 4);
+    let count = crate::ui::psycho::shell::model(&s, false).needs_count;
     let generation = s.hosts[0].generation();
     let left: Vec<_> = s.approvals.host_items("demo").filter(|i| i.key.id != "demo-request").cloned().collect();
     s.apply(
@@ -162,8 +168,8 @@ fn an_answered_approval_leaves_the_sidebar_without_a_refresh() {
             .into(),
         1.0,
     );
-    assert_eq!(crate::ui::psycho::shell::model(&s, false).needs.len(), 3);
-    says(&scene(s), &["Needs you"]);
+    assert_eq!(crate::ui::psycho::shell::model(&s, false).needs_count, count - 1);
+    says(&scene(s), &[&format!("Needs you: {}", count - 1)]);
 }
 
 /// MANAGERS collapses from its header; collapsed, the header keeps its count; it is remembered.

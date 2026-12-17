@@ -1,5 +1,5 @@
 import type { Child, IconName, UiEvent } from "@rune/ui";
-import { Dot, Light, Pill } from "./indicators";
+import { Badge, Dot, Light, Pill } from "./indicators";
 import { Note } from "./notes";
 import { CALLOUT_SEMIBOLD, CAPTION, Label, MONO_CAPTION, T } from "./text";
 
@@ -11,15 +11,18 @@ export function Hairline({ variant = "full", indent = 38 }: { variant?: "full" |
 }
 
 /** A shell navigation row with an icon, label, and optional note. */
-export function NavRow(p: { k: string; icon: "home" | "inbox" | "sparkles" | "gear" | "key" | "tasks"; label: string; selected?: boolean; note?: string; hot?: boolean; onPress: () => void }) {
+export function NavRow(p: { k: string; icon: "home" | "inbox" | "sparkles" | "gear" | "key" | "tasks"; label: string; selected?: boolean; note?: string; hot?: boolean; badge?: number; onPress: () => void }) {
   const on = p.selected === true;
+  const count = p.badge ?? 0;
+  const said = p.note ?? (count > 0 ? String(count) : undefined);
   return (
     <row key={p.k} h={30} px={8} gap={10} align="center" radius={8} {...(on ? { fill: "selection" as const } : {})}
-      role="button" label={p.note !== undefined ? `${p.label}: ${p.note}` : p.label} selected={on} cursor="pointer" focusable
+      role="button" label={said !== undefined ? `${p.label}: ${said}` : p.label} selected={on} cursor="pointer" focusable
       hover={on ? "selection" : "hover"} onPress={p.onPress}>
       <icon size={16} color="text-secondary">{p.icon}</icon>
       <text size={13} weight={500} color="text" grow={1} noWrap>{p.label}</text>
       {p.note !== undefined && <text size={11.5} weight={p.hot === true ? 600 : 400} color={p.hot === true ? "accent" : "text-tertiary"} noWrap>{p.note}</text>}
+      {count > 0 && <Badge count={count} />}
     </row>
   );
 }
@@ -72,6 +75,7 @@ type SelectableRowProps = {
   | { variant: "connection"; selected: boolean }
   | { variant: "sidebar"; selected: boolean; depth: number; manager: boolean; reachable: boolean }
   | { variant: "page"; reachable: boolean }
+  | { variant: "card"; selected: boolean }
 );
 
 /** A list row: a selectable connection or sidebar tree option, or one on a page that opens. */
@@ -83,6 +87,15 @@ export function SelectableRow(p: SelectableRowProps) {
     );
   }
   const hover = p.selected ? "selection" : "hover";
+  if (p.variant === "card") {
+    // One of a list of cards (the Needs you page's): the selected one is tinted.
+    return (
+      <semantics role="option" checked={p.selected}>
+        <row key={p.key} w="full" px={16} py={12} gap={12} align="center" fill={p.selected ? "selection" : "surface"}
+          label={p.label} cursor="pointer" focusable hover={hover} onPress={p.onPress}>{p.children}</row>
+      </semantics>
+    );
+  }
   return (
     <semantics role="option" checked={p.selected}>
       {p.variant === "connection"

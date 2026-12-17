@@ -136,8 +136,10 @@ fn scene_home_with_nothing_waiting_says_so_in_one_line() {
     s.approvals = Default::default();
     s.edit_host_inventory("demo").unwrap().boxes_mut().retain(|b| !b.needs_attention());
     let a11y = scene(s);
-    says(&a11y, &["Nothing needs you.", "Managers", "Since you were here"]);
-    never_says(&a11y, &["home-need-go-request", "has a problem"]);
+    says(&a11y, &["Managers", "Since you were here"]);
+    // The sidebar's Needs you has no count.
+    says(&a11y, &["\"t\":\"Needs you\""]);
+    never_says(&a11y, &["home-need-go-request", "has a problem", "Needs you: "]);
 }
 
 #[test]

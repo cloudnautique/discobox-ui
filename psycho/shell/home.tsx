@@ -4,8 +4,8 @@
 // prototype's setup.tsx, minus its demo-only "Start over").
 import { send } from "../send";
 import type { Child, IconName } from "@rune/ui";
-import type { BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker, NeedCard, AnsweredCard } from "../model";
-import { AnswerError, Answering, RequestActions, requestId } from "../asks/request";
+import type { BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker, AnsweredCard } from "../model";
+import { NeedCardView } from "../asks/request";
 import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
@@ -109,33 +109,6 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
           );
         })}
       </Card>
-    </col>
-  );
-}
-
-/** The newest request: who asks, what for and of what, and what answers it. */
-function NeedCardView({ c }: { c: NeedCard }) {
-  const r = c.request;
-  return (
-    <col key={`home-needs-card-${requestId(r)}`} w="full" px={18} py={16} gap={10} radius={16} fill="surface" border="activity-attention" borderWidth={1.5}
-      shadow="disco-glow" role="region" label={c.title}>
-      <row w="full" gap={14} align="center">
-        <Avatar {...(c.avatar !== undefined ? { avatar: c.avatar } : { initials: "!" })} size={36} />
-        <col grow={1} minW={0} gap={3}>
-          <text size={14.5} weight={600} color="text" wrap>{c.title}</text>
-          {c.detail !== "" && <text size={13} color="text-secondary" wrap>{c.detail}</text>}
-          {c.chips.length > 0 && (
-            <row gap={6} pt={2}>
-              {c.chips.map((chip) => (
-                <row h={22} px={8} center radius={7} fill="selection"><text size={12} weight={500} color="text-secondary" noWrap>{chip}</text></row>
-              ))}
-            </row>
-          )}
-        </col>
-        <RequestActions r={r} title={c.title} layout="card" />
-      </row>
-      {r.busy !== undefined && <Answering r={r} />}
-      {r.error !== undefined && <AnswerError why={r.error} />}
     </col>
   );
 }
@@ -373,7 +346,7 @@ export function home(_view: unknown, m: HomeModel) {
         {m.answered === undefined && m.card !== undefined && <NeedCardView c={m.card} />}
         {m.more > 0 && (
           <row key="home-more" w="full" px={4} gap={6} align="center">
-            <Link k="home-more-needs" onPress={() => send.approvals({ op: "inbox" })}>{`${m.more} more need you`}</Link>
+            <Link k="home-more-needs" onPress={() => send.asks({ op: "open" })}>{`${m.more} more need you`}</Link>
           </row>
         )}
         <Needs needs={m.needs.filter((n) => n.go.to !== "request")} heading={m.card === undefined && m.answered === undefined} />

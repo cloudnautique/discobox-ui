@@ -1,28 +1,259 @@
-//! The asks lane's area (Act 6): the Needs you page and the cards beside the chat.
-//!
-//! Empty until the lane fills it: the model a view may show and the actions it may ask, in this
-//! area's own files, so the lane adds no line to a shared one.
+//! The asks lane's area (Act 6): the Needs you page (SPEC §4, board 26), drawn by
+//! `psycho/asks/page.tsx`. On the left, what waits on the person on every connected computer,
+//! grouped by manager (`State::needs_you_groups`); on the right, the selected one as Home's card,
+//! whose Review still opens the approval sheet.
 
-use crate::app::State;
+use super::boxes::{self, Avatar, BoxKey};
+use super::home::{NeedCard, request_card};
+use crate::app::{Host, State};
+use crate::features::approvals::{Key, WHO_LIMIT, clip};
+use crate::features::needs_you::{BOX, BoxNeed, Entry, Group, box_need};
+use crate::features::shell::Page;
+use crate::model::Sandbox;
 use serde::{Deserialize, Serialize};
+
+/// One thing waiting, as a row of the list.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/asks.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct AskRow {
+    pub host: String,
+    /// A request's kind, `proposal`, or `box` for a task with a problem or waiting for input.
+    pub kind: String,
+    pub id: String,
+    /// The row's glyph: `branch`, `key`, `globe`, `code`, `layers`, `refresh`, `sparkles`,
+    /// `alert` or `clock`.
+    pub icon: String,
+    /// *Reproduce #409 wants to push a branch*.
+    pub title: String,
+    /// What it is for: *to acme/web with your GitHub*.
+    pub detail: String,
+    /// How long it has waited: *22 min*; empty when unknown.
+    pub when: String,
+    pub selected: bool,
+}
+
+/// A manager's items on one computer, or those of tasks without a manager.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/asks.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct AskGroup {
+    /// The manager's name, cleaned and cut; empty for *Tasks without a manager*.
+    pub name: String,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<Avatar>,
+    /// The computer, when more than one is connected.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub computer: Option<String>,
+    /// What the header's link opens: the manager (*Open chat*), or the one task every row of a
+    /// group without a manager is about (*Open task*).
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open: Option<BoxKey>,
+    /// Stable across renders: the computer and the manager.
+    pub key: String,
+    pub rows: Vec<AskRow>,
+}
+
+/// The selected item, as the right side draws it. Questions from managers (slice 9) become a
+/// second kind here.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/asks.ts"))]
+#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Ask {
+    /// A request, or the agent's proposal: Home's card.
+    Request { card: std::boxed::Box<NeedCard> },
+    /// A task with a problem or waiting for input: what it is, and *Open*.
+    Box { key: BoxKey, avatar: Avatar, title: String, detail: String },
+}
 
 /// What the Needs you page may show.
 #[derive(Clone, Debug, Default, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/asks.ts"))]
 #[serde(rename_all = "camelCase")]
-pub struct AsksModel {}
+pub struct AsksModel {
+    /// Every computer has answered whether requests wait: until then *Nothing needs you* would be
+    /// a guess.
+    pub loaded: bool,
+    /// A computer refused to list requests.
+    pub unreadable: bool,
+    /// How many items wait, over every group.
+    pub total: u32,
+    pub groups: Vec<AskGroup>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected: Option<Ask>,
+    /// The selected request is no longer waiting: *Request approved* when this window answered it,
+    /// else *This request has already been answered.* The page stays on it until *Next request*.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered: Option<String>,
+}
 
-/// What a script may ask of the Needs you page (`Action::Asks`). None yet.
+/// What a script may ask of the Needs you page (`Action::Asks`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/asks.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
-pub enum AsksAction {}
-
-/// The Needs you page's model.
-pub fn model(_: &State) -> AsksModel {
-    AsksModel {}
+pub enum AsksAction {
+    /// The sidebar's *Needs you*, and Home's *N more need you*: the page, on its first item.
+    Open {},
+    /// A row: shows it on the right. Only an item still listed.
+    Select { host: String, kind: String, id: String },
+    /// *Next request*: the first item still waiting.
+    Next {},
 }
 
-pub fn apply(_: &mut State, action: AsksAction) {
-    match action {}
+pub fn apply(s: &mut State, action: AsksAction) {
+    match action {
+        AsksAction::Open {} => s.open_needs_you(),
+        AsksAction::Select { host, kind, id } => s.select_need(Key { host, kind, id }),
+        AsksAction::Next {} => s.next_need(),
+    }
+}
+
+/// The page is showing.
+pub fn shown(s: &State) -> bool {
+    s.shell.page() == Page::NeedsYou && s.selected_box().is_none()
+}
+
+/// *22 min*: how long something has waited, without *ago*.
+fn waited(at: Option<f64>, wall: f64) -> String {
+    at.map(|at| super::managers::ago((wall - at).max(0.0) as i64))
+        .map(|ago| ago.trim_end_matches(" ago").to_owned())
+        .unwrap_or_default()
+}
+
+fn shown_name(b: &Sandbox) -> String {
+    clip(&crate::features::boxes::names::shown(b.title()).name, WHO_LIMIT)
+}
+
+/// A box's own words about why it needs you: Home's.
+fn box_words(s: &State, h: &Host, b: &Sandbox, wall: f64) -> Option<(String, String, &'static str)> {
+    match box_need(b, s.approvals.count_for_box(h.id(), &b.id), wall)? {
+        BoxNeed::Problem => {
+            let detail = b.runtime.error_message.clone().filter(|m| !m.is_empty()).or_else(|| b.repair_tooltip());
+            Some((format!("{} has a problem", shown_name(b)), detail.unwrap_or_default(), "alert"))
+        }
+        BoxNeed::Waiting => Some((
+            format!("{} is waiting for you", shown_name(b)),
+            crate::activity::Activity::of(b, 0, true, wall).label,
+            "clock",
+        )),
+    }
+}
+
+fn row(s: &State, e: &Entry, selected: Option<&Key>, wall: f64) -> Option<AskRow> {
+    let h = s.host(&e.key.host)?;
+    let (title, detail, icon) = match e.key.kind.as_str() {
+        BOX => box_words(s, h, h.find(&e.box_id)?, wall)?,
+        "proposal" => {
+            let need = super::shell::proposal_need(s)?;
+            (need.short, need.box_name, "sparkles")
+        }
+        kind => {
+            let item = s.approvals.host_items(h.id()).find(|i| i.key == e.key)?;
+            let facts = s.describe_request(item);
+            let icon = match kind {
+                "credential" if item.github_repo().is_some() => "branch",
+                "credential" => "key",
+                "trust" => "globe",
+                "apiAccess" => "code",
+                "adoption" => "layers",
+                "refresh" => "refresh",
+                _ => "alert",
+            };
+            (facts.title, facts.words, icon)
+        }
+    };
+    let Key { host, kind, id } = e.key.clone();
+    Some(AskRow {
+        selected: selected == Some(&e.key),
+        host,
+        kind,
+        id,
+        icon: icon.into(),
+        title,
+        detail,
+        when: waited(e.at, wall),
+    })
+}
+
+fn group(s: &State, g: &Group, selected: Option<&Key>, several: bool, wall: f64) -> Option<AskGroup> {
+    let h = s.host(&g.host)?;
+    let rows: Vec<AskRow> = g.entries.iter().filter_map(|e| row(s, e, selected, wall)).collect();
+    if rows.is_empty() {
+        return None;
+    }
+    let manager = g.manager.as_deref().and_then(|id| h.find(id));
+    let open = match manager {
+        Some(m) => Some(BoxKey::of(h, m)),
+        // One task asks for everything here: the link opens it.
+        None => match g.entries.split_first() {
+            Some((first, rest)) if rest.iter().all(|e| e.box_id == first.box_id) => {
+                h.find(&first.box_id).map(|b| BoxKey::of(h, b))
+            }
+            _ => None,
+        },
+    };
+    Some(AskGroup {
+        name: manager.map(shown_name).unwrap_or_default(),
+        avatar: manager.map(|m| boxes::item(s, h, m).avatar),
+        computer: several.then(|| h.name().to_owned()),
+        open,
+        key: format!("{}-{}", g.host, g.manager.as_deref().unwrap_or("")),
+        rows,
+    })
+}
+
+/// The selected item for the right side, or what became of it.
+fn selected(s: &State, groups: &[Group], wall: f64) -> (Option<Ask>, Option<String>) {
+    let Some(key) = s.needs_you.selected() else { return (None, None) };
+    let Some(entry) = groups.iter().flat_map(|g| &g.entries).find(|e| e.key == *key) else {
+        if key.kind == BOX {
+            // A task that no longer needs you was never answered here: nothing to say about it.
+            return (None, None);
+        }
+        let answered = match s.approvals.last_answer() {
+            Some((k, receipt)) if k == key => (*receipt).to_owned(),
+            _ => "This request has already been answered.".to_owned(),
+        };
+        return (None, Some(answered));
+    };
+    let Some(h) = s.host(&key.host) else { return (None, None) };
+    if key.kind == BOX {
+        let Some(b) = h.find(&entry.box_id) else { return (None, None) };
+        let Some((title, detail, _)) = box_words(s, h, b, wall) else { return (None, None) };
+        let ask = Ask::Box { key: BoxKey::of(h, b), avatar: boxes::item(s, h, b).avatar, title, detail };
+        return (Some(ask), None);
+    }
+    let id = format!("request-{}-{}-{}", key.host, key.kind, key.id);
+    let card = match key.kind.as_str() {
+        "proposal" => {
+            let need = super::shell::proposal_need(s);
+            let (text, detail) = need.map(|n| (n.short, n.box_name)).unwrap_or_default();
+            request_card(s, key, &id, &text, Some(&detail), wall)
+        }
+        _ => request_card(s, key, &id, "", None, wall),
+    };
+    (Some(Ask::Request { card: card.into() }), None)
+}
+
+/// The Needs you page's model.
+pub fn model(s: &State) -> AsksModel {
+    let wall = crate::activity::now();
+    let listed = s.needs_you_groups();
+    let several = s.hosts.iter().filter(|h| h.connection().is_connected()).count() > 1;
+    let picked = s.needs_you.selected();
+    let groups: Vec<AskGroup> = listed.iter().filter_map(|g| group(s, g, picked, several, wall)).collect();
+    let (selected, answered) = selected(s, &listed, wall);
+    AsksModel {
+        loaded: !s.approvals.unread(),
+        unreadable: s.approvals.error().is_some(),
+        total: groups.iter().map(|g| g.rows.len() as u32).sum(),
+        groups,
+        selected,
+        answered,
+    }
 }

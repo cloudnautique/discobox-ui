@@ -9,8 +9,9 @@ use crate::app::State;
 use crate::features::approvals::{WHO_LIMIT, clip};
 use crate::features::harness::Health;
 use crate::features::harness::Outcome;
-use crate::features::home::{FeedKind, agent_state};
+use crate::features::home::FeedKind;
 use crate::features::managers;
+use crate::features::needs_you::BoxNeed;
 use crate::model::Sandbox;
 
 /// Home is the page showing: chosen from the sidebar, or what is left when no box is open.
@@ -172,14 +173,15 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
                 rows: Vec::new(),
                 bind: String::new(),
             };
-            if b.needs_attention() || b.needs_repair() {
+            let need = crate::features::needs_you::box_need(b, s.approvals.count_for_box(h.id(), &b.id), wall);
+            if need == Some(BoxNeed::Problem) {
                 let detail = b.runtime.error_message.clone().filter(|m| !m.is_empty()).or_else(|| b.repair_tooltip());
                 out.push(open(
                     format!("error-{}-{}", h.id(), b.id),
                     format!("{} has a problem", crate::features::boxes::names::shown(b.title()).name),
                     on(detail),
                 ));
-            } else if agent_state(b, wall) == "waiting" && s.approvals.count_for_box(h.id(), &b.id) == 0 {
+            } else if need == Some(BoxNeed::Waiting) {
                 let label = Activity::of(b, 0, true, wall).label;
                 out.push(open(
                     format!("input-{}-{}", h.id(), b.id),
@@ -205,24 +207,37 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
     let more = requests.len() - 1;
     let HomeGo::Request { host, kind, id } = &newest.go else { return (None, 0) };
     let key = crate::features::approvals::Key { host: host.clone(), kind: kind.clone(), id: id.clone() };
-    let item = s.approvals.rows().find(|row| row.key == key);
-    let Some(item) = item else {
+    (Some(request_card(s, &key, &newest.id, &newest.text, newest.detail.as_deref(), wall)), more)
+}
+
+/// The request `key` as Home's card draws it: who asks, what for and of what, and what answers it.
+/// `id` keys the card; `text` and `detail` are what the agent's proposal, which has only its
+/// sheet, says instead.
+pub fn request_card(
+    s: &State,
+    key: &crate::features::approvals::Key,
+    id: &str,
+    text: &str,
+    detail: Option<&str>,
+    wall: f64,
+) -> NeedCard {
+    let go = HomeGo::Request { host: key.host.clone(), kind: key.kind.clone(), id: key.id.clone() };
+    let Some(item) = s.approvals.rows().find(|row| row.key == *key) else {
         // The agent's proposal: a request with only its sheet.
-        let card = NeedCard {
-            id: newest.id.clone(),
+        return NeedCard {
+            id: id.to_owned(),
             avatar: None,
-            title: newest.text.clone(),
-            detail: newest.detail.clone().unwrap_or_default(),
+            title: text.to_owned(),
+            detail: detail.unwrap_or_default().to_owned(),
             chips: Vec::new(),
-            go: newest.go.clone(),
-            request: asks::review_only(key, crate::ui::bound::suffix(&[&newest.id, &newest.text])),
+            go,
+            request: asks::review_only(key.clone(), crate::ui::bound::suffix(&[id, text])),
         };
-        return (Some(card), more);
     };
-    let h = s.host(host);
+    let h = s.host(&key.host);
     let asking = h.and_then(|h| h.find(item.sandbox()));
     let facts = s.describe_request(item);
-    let request = asks::request(s, item, &facts, &[&newest.id, &facts.title, &facts.words]);
+    let request = asks::request(s, item, &facts, &[id, &facts.title, &facts.words]);
     let mut detail = facts.words;
     let when = item.data["createdAt"]
         .as_str()
@@ -245,8 +260,8 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
     if !by.is_empty() {
         detail = if detail.is_empty() { by } else { format!("{detail} \u{b7} {by}") };
     }
-    let card = NeedCard {
-        id: newest.id.clone(),
+    NeedCard {
+        id: id.to_owned(),
         avatar: asking.zip(h).map(|(b, h)| {
             let mut avatar = boxes::item(s, h, b).avatar;
             if manager.is_none() {
@@ -258,10 +273,9 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
         title: facts.title,
         detail,
         chips: asking.and_then(|b| b.branch()).map(|b| clip(&b, WHO_LIMIT)).into_iter().collect(),
-        go: newest.go.clone(),
+        go,
         request,
-    };
-    (Some(card), more)
+    }
 }
 
 /// Home's width, beside the sidebar, from which it has two columns: a 1100 px window with the

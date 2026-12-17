@@ -221,6 +221,7 @@ impl Approvals {
     /// it: the card shows what happened, and the request leaves any queue that still lists it.
     fn record_late_answer(&mut self, host: &str, key: &Key, action: &str) -> bool {
         let mut changed = false;
+        self.last_answer = Some((key.clone(), receipt(action)));
         if let Some(q) = self.queues.get_mut(host) {
             let before = q.items.len();
             q.items.retain(|item| item.key != *key);
@@ -348,6 +349,9 @@ impl Approvals {
                 self.settle_inline(false);
             }
             Update::Answer { id, key, action, result } => {
+                if result.is_ok() {
+                    self.last_answer = Some((key.clone(), receipt(&action)));
+                }
                 if result.is_ok()
                     && let Some(q) = self.queues.get_mut(&host)
                 {
@@ -367,14 +371,7 @@ impl Approvals {
                         Ok(_) => {
                             review.resolved = true;
                             review.token.replace_text("");
-                            review.receipt = Some(
-                                match action.as_str() {
-                                    "deny" => "Request denied",
-                                    "refresh" => "Credential updated",
-                                    _ => "Request approved",
-                                }
-                                .into(),
-                            );
+                            review.receipt = Some(receipt(&action).into());
                         }
                         Err(error) => review.error = Some(error.message),
                     }
@@ -396,6 +393,15 @@ impl Approvals {
             }
         }
         true
+    }
+}
+
+/// What an answer did, in the words the sheet and the Needs you page say after it.
+fn receipt(action: &str) -> &'static str {
+    match action {
+        "deny" => "Request denied",
+        "refresh" => "Credential updated",
+        _ => "Request approved",
     }
 }
 
