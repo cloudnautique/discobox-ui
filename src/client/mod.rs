@@ -13,7 +13,9 @@ pub(crate) mod events;
 pub mod files;
 #[cfg(test)]
 pub(crate) mod loopback;
+pub mod replay;
 pub(crate) mod source;
+pub mod watch;
 
 pub use api::ApiClient;
 pub use api::workspace::{AuditPage, AuditRecord, SOURCES as AUDIT_SOURCES, Tool, ToolList, valid_ref};
@@ -72,6 +74,14 @@ pub enum Operation {
     DeliverSource,
     Harnesses,
     Audit,
+    /// A box's hook records, a page at a time (`…/agent/harness-hooks`).
+    HarnessHooks,
+    /// The next hook record or program state after a point (`…/agent/execs/{id}/wait`).
+    HookWait,
+    /// Text and keys typed into a terminal (`…/agent/execs/{id}/input`). 409: the terminal is closed.
+    ExecInput,
+    /// A box's live stream of execs and hooks (`…/agent/watch`, text/event-stream). Not used yet.
+    Watch,
 }
 
 /// The companion flag an operation needs. It keeps a polling read from mutating by mistake; it
@@ -87,7 +97,7 @@ impl Operation {
     pub fn permission(self) -> Permission {
         use Operation::*;
         match self {
-            NewShell => Permission::Shell,
+            NewShell | ExecInput => Permission::Shell,
             SetDefaultHarness
             | UpdateSecretLimits
             | RotateToken
@@ -428,6 +438,10 @@ mod tests {
         assert_eq!(Operation::Sandboxes.permission(), Permission::Read);
         assert_eq!(Operation::BoxAction.permission(), Permission::Manage);
         assert_eq!(Operation::NewShell.permission(), Permission::Shell);
+        for read in [Operation::HarnessHooks, Operation::HookWait, Operation::Watch] {
+            assert_eq!(read.permission(), Permission::Read, "{read:?} only observes");
+        }
+        assert_eq!(Operation::ExecInput.permission(), Permission::Shell, "typing into a terminal");
     }
 }
 

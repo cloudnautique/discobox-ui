@@ -55,3 +55,38 @@ pub(crate) fn serve(body: Value) -> (Endpoint, Arc<Mutex<Vec<String>>>) {
     });
     (endpoint, seen)
 }
+
+/// Answers every request once with `status` and `body` as a text/event-stream, then drops the
+/// connection: a `watch` stream that plays its frames and ends. Records "METHOD path".
+pub(crate) fn serve_stream(status: u16, body: String) -> (Endpoint, Arc<Mutex<Vec<String>>>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = Endpoint::Http(format!("http://{}", listener.local_addr().unwrap()));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    std::thread::spawn(move || {
+        for socket in listener.incoming() {
+            let Ok(socket) = socket else { return };
+            let mut reader = BufReader::new(socket);
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                continue;
+            }
+            let mut parts = line.split_whitespace();
+            log.lock().unwrap().push(format!("{} {}", parts.next().unwrap_or(""), parts.next().unwrap_or("")));
+            loop {
+                let mut header = String::new();
+                if reader.read_line(&mut header).unwrap_or(0) == 0 || header == "\r\n" {
+                    break;
+                }
+            }
+            let kind = if status == 200 { "text/event-stream" } else { "application/json" };
+            let head = format!(
+                "HTTP/1.1 {status} X\r\nContent-Type: {kind}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+                body.len()
+            );
+            let _ = reader.get_mut().write_all(head.as_bytes());
+            let _ = reader.get_mut().write_all(body.as_bytes());
+        }
+    });
+    (endpoint, seen)
+}

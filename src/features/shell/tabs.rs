@@ -26,6 +26,10 @@ impl Shell {
             (v.selected.cloned().filter(|_| Self::selected_manager(&v).is_some()), v.files_visible)
         };
         let Some(target) = target else { return };
+        // The chat lane shows it; until then it is not a tab anyone can open.
+        if tab == ManagerTab::Chat {
+            return;
+        }
         if tab.is_page() {
             self.manager_tab = Some((target, tab));
             return;

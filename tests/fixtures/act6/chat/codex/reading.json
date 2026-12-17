@@ -1,0 +1,2233 @@
+{
+ "agent": "codex",
+ "scenario": "reading",
+ "description": "Hook history from box start (including Codex's background memory agent in the same session), then a turn with one tool call.",
+ "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first time in this file. 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "segments": [
+  {
+   "segment": "history from start",
+   "steps": [
+    {
+     "t": 5.469,
+     "dt": 0.098,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "1999-12-31T23:17:59Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "SessionStart",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "SessionStart",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "SessionStart",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "source": "startup"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:01:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.592576461Z"
+     }
+    },
+    {
+     "t": 5.567,
+     "dt": 0.092,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:00.592576461Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-2",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Reply with exactly the word: ready"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:01:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.598129336Z"
+     }
+    },
+    {
+     "t": 5.659,
+     "dt": 0.032,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:00.598129336Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "SessionStart",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "SessionStart",
+       "id": "evt-3",
+       "payload": {
+        "session_id": "id-3",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "SessionStart",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "source": "startup"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:01:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.862062044Z"
+     }
+    },
+    {
+     "t": 5.691,
+     "dt": 0.061,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:00.862062044Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-4",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "## Memory Writing Agent: Phase 2 (Consolidation)\n<rest scrubbed: Codex memory-agent prompt>"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:01:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.868115419Z"
+     }
+    },
+    {
+     "t": 5.752,
+     "dt": 0.064,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:00.868115419Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:00:02Z",
+       "event": "Stop",
+       "id": "evt-5",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "stop_hook_active": false,
+        "last_assistant_message": "ready"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:01:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:02.249909711Z"
+     }
+    },
+    {
+     "t": 5.816,
+     "dt": 0.084,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:02.249909711Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PreToolUse",
+       "createdAt": "2000-01-01T00:00:03Z",
+       "event": "PreToolUse",
+       "id": "evt-6",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": "<scrubbed: Codex memory agent>",
+        "tool_use_id": "tool-1"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:03.169926837Z"
+     }
+    },
+    {
+     "t": 5.9,
+     "dt": 0.063,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:03.169926837Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:00:03Z",
+       "event": "PostToolUse",
+       "id": "evt-7",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": "<scrubbed: Codex memory agent>",
+        "tool_response": "<scrubbed: Codex memory agent>",
+        "tool_use_id": "tool-1"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:03.186200378Z"
+     }
+    },
+    {
+     "t": 5.963,
+     "dt": 0.029,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:03.186200378Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PreToolUse",
+       "createdAt": "2000-01-01T00:00:08Z",
+       "event": "PreToolUse",
+       "id": "evt-8",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": "<scrubbed: Codex memory agent>",
+        "tool_use_id": "tool-2"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:08.551686798Z"
+     }
+    },
+    {
+     "t": 5.992,
+     "dt": 0.07,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:08.551686798Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PreToolUse",
+       "createdAt": "2000-01-01T00:00:08Z",
+       "event": "PreToolUse",
+       "id": "evt-9",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": "<scrubbed: Codex memory agent>",
+        "tool_use_id": "tool-3"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:08.551923881Z"
+     }
+    },
+    {
+     "t": 6.062,
+     "dt": 0.038,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:08.551923881Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PreToolUse",
+       "createdAt": "2000-01-01T00:00:08Z",
+       "event": "PreToolUse",
+       "id": "evt-10",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": "<scrubbed: Codex memory agent>",
+        "tool_use_id": "tool-4"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:08.552003256Z"
+     }
+    },
+    {
+     "t": 6.1,
+     "dt": 0.056,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:08.552003256Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PreToolUse",
+       "createdAt": "2000-01-01T00:00:08Z",
+       "event": "PreToolUse",
+       "id": "evt-11",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": "<scrubbed: Codex memory agent>",
+        "tool_use_id": "tool-5"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:08.552070673Z"
+     }
+    },
+    {
+     "t": 6.156,
+     "dt": 0.056,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:08.552070673Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:00:08Z",
+       "event": "PostToolUse",
+       "id": "evt-12",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": "<scrubbed: Codex memory agent>",
+        "tool_response": "<scrubbed: Codex memory agent>",
+        "tool_use_id": "tool-5"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:08.563057006Z"
+     }
+    },
+    {
+     "t": 6.212,
+     "dt": 0.085,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:08.563057006Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:00:08Z",
+       "event": "PostToolUse",
+       "id": "evt-13",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": "<scrubbed: Codex memory agent>",
+        "tool_response": "<scrubbed: Codex memory agent>",
+        "tool_use_id": "tool-3"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:08.563292714Z"
+     }
+    },
+    {
+     "t": 6.297,
+     "dt": 0.053,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:08.563292714Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:00:08Z",
+       "event": "PostToolUse",
+       "id": "evt-14",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": "<scrubbed: Codex memory agent>",
+        "tool_response": "<scrubbed: Codex memory agent>",
+        "tool_use_id": "tool-2"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:08.566081839Z"
+     }
+    },
+    {
+     "t": 6.35,
+     "dt": 0.082,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:08.566081839Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:00:08Z",
+       "event": "PostToolUse",
+       "id": "evt-15",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": "<scrubbed: Codex memory agent>",
+        "tool_response": "<scrubbed: Codex memory agent>",
+        "tool_use_id": "tool-4"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:08.566604798Z"
+     }
+    },
+    {
+     "t": 6.432,
+     "dt": 0.041,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:08.566604798Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PreToolUse",
+       "createdAt": "2000-01-01T00:00:12Z",
+       "event": "PreToolUse",
+       "id": "evt-16",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": "<scrubbed: Codex memory agent>",
+        "tool_use_id": "tool-6"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:12.091365758Z"
+     }
+    },
+    {
+     "t": 6.473,
+     "dt": 0.047,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:12.091365758Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:00:12Z",
+       "event": "PostToolUse",
+       "id": "evt-17",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": "<scrubbed: Codex memory agent>",
+        "tool_response": "<scrubbed: Codex memory agent>",
+        "tool_use_id": "tool-6"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:12.103785466Z"
+     }
+    },
+    {
+     "t": 6.52,
+     "dt": 0.035,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:12.103785466Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:00:14Z",
+       "event": "Stop",
+       "id": "evt-18",
+       "payload": {
+        "session_id": "id-3",
+        "turn_id": "id-4",
+        "transcript_path": null,
+        "cwd": "/home/user/.codex/memories",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.1-terra",
+        "permission_mode": "bypassPermissions",
+        "stop_hook_active": false,
+        "last_assistant_message": "<scrubbed: Codex memory agent reply>"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:14.625213092Z"
+     }
+    },
+    {
+     "t": 6.555,
+     "dt": 2.131,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:14.625213092Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:02:00Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:14.625213092Z"
+     }
+    }
+   ]
+  },
+  {
+   "segment": "turn with a tool call",
+   "steps": [
+    {
+     "t": 0.0,
+     "dt": 0.089,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Use your shell tool to run `echo one; sleep 3; echo two`, then reply in one short sentence with what it printed."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:02:38.409346327Z"
+     }
+    },
+    {
+     "t": 0.089,
+     "kind": "note",
+     "note": "sent ",
+     "status": 200
+    },
+    {
+     "t": 0.089,
+     "dt": 0.142,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "UserPromptSubmit"
+       ],
+       "after": "2000-01-01T00:02:38.409346327Z"
+      },
+      "timeoutSeconds": 15
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:02:38Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-19",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-5",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Use your shell tool to run `echo one; sleep 3; echo two`, then reply in one short sentence with what it printed."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:38Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:02:38.558370036Z"
+     }
+    },
+    {
+     "t": 0.231,
+     "kind": "note",
+     "note": "confirm wait",
+     "seconds": 0.142,
+     "prompt": "Use your shell tool to run `echo one; sleep 3; echo two`, then reply in one short sentence with what it printed."
+    },
+    {
+     "t": 0.232,
+     "dt": 0.072,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:02:38.409346327Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:02:38Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-19",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-5",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Use your shell tool to run `echo one; sleep 3; echo two`, then reply in one short sentence with what it printed."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:38Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:02:38.558370036Z"
+     }
+    },
+    {
+     "t": 0.304,
+     "dt": 9.372,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:02:38.558370036Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PreToolUse",
+       "createdAt": "2000-01-01T00:02:48Z",
+       "event": "PreToolUse",
+       "id": "evt-20",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-5",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": {
+         "command": "echo one; sleep 3; echo two"
+        },
+        "tool_use_id": "tool-7"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:47Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:02:48.001467124Z"
+     }
+    },
+    {
+     "t": 9.676,
+     "dt": 3.024,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:02:48.001467124Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:02:51Z",
+       "event": "PostToolUse",
+       "id": "evt-21",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-5",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": {
+         "command": "echo one; sleep 3; echo two"
+        },
+        "tool_response": "one\ntwo\n",
+        "tool_use_id": "tool-7"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:51Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:02:51.022022958Z"
+     }
+    },
+    {
+     "t": 12.7,
+     "dt": 7.546,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:02:51.022022958Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:02:58Z",
+       "event": "Stop",
+       "id": "evt-22",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-5",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "stop_hook_active": false,
+        "last_assistant_message": "It printed `one`, then `two` three seconds later."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:58Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:02:58.56769367Z"
+     }
+    },
+    {
+     "t": 20.246,
+     "dt": 0.065,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 20,
+      "cursorVisible": true,
+      "exited": false,
+      "lines": [
+       "  permissions: YOLO mode",
+       "",
+       "",
+       "› Reply with exactly the word: ready",
+       "",
+       "",
+       "• ready",
+       "",
+       "  Worked for 2s • 00:00",
+       "",
+       "",
+       "› Use your shell tool to run echo one; sleep 3; echo two, then reply in one",
+       "  short sentence with what it printed.",
+       "",
+       "",
+       "▸ Worked for 20s • 00:00",
+       "",
+       "• It printed one, then two three seconds later.",
+       "",
+       "",
+       "› Ask Codex to do anything",
+       "",
+       "  GPT-6.3-Astra low · /workspace · Reply ready",
+       "  ← for agents · ? for shortcuts"
+      ],
+      "outputAt": "2000-01-01T00:02:58Z",
+      "rows": 24,
+      "title": "Reply ready"
+     }
+    }
+   ]
+  }
+ ],
+ "hooksPage": {
+  "note": "Reconstructed, not fetched: GET agent/harness-hooks answered 403 to this identity. Every distinct hook record the /wait calls returned, in the order the server recorded them (by the nanosecond resumeAfter each /wait returned). createdAt has whole seconds only and ids are random, so sorting by (createdAt, id) can reorder events within a second. Shaped as HarnessHookLogsResponse (order=asc).",
+  "hooks": [
+   {
+    "canonicalEvent": "SessionStart",
+    "createdAt": "2000-01-01T00:00:00Z",
+    "event": "SessionStart",
+    "id": "evt-1",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "SessionStart",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "source": "startup"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "UserPromptSubmit",
+    "createdAt": "2000-01-01T00:00:00Z",
+    "event": "UserPromptSubmit",
+    "id": "evt-2",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-2",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "UserPromptSubmit",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "prompt": "Reply with exactly the word: ready"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "SessionStart",
+    "createdAt": "2000-01-01T00:00:00Z",
+    "event": "SessionStart",
+    "id": "evt-3",
+    "payload": {
+     "session_id": "id-3",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "SessionStart",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "source": "startup"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "UserPromptSubmit",
+    "createdAt": "2000-01-01T00:00:00Z",
+    "event": "UserPromptSubmit",
+    "id": "evt-4",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "UserPromptSubmit",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "prompt": "## Memory Writing Agent: Phase 2 (Consolidation)\n<rest scrubbed: Codex memory-agent prompt>"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "Stop",
+    "createdAt": "2000-01-01T00:00:02Z",
+    "event": "Stop",
+    "id": "evt-5",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-2",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "Stop",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "stop_hook_active": false,
+     "last_assistant_message": "ready"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PreToolUse",
+    "createdAt": "2000-01-01T00:00:03Z",
+    "event": "PreToolUse",
+    "id": "evt-6",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "PreToolUse",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": "<scrubbed: Codex memory agent>",
+     "tool_use_id": "tool-1"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PostToolUse",
+    "createdAt": "2000-01-01T00:00:03Z",
+    "event": "PostToolUse",
+    "id": "evt-7",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "PostToolUse",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": "<scrubbed: Codex memory agent>",
+     "tool_response": "<scrubbed: Codex memory agent>",
+     "tool_use_id": "tool-1"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PreToolUse",
+    "createdAt": "2000-01-01T00:00:08Z",
+    "event": "PreToolUse",
+    "id": "evt-8",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "PreToolUse",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": "<scrubbed: Codex memory agent>",
+     "tool_use_id": "tool-2"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PreToolUse",
+    "createdAt": "2000-01-01T00:00:08Z",
+    "event": "PreToolUse",
+    "id": "evt-9",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "PreToolUse",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": "<scrubbed: Codex memory agent>",
+     "tool_use_id": "tool-3"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PreToolUse",
+    "createdAt": "2000-01-01T00:00:08Z",
+    "event": "PreToolUse",
+    "id": "evt-10",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "PreToolUse",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": "<scrubbed: Codex memory agent>",
+     "tool_use_id": "tool-4"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PreToolUse",
+    "createdAt": "2000-01-01T00:00:08Z",
+    "event": "PreToolUse",
+    "id": "evt-11",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "PreToolUse",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": "<scrubbed: Codex memory agent>",
+     "tool_use_id": "tool-5"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PostToolUse",
+    "createdAt": "2000-01-01T00:00:08Z",
+    "event": "PostToolUse",
+    "id": "evt-12",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "PostToolUse",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": "<scrubbed: Codex memory agent>",
+     "tool_response": "<scrubbed: Codex memory agent>",
+     "tool_use_id": "tool-5"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PostToolUse",
+    "createdAt": "2000-01-01T00:00:08Z",
+    "event": "PostToolUse",
+    "id": "evt-13",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "PostToolUse",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": "<scrubbed: Codex memory agent>",
+     "tool_response": "<scrubbed: Codex memory agent>",
+     "tool_use_id": "tool-3"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PostToolUse",
+    "createdAt": "2000-01-01T00:00:08Z",
+    "event": "PostToolUse",
+    "id": "evt-14",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "PostToolUse",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": "<scrubbed: Codex memory agent>",
+     "tool_response": "<scrubbed: Codex memory agent>",
+     "tool_use_id": "tool-2"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PostToolUse",
+    "createdAt": "2000-01-01T00:00:08Z",
+    "event": "PostToolUse",
+    "id": "evt-15",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "PostToolUse",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": "<scrubbed: Codex memory agent>",
+     "tool_response": "<scrubbed: Codex memory agent>",
+     "tool_use_id": "tool-4"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PreToolUse",
+    "createdAt": "2000-01-01T00:00:12Z",
+    "event": "PreToolUse",
+    "id": "evt-16",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "PreToolUse",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": "<scrubbed: Codex memory agent>",
+     "tool_use_id": "tool-6"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PostToolUse",
+    "createdAt": "2000-01-01T00:00:12Z",
+    "event": "PostToolUse",
+    "id": "evt-17",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "PostToolUse",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": "<scrubbed: Codex memory agent>",
+     "tool_response": "<scrubbed: Codex memory agent>",
+     "tool_use_id": "tool-6"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "Stop",
+    "createdAt": "2000-01-01T00:00:14Z",
+    "event": "Stop",
+    "id": "evt-18",
+    "payload": {
+     "session_id": "id-3",
+     "turn_id": "id-4",
+     "transcript_path": null,
+     "cwd": "/home/user/.codex/memories",
+     "hook_event_name": "Stop",
+     "model": "gpt-6.1-terra",
+     "permission_mode": "bypassPermissions",
+     "stop_hook_active": false,
+     "last_assistant_message": "<scrubbed: Codex memory agent reply>"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "UserPromptSubmit",
+    "createdAt": "2000-01-01T00:02:38Z",
+    "event": "UserPromptSubmit",
+    "id": "evt-19",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-5",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "UserPromptSubmit",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "prompt": "Use your shell tool to run `echo one; sleep 3; echo two`, then reply in one short sentence with what it printed."
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PreToolUse",
+    "createdAt": "2000-01-01T00:02:48Z",
+    "event": "PreToolUse",
+    "id": "evt-20",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-5",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "PreToolUse",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": {
+      "command": "echo one; sleep 3; echo two"
+     },
+     "tool_use_id": "tool-7"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PostToolUse",
+    "createdAt": "2000-01-01T00:02:51Z",
+    "event": "PostToolUse",
+    "id": "evt-21",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-5",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "PostToolUse",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "Bash",
+     "tool_input": {
+      "command": "echo one; sleep 3; echo two"
+     },
+     "tool_response": "one\ntwo\n",
+     "tool_use_id": "tool-7"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "Stop",
+    "createdAt": "2000-01-01T00:02:58Z",
+    "event": "Stop",
+    "id": "evt-22",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-5",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "Stop",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "stop_hook_active": false,
+     "last_assistant_message": "It printed `one`, then `two` three seconds later."
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   }
+  ]
+ }
+}

@@ -364,6 +364,9 @@ pub(crate) fn file_preview_scene(s: &mut State, name: &str) {
 pub(crate) type Scene<S> = (&'static str, fn(&mut S));
 pub(crate) type Scenes<S> = &'static [Scene<S>];
 
+mod act6_asks;
+mod act6_chat;
+mod act6_tasks;
 mod home;
 mod main_1;
 mod main_2;
@@ -375,7 +378,20 @@ mod work;
 /// Every scene of the main window, in the order `--snap` knows them.
 pub(crate) fn main() -> Scenes<State> {
     static ALL: std::sync::OnceLock<&'static [Scene<State>]> = std::sync::OnceLock::new();
-    ALL.get_or_init(|| Vec::leak([main_1::SCENES, main_2::SCENES, main_3::SCENES, work::SCENES].concat()))
+    ALL.get_or_init(|| {
+        Vec::leak(
+            [
+                main_1::SCENES,
+                main_2::SCENES,
+                main_3::SCENES,
+                work::SCENES,
+                act6_chat::SCENES,
+                act6_asks::SCENES,
+                act6_tasks::SCENES,
+            ]
+            .concat(),
+        )
+    })
 }
 
 pub(crate) fn settings() -> Scenes<crate::settings::Settings> {

@@ -9,7 +9,9 @@ import type * as M from "./model";
 export const send = {
   activity: (action: M.ActivityAction) => dispatch({ type: "activity", action }),
   approvals: (action: M.ApprovalsAction) => dispatch({ type: "approvals", action }),
+  asks: (action: M.AsksAction) => dispatch({ type: "asks", action }),
   boxes: (action: M.BoxesAction) => dispatch({ type: "boxes", action }),
+  chat: (action: M.ChatAction) => dispatch({ type: "chat", action }),
   commands: (action: M.CommandsAction) => dispatch({ type: "commands", action }),
   github: (action: M.GithubAction) => dispatch({ type: "github", action }),
   harness: (action: M.HarnessAction) => dispatch({ type: "harness", action }),
@@ -24,6 +26,7 @@ export const send = {
   services: (action: M.ServicesAction) => dispatch({ type: "services", action }),
   shell: (action: M.ShellAction) => dispatch({ type: "shell", action }),
   statusBar: (action: M.StatusBarAction) => dispatch({ type: "statusBar", action }),
+  taskboard: (action: M.TaskboardAction) => dispatch({ type: "taskboard", action }),
   tasks: (action: M.TasksAction) => dispatch({ type: "tasks", action }),
   work: (action: M.WorkAction) => dispatch({ type: "work", action }),
   workspace: (action: M.WorkspaceAction) => dispatch({ type: "workspace", action }),

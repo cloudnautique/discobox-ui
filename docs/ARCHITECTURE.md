@@ -273,3 +273,10 @@ name `crate::ui`; `src/client/`, `src/api/` and `src/data/` may not name `crate:
 or `crate::app`. The files that broke it when it was written are listed in the test. **That list may
 only shrink**: the test fails when a listed file keeps the rule (take it off) and when an unlisted one
 breaks it (move the code instead).
+
+**Recordings instead of a server.** `client::replay` serves recorded, scrubbed exchanges from
+`tests/fixtures/act6/<area>/` (how they were made: that folder's README): `harness-hooks` as pages and
+`/wait` as the next answer after a point, both in the server's true order (`resumeAfter`), never by
+`createdAt` and `id`; `/input` as its recorded answers in turn; and `watch` as frames made from the
+records, which `client::loopback::serve_stream` plays to the real client in tests. The demo serves the
+same recordings, so `--demo`, the scenes and CI show what a real agent sent.

@@ -1,0 +1,206 @@
+//! A recorded conversation played back instead of a server. Each recording under
+//! `tests/fixtures/act6/<area>/` was made against a real box and scrubbed (its README says how). It
+//! holds every hook record the box made, in the order the server recorded them, and every `/wait`
+//! and `/input` call with its answer.
+//!
+//! The replay answers the conversation's operations from it, so the code that reads them runs as
+//! it would live: `harness-hooks` as a page, `/wait` as the next answer after a point, `/input` as
+//! the recorded answers in turn. Order is the server's true order (each `/wait`'s nanosecond
+//! `resumeAfter`), never `createdAt` (whole seconds) then `id` (random). The demo serves the same
+//! recordings, and tests use [`ReplayClient`] as a transport.
+
+use super::{Client, ClientError, Operation, Request, Result};
+use serde_json::{Value, json};
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
+/// The recording the demo's manager plays: Claude Code, history and a turn with a tool call.
+pub const DEMO_CHAT: &str = include_str!("../../tests/fixtures/act6/chat/claude/reading.json");
+
+/// One recording, parsed.
+#[derive(Clone, Debug)]
+pub struct Recording {
+    /// Every hook record, in recorded order.
+    hooks: Vec<Value>,
+    /// Every `/wait` answer that wasn't a time-out, by its `resumeAfter`, in recorded order.
+    waits: Vec<(Instant, Value)>,
+    /// Every `/input` call's status and answer, in the order they were made.
+    inputs: Vec<(u16, Value)>,
+}
+
+/// A `resumeAfter`: whole seconds since 2000-01-01 and nanoseconds, compared as numbers so that
+/// `…25.43Z` and `…25.430125494Z` order as the server meant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Instant(i64, u32);
+
+impl Instant {
+    pub fn parse(text: &str) -> Option<Instant> {
+        let at = chrono::DateTime::parse_from_rfc3339(text).ok()?;
+        Some(Instant(at.timestamp(), at.timestamp_subsec_nanos()))
+    }
+}
+
+impl Recording {
+    /// A recording's JSON (`{segments: [{steps}], hooksPage: {hooks}}`).
+    pub fn parse(text: &str) -> Result<Recording> {
+        let file: Value = serde_json::from_str(text).map_err(|e| ClientError::new(format!("recording: {e}")))?;
+        let hooks = file["hooksPage"]["hooks"].as_array().cloned().unwrap_or_default();
+        let mut waits = Vec::new();
+        let mut inputs = Vec::new();
+        let steps = file["segments"].as_array().into_iter().flatten().flat_map(|s| s["steps"].as_array()).flatten();
+        for step in steps.filter(|s| s["kind"] == "http") {
+            let path = step["path"].as_str().unwrap_or_default();
+            let status = step["status"].as_u64().unwrap_or(0) as u16;
+            if path.ends_with("/input") {
+                inputs.push((status, step["response"].clone()));
+            } else if path.ends_with("/wait") && status == 200 && step["response"]["reason"] != "timeout" {
+                let Some(at) = step["response"]["resumeAfter"].as_str().and_then(Instant::parse) else { continue };
+                if !waits.iter().any(|(seen, _)| *seen == at) {
+                    waits.push((at, step["response"].clone()));
+                }
+            }
+        }
+        waits.sort_by_key(|(at, _)| *at);
+        Ok(Recording { hooks, waits, inputs })
+    }
+
+    /// The hook records in recorded order.
+    pub fn hooks(&self) -> &[Value] {
+        &self.hooks
+    }
+
+    /// A `harness-hooks` page: `since` and `until` inclusive by `createdAt` (whole seconds, as the
+    /// server compares them), `order` `asc` or `desc` (the default), at most `limit`. Records
+    /// within a second keep their recorded order (reversed for `desc`).
+    pub fn page(
+        &self,
+        terminal: Option<&str>,
+        since: Option<&str>,
+        until: Option<&str>,
+        order: &str,
+        limit: usize,
+    ) -> Value {
+        let second = |text: &str| chrono::DateTime::parse_from_rfc3339(text).ok().map(|t| t.timestamp());
+        let (since, until) = (since.and_then(second), until.and_then(second));
+        let mut hooks: Vec<&Value> = self
+            .hooks
+            .iter()
+            .filter(|h| terminal.is_none_or(|t| h["terminalId"] == t))
+            .filter(|h| {
+                let at = h["createdAt"].as_str().and_then(second);
+                since.is_none_or(|s| at.is_some_and(|a| a >= s)) && until.is_none_or(|u| at.is_some_and(|a| a <= u))
+            })
+            .collect();
+        if order != "asc" {
+            hooks.reverse();
+        }
+        hooks.truncate(limit);
+        json!({ "hooks": hooks })
+    }
+
+    /// The `/wait` answer for `until: {after, hookEvents, programStates}`: the first recorded
+    /// answer after `after` that it waits for, else a time-out at `after`.
+    pub fn wait(&self, until: &Value) -> Value {
+        let after = until["after"].as_str().and_then(Instant::parse).unwrap_or(Instant(i64::MIN, 0));
+        let named =
+            |list: &str, value: &Value| until[list].as_array().is_some_and(|names| names.iter().any(|n| n == value));
+        self.waits
+            .iter()
+            .filter(|(at, _)| *at > after)
+            .map(|(_, answer)| answer)
+            .find(|answer| match answer["reason"].as_str() {
+                Some("hook") => {
+                    named("hookEvents", &answer["hook"]["canonicalEvent"])
+                        || named("hookEvents", &answer["hook"]["event"])
+                }
+                Some("program") => named("programStates", &answer["programStatus"]["state"]),
+                _ => false,
+            })
+            .cloned()
+            .unwrap_or_else(|| json!({"reason": "timeout", "resumeAfter": until["after"]}))
+    }
+
+    /// The `/input` answers, in the order they were recorded.
+    pub fn inputs(&self) -> &[(u16, Value)] {
+        &self.inputs
+    }
+
+    /// The hooks as a `watch` stream would carry them after it opened: an `execs` event first,
+    /// each record as a `hook` event, and a ping. The recordings hold no real frames (`watch`
+    /// answered 403 to the box that made them), so the frames are made from the records.
+    pub fn watch_frames(&self) -> String {
+        let terminals: Vec<Value> = {
+            let mut ids: Vec<&str> = self.hooks.iter().filter_map(|h| h["terminalId"].as_str()).collect();
+            ids.dedup();
+            ids.into_iter().map(|id| json!({"id": id, "programStatus": {"state": "working"}})).collect()
+        };
+        let mut out = format!("event: execs\ndata: {}\n\n", json!({ "execs": terminals }));
+        for hook in &self.hooks {
+            out.push_str(&format!("event: hook\ndata: {hook}\n\n"));
+        }
+        out.push_str(": ping\n\n");
+        out
+    }
+}
+
+/// A transport that answers from a [`Recording`]. Everything but the conversation's operations
+/// is refused, so a test can't mistake it for a server.
+pub struct ReplayClient {
+    recording: Recording,
+    /// The `/input` answers still to give.
+    inputs: Mutex<VecDeque<(u16, Value)>>,
+}
+
+impl ReplayClient {
+    pub fn new(recording: Recording) -> ReplayClient {
+        let inputs = Mutex::new(recording.inputs().iter().cloned().collect());
+        ReplayClient { recording, inputs }
+    }
+
+    /// The answer to a conversation operation, as the server recorded it.
+    pub fn answer(&self, request: &Request) -> Result<Vec<u8>> {
+        let empty = json!({});
+        let payload = request.payload.as_ref().unwrap_or(&empty);
+        let body = match request.operation {
+            Operation::HarnessHooks => {
+                let limit = payload["limit"].as_u64().unwrap_or(200).min(200) as usize;
+                let order =
+                    payload["order"].as_str().unwrap_or(if payload["since"].is_string() { "asc" } else { "desc" });
+                self.recording.page(
+                    request.exec_id.as_deref(),
+                    payload["since"].as_str(),
+                    payload["until"].as_str(),
+                    order,
+                    limit,
+                )
+            }
+            Operation::HookWait => self.recording.wait(&payload["until"]),
+            Operation::ExecInput => {
+                let (status, answer) = self
+                    .inputs
+                    .lock()
+                    .expect("replay lock")
+                    .pop_front()
+                    .ok_or_else(|| ClientError::new("The recording has no more input answers."))?;
+                if status != 200 {
+                    let body = serde_json::to_vec(&answer).expect("JSON");
+                    return Err(ClientError::answered(status, &body, || format!("HTTP {status}")));
+                }
+                answer
+            }
+            Operation::Watch => return Ok(self.recording.watch_frames().into_bytes()),
+            other => return Err(ClientError::new(format!("{other:?} is not in the recording"))),
+        };
+        Ok(serde_json::to_vec(&body).expect("JSON"))
+    }
+}
+
+impl Client for ReplayClient {
+    fn perform(&self, request: &Request) -> Result<Vec<u8>> {
+        self.answer(request)
+    }
+}
+
+#[cfg(test)]
+#[path = "replay_tests.rs"]
+mod tests;

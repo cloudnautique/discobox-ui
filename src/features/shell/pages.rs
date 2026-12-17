@@ -18,6 +18,9 @@ pub enum Page {
     Onboarding(crate::features::onboarding::Step),
     /// Signing a harness in: the sign-in box's terminal under its header (`signin.rs`).
     SignIn,
+    /// The Tasks page (Act 6, board 32): every manager's tasks, grouped. On screen it is *Tasks*;
+    /// `tasks` already names the work inbox's task rail. Nothing opens it yet.
+    Taskboard,
 }
 
 /// The tabs of the Harnesses page.
@@ -42,6 +45,9 @@ pub enum ManagerTab {
     Overview,
     Reports,
     Jobs,
+    /// The conversation with the manager (Act 6), what it will open on. Not shown yet: asking for
+    /// it changes nothing.
+    Chat,
 }
 
 impl ManagerTab {

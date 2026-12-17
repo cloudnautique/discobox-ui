@@ -1,0 +1,2285 @@
+{
+ "agent": "claude",
+ "scenario": "reading",
+ "description": "Hook history from box start, then a turn with one tool call, then a turn with two replies around a tool call (MessageDisplay pieces; the final piece arrives after Stop).",
+ "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first time in this file. 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "segments": [
+  {
+   "segment": "history from start (walked with /wait from a point before the box existed)",
+   "steps": [
+    {
+     "t": 3.108,
+     "dt": 0.051,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "1999-12-31T23:17:46Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "SessionStart",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "SessionStart",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "hook_event_name": "SessionStart",
+        "source": "startup",
+        "model": "claude-sonnet-5-5"
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:10Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.172921967Z"
+     }
+    },
+    {
+     "t": 3.159,
+     "dt": 0.079,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:00.172921967Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-2",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-2",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "Reply with exactly the word: ready"
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:10Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.224936383Z"
+     }
+    },
+    {
+     "t": 3.238,
+     "dt": 0.04,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:00.224936383Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "MessageDisplay",
+       "createdAt": "2000-01-01T00:00:01Z",
+       "event": "MessageDisplay",
+       "id": "evt-3",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-2",
+        "hook_event_name": "MessageDisplay",
+        "turn_id": "id-3",
+        "message_id": "id-4",
+        "index": 0,
+        "final": true,
+        "delta": "ready"
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:10Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:01.623406176Z"
+     }
+    },
+    {
+     "t": 3.278,
+     "dt": 0.065,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:01.623406176Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:00:01Z",
+       "event": "Stop",
+       "id": "evt-4",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-2",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "Stop",
+        "stop_hook_active": false,
+        "last_assistant_message": "ready",
+        "background_tasks": [],
+        "session_crons": []
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:10Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:01.623612801Z"
+     }
+    },
+    {
+     "t": 3.343,
+     "dt": 0.041,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:01.623612801Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Notification",
+       "createdAt": "2000-01-01T00:01:01Z",
+       "event": "Notification",
+       "id": "evt-5",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-2",
+        "hook_event_name": "Notification",
+        "message": "Claude is waiting for your input",
+        "notification_type": "idle_prompt"
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:10Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:01:01.632743246Z"
+     }
+    },
+    {
+     "t": 3.384,
+     "dt": 2.085,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:01:01.632743246Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:10Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:01:01.632743246Z"
+     }
+    }
+   ]
+  },
+  {
+   "segment": "turn with a tool call",
+   "steps": [
+    {
+     "t": 0.0,
+     "dt": 0.11,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Use your shell tool to run `echo one; sleep 3; echo two`, then reply in one short sentence with what it printed."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:02:25.430125494Z"
+     }
+    },
+    {
+     "t": 0.11,
+     "kind": "note",
+     "note": "sent ",
+     "status": 200
+    },
+    {
+     "t": 0.11,
+     "dt": 0.072,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "UserPromptSubmit"
+       ],
+       "after": "2000-01-01T00:02:25.430125494Z"
+      },
+      "timeoutSeconds": 15
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:02:25Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-6",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-5",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "Use your shell tool to run `echo one; sleep 3; echo two`, then reply in one short sentence with what it printed."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:25Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:02:25.451220952Z"
+     }
+    },
+    {
+     "t": 0.182,
+     "kind": "note",
+     "note": "confirm wait",
+     "seconds": 0.072,
+     "prompt": "Use your shell tool to run `echo one; sleep 3; echo two`, then reply in one short sentence with what it printed."
+    },
+    {
+     "t": 0.182,
+     "dt": 0.123,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:02:25.430125494Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:02:25Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-6",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-5",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "Use your shell tool to run `echo one; sleep 3; echo two`, then reply in one short sentence with what it printed."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:25Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:02:25.451220952Z"
+     }
+    },
+    {
+     "t": 0.305,
+     "dt": 1.369,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:02:25.451220952Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:02:27Z",
+      "programStatus": {
+       "app": "claude-code",
+       "msg": "Printing two lines with a pause",
+       "reportedAt": "2000-01-01T00:02:27Z",
+       "state": "working"
+      },
+      "reason": "program",
+      "resumeAfter": "2000-01-01T00:02:27.004399495Z"
+     }
+    },
+    {
+     "t": 1.674,
+     "dt": 0.038,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:02:27.004399495Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PreToolUse",
+       "createdAt": "2000-01-01T00:02:27Z",
+       "event": "PreToolUse",
+       "id": "evt-7",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-5",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {
+         "command": "echo one; sleep 3; echo two",
+         "description": "Print two lines with a pause"
+        },
+        "tool_use_id": "tool-1"
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:27Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:02:27.005699703Z"
+     }
+    },
+    {
+     "t": 1.712,
+     "dt": 2.996,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:02:27.005699703Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:02:30Z",
+       "event": "PostToolUse",
+       "id": "evt-8",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-5",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Bash",
+        "tool_input": {
+         "command": "echo one; sleep 3; echo two",
+         "description": "Print two lines with a pause"
+        },
+        "tool_response": {
+         "stdout": "one\ntwo",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "tool_use_id": "tool-1",
+        "duration_ms": 3017
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:30Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:02:30.034253996Z"
+     }
+    },
+    {
+     "t": 4.708,
+     "dt": 1.529,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:02:30.034253996Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "MessageDisplay",
+       "createdAt": "2000-01-01T00:02:31Z",
+       "event": "MessageDisplay",
+       "id": "evt-9",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-5",
+        "hook_event_name": "MessageDisplay",
+        "turn_id": "id-6",
+        "message_id": "id-7",
+        "index": 0,
+        "final": true,
+        "delta": "The command printed \"one\", paused for three seconds, then printed \"two\"."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:31Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:02:31.562587289Z"
+     }
+    },
+    {
+     "t": 6.237,
+     "dt": 0.085,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:02:31.562587289Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:02:31Z",
+       "event": "Stop",
+       "id": "evt-10",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-5",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "Stop",
+        "stop_hook_active": false,
+        "last_assistant_message": "The command printed \"one\", paused for three seconds, then printed \"two\".",
+        "background_tasks": [],
+        "session_crons": []
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:02:31Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:02:31.562802955Z"
+     }
+    },
+    {
+     "t": 6.322,
+     "dt": 0.077,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 21,
+      "cursorVisible": false,
+      "exited": false,
+      "lines": [
+       "  executing. Actions Claude identifies as safe are executed, while",
+       "  actions Claude identifies as risky are blocked and Claude may try a",
+       "  different approach. Ideal for long-running tasks. Sessions are",
+       "  slightly more expensive. Claude can make mistakes that allow harmful",
+       "  commands to run, it's recommended to only use in isolated",
+       "  environments. Shift+Tab to change mode.",
+       "",
+       "● ready",
+       "",
+       "✻ Brewed for 1s · done 00:00",
+       "",
+       "❯ Use your shell tool to run echo one; sleep 3; echo two, then reply in one",
+       "  short sentence with what it printed.",
+       "",
+       "  Ran 1 shell command",
+       "",
+       "● The command printed \"one\", paused for three seconds, then printed \"two\".",
+       "",
+       "✻ Brewed for 6s · done 00:00",
+       "",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "❯ ",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "  ⏵⏵ auto mode on (shift+tab to cycle)"
+      ],
+      "outputAt": "2000-01-01T00:02:31Z",
+      "rows": 24,
+      "title": "Ready"
+     }
+    }
+   ]
+  },
+  {
+   "segment": "reply in pieces around a tool call",
+   "steps": [
+    {
+     "t": 0.0,
+     "dt": 0.225,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Say one sentence about tea. Then use your shell tool to run `date +%Y`. Then write two short paragraphs about clouds, separated by a blank line."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:12:13.577823691Z"
+     }
+    },
+    {
+     "t": 0.225,
+     "dt": 0.33,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:12:13.577823691Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:12:13Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-11",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-8",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "Say one sentence about tea. Then use your shell tool to run `date +%Y`. Then write two short paragraphs about clouds, separated by a blank line."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:12:13Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:12:13.625403441Z"
+     }
+    },
+    {
+     "t": 0.555,
+     "dt": 1.382,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:12:13.625403441Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:12:15Z",
+      "programStatus": {
+       "app": "claude-code",
+       "msg": "Printing current year",
+       "reportedAt": "2000-01-01T00:12:15Z",
+       "state": "working"
+      },
+      "reason": "program",
+      "resumeAfter": "2000-01-01T00:12:15.294759567Z"
+     }
+    },
+    {
+     "t": 1.937,
+     "dt": 0.376,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:12:15.294759567Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PreToolUse",
+       "createdAt": "2000-01-01T00:12:15Z",
+       "event": "PreToolUse",
+       "id": "evt-12",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-8",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {
+         "command": "date +%Y",
+         "description": "Print current year"
+        },
+        "tool_use_id": "tool-2"
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:12:15Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:12:15.296564692Z"
+     }
+    },
+    {
+     "t": 2.313,
+     "dt": 0.221,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:12:15.296564692Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "MessageDisplay",
+       "createdAt": "2000-01-01T00:12:15Z",
+       "event": "MessageDisplay",
+       "id": "evt-13",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-8",
+        "hook_event_name": "MessageDisplay",
+        "turn_id": "id-9",
+        "message_id": "id-10",
+        "index": 0,
+        "final": true,
+        "delta": "Tea is a drink made by steeping dried leaves in hot water."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:12:15Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:12:15.298438692Z"
+     }
+    },
+    {
+     "t": 2.535,
+     "dt": 0.36,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:12:15.298438692Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:12:15Z",
+       "event": "PostToolUse",
+       "id": "evt-14",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-8",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Bash",
+        "tool_input": {
+         "command": "date +%Y",
+         "description": "Print current year"
+        },
+        "tool_response": {
+         "stdout": "2000",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "tool_use_id": "tool-2",
+        "duration_ms": 40
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:12:16Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:12:15.363841984Z"
+     }
+    },
+    {
+     "t": 2.895,
+     "dt": 1.853,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:12:15.363841984Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "MessageDisplay",
+       "createdAt": "2000-01-01T00:12:18Z",
+       "event": "MessageDisplay",
+       "id": "evt-15",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-8",
+        "hook_event_name": "MessageDisplay",
+        "turn_id": "id-9",
+        "message_id": "id-11",
+        "index": 0,
+        "final": false,
+        "delta": "Clouds form when warm, moist air rises and cools. The water vapor in it condenses into tiny droplets or ice crystals around specks of dust. Millions of these droplets together make the white or gray shapes we see drifting across the sky.\n\n"
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:12:18Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:12:18.075948235Z"
+     }
+    },
+    {
+     "t": 4.748,
+     "dt": 0.652,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:12:18.075948235Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:12:18Z",
+       "event": "Stop",
+       "id": "evt-16",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-8",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "Stop",
+        "stop_hook_active": false,
+        "last_assistant_message": "Clouds form when warm, moist air rises and cools. The water vapor in it condenses into tiny droplets or ice crystals around specks of dust. Millions of these droplets together make the white or gray shapes we see drifting across the sky.\n\nDifferent clouds have different shapes and heights, and each shape hints at the weather ahead. Wispy cirrus clouds high up often come before a change in the weather. Tall, dark cumulonimbus clouds bring thunderstorms.",
+        "background_tasks": [],
+        "session_crons": []
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:12:18Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:12:18.07682061Z"
+     }
+    },
+    {
+     "t": 0.0,
+     "kind": "note",
+     "note": "continuing past Stop to look for later MessageDisplay pieces"
+    },
+    {
+     "t": 0.0,
+     "dt": 0.232,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:12:18.07682061Z"
+      },
+      "timeoutSeconds": 5
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "MessageDisplay",
+       "createdAt": "2000-01-01T00:12:18Z",
+       "event": "MessageDisplay",
+       "id": "evt-17",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-8",
+        "hook_event_name": "MessageDisplay",
+        "turn_id": "id-9",
+        "message_id": "id-11",
+        "index": 1,
+        "final": true,
+        "delta": "Different clouds have different shapes and heights, and each shape hints at the weather ahead. Wispy cirrus clouds high up often come before a change in the weather. Tall, dark cumulonimbus clouds bring thunderstorms."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:12:18Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:12:18.084044027Z"
+     }
+    },
+    {
+     "t": 0.232,
+     "dt": 5.428,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:12:18.084044027Z"
+      },
+      "timeoutSeconds": 5
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:12:18Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:12:18.084044027Z"
+     }
+    }
+   ]
+  }
+ ],
+ "hooksPage": {
+  "note": "Reconstructed, not fetched: GET agent/harness-hooks answered 403 to this identity. Every distinct hook record the /wait calls returned, in the order the server recorded them (by the nanosecond resumeAfter each /wait returned). createdAt has whole seconds only and ids are random, so sorting by (createdAt, id) can reorder events within a second. Shaped as HarnessHookLogsResponse (order=asc).",
+  "hooks": [
+   {
+    "canonicalEvent": "SessionStart",
+    "createdAt": "2000-01-01T00:00:00Z",
+    "event": "SessionStart",
+    "id": "evt-1",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "hook_event_name": "SessionStart",
+     "source": "startup",
+     "model": "claude-sonnet-5-5"
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "UserPromptSubmit",
+    "createdAt": "2000-01-01T00:00:00Z",
+    "event": "UserPromptSubmit",
+    "id": "evt-2",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-2",
+     "permission_mode": "auto",
+     "hook_event_name": "UserPromptSubmit",
+     "prompt": "Reply with exactly the word: ready"
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "MessageDisplay",
+    "createdAt": "2000-01-01T00:00:01Z",
+    "event": "MessageDisplay",
+    "id": "evt-3",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-2",
+     "hook_event_name": "MessageDisplay",
+     "turn_id": "id-3",
+     "message_id": "id-4",
+     "index": 0,
+     "final": true,
+     "delta": "ready"
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "Stop",
+    "createdAt": "2000-01-01T00:00:01Z",
+    "event": "Stop",
+    "id": "evt-4",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-2",
+     "permission_mode": "auto",
+     "effort": {
+      "level": "medium"
+     },
+     "model": "claude-sonnet-5-5",
+     "context_window": {
+      "context_window_size": 1000000
+     },
+     "hook_event_name": "Stop",
+     "stop_hook_active": false,
+     "last_assistant_message": "ready",
+     "background_tasks": [],
+     "session_crons": []
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "Notification",
+    "createdAt": "2000-01-01T00:01:01Z",
+    "event": "Notification",
+    "id": "evt-5",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-2",
+     "hook_event_name": "Notification",
+     "message": "Claude is waiting for your input",
+     "notification_type": "idle_prompt"
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "UserPromptSubmit",
+    "createdAt": "2000-01-01T00:02:25Z",
+    "event": "UserPromptSubmit",
+    "id": "evt-6",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-5",
+     "permission_mode": "auto",
+     "hook_event_name": "UserPromptSubmit",
+     "prompt": "Use your shell tool to run `echo one; sleep 3; echo two`, then reply in one short sentence with what it printed."
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PreToolUse",
+    "createdAt": "2000-01-01T00:02:27Z",
+    "event": "PreToolUse",
+    "id": "evt-7",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-5",
+     "permission_mode": "auto",
+     "effort": {
+      "level": "medium"
+     },
+     "model": "claude-sonnet-5-5",
+     "context_window": {
+      "context_window_size": 1000000
+     },
+     "hook_event_name": "PreToolUse",
+     "tool_name": "Bash",
+     "tool_input": {
+      "command": "echo one; sleep 3; echo two",
+      "description": "Print two lines with a pause"
+     },
+     "tool_use_id": "tool-1"
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PostToolUse",
+    "createdAt": "2000-01-01T00:02:30Z",
+    "event": "PostToolUse",
+    "id": "evt-8",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-5",
+     "permission_mode": "auto",
+     "effort": {
+      "level": "medium"
+     },
+     "model": "claude-sonnet-5-5",
+     "context_window": {
+      "context_window_size": 1000000
+     },
+     "hook_event_name": "PostToolUse",
+     "tool_name": "Bash",
+     "tool_input": {
+      "command": "echo one; sleep 3; echo two",
+      "description": "Print two lines with a pause"
+     },
+     "tool_response": {
+      "stdout": "one\ntwo",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+     },
+     "tool_use_id": "tool-1",
+     "duration_ms": 3017
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "MessageDisplay",
+    "createdAt": "2000-01-01T00:02:31Z",
+    "event": "MessageDisplay",
+    "id": "evt-9",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-5",
+     "hook_event_name": "MessageDisplay",
+     "turn_id": "id-6",
+     "message_id": "id-7",
+     "index": 0,
+     "final": true,
+     "delta": "The command printed \"one\", paused for three seconds, then printed \"two\"."
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "Stop",
+    "createdAt": "2000-01-01T00:02:31Z",
+    "event": "Stop",
+    "id": "evt-10",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-5",
+     "permission_mode": "auto",
+     "effort": {
+      "level": "medium"
+     },
+     "model": "claude-sonnet-5-5",
+     "context_window": {
+      "context_window_size": 1000000
+     },
+     "hook_event_name": "Stop",
+     "stop_hook_active": false,
+     "last_assistant_message": "The command printed \"one\", paused for three seconds, then printed \"two\".",
+     "background_tasks": [],
+     "session_crons": []
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "UserPromptSubmit",
+    "createdAt": "2000-01-01T00:12:13Z",
+    "event": "UserPromptSubmit",
+    "id": "evt-11",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-8",
+     "permission_mode": "auto",
+     "hook_event_name": "UserPromptSubmit",
+     "prompt": "Say one sentence about tea. Then use your shell tool to run `date +%Y`. Then write two short paragraphs about clouds, separated by a blank line."
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PreToolUse",
+    "createdAt": "2000-01-01T00:12:15Z",
+    "event": "PreToolUse",
+    "id": "evt-12",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-8",
+     "permission_mode": "auto",
+     "effort": {
+      "level": "medium"
+     },
+     "model": "claude-sonnet-5-5",
+     "context_window": {
+      "context_window_size": 1000000
+     },
+     "hook_event_name": "PreToolUse",
+     "tool_name": "Bash",
+     "tool_input": {
+      "command": "date +%Y",
+      "description": "Print current year"
+     },
+     "tool_use_id": "tool-2"
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "MessageDisplay",
+    "createdAt": "2000-01-01T00:12:15Z",
+    "event": "MessageDisplay",
+    "id": "evt-13",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-8",
+     "hook_event_name": "MessageDisplay",
+     "turn_id": "id-9",
+     "message_id": "id-10",
+     "index": 0,
+     "final": true,
+     "delta": "Tea is a drink made by steeping dried leaves in hot water."
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "PostToolUse",
+    "createdAt": "2000-01-01T00:12:15Z",
+    "event": "PostToolUse",
+    "id": "evt-14",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-8",
+     "permission_mode": "auto",
+     "effort": {
+      "level": "medium"
+     },
+     "model": "claude-sonnet-5-5",
+     "context_window": {
+      "context_window_size": 1000000
+     },
+     "hook_event_name": "PostToolUse",
+     "tool_name": "Bash",
+     "tool_input": {
+      "command": "date +%Y",
+      "description": "Print current year"
+     },
+     "tool_response": {
+      "stdout": "2000",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+     },
+     "tool_use_id": "tool-2",
+     "duration_ms": 40
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "MessageDisplay",
+    "createdAt": "2000-01-01T00:12:18Z",
+    "event": "MessageDisplay",
+    "id": "evt-15",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-8",
+     "hook_event_name": "MessageDisplay",
+     "turn_id": "id-9",
+     "message_id": "id-11",
+     "index": 0,
+     "final": false,
+     "delta": "Clouds form when warm, moist air rises and cools. The water vapor in it condenses into tiny droplets or ice crystals around specks of dust. Millions of these droplets together make the white or gray shapes we see drifting across the sky.\n\n"
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "Stop",
+    "createdAt": "2000-01-01T00:12:18Z",
+    "event": "Stop",
+    "id": "evt-16",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-8",
+     "permission_mode": "auto",
+     "effort": {
+      "level": "medium"
+     },
+     "model": "claude-sonnet-5-5",
+     "context_window": {
+      "context_window_size": 1000000
+     },
+     "hook_event_name": "Stop",
+     "stop_hook_active": false,
+     "last_assistant_message": "Clouds form when warm, moist air rises and cools. The water vapor in it condenses into tiny droplets or ice crystals around specks of dust. Millions of these droplets together make the white or gray shapes we see drifting across the sky.\n\nDifferent clouds have different shapes and heights, and each shape hints at the weather ahead. Wispy cirrus clouds high up often come before a change in the weather. Tall, dark cumulonimbus clouds bring thunderstorms.",
+     "background_tasks": [],
+     "session_crons": []
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "MessageDisplay",
+    "createdAt": "2000-01-01T00:12:18Z",
+    "event": "MessageDisplay",
+    "id": "evt-17",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-8",
+     "hook_event_name": "MessageDisplay",
+     "turn_id": "id-9",
+     "message_id": "id-11",
+     "index": 1,
+     "final": true,
+     "delta": "Different clouds have different shapes and heights, and each shape hints at the weather ahead. Wispy cirrus clouds high up often come before a change in the weather. Tall, dark cumulonimbus clouds bring thunderstorms."
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   }
+  ]
+ }
+}

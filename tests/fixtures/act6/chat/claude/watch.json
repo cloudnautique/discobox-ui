@@ -1,0 +1,315 @@
+{
+ "agent": "claude",
+ "scenario": "watch",
+ "description": "agent/watch, harness-hooks and exec-events refused (403) to a box's own --discobox-api identity; send-to-hook latency measured with /wait instead.",
+ "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first time in this file. 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "segments": [
+  {
+   "segment": "refusals and latency",
+   "steps": [
+    {
+     "t": 0.0,
+     "kind": "note",
+     "note": "box running and idle; this box's identity is the sandbox role (--discobox-api)"
+    },
+    {
+     "t": 0.0,
+     "dt": 0.09,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/watch",
+     "request": null,
+     "status": 403,
+     "response": "sandbox role permission required for GET /projects/default/sandboxes/box-1/agent/watch"
+    },
+    {
+     "t": 0.09,
+     "dt": 0.052,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/harness-hooks?limit=200&order=desc",
+     "request": null,
+     "status": 403,
+     "response": "sandbox role permission required for GET /projects/default/sandboxes/box-1/agent/harness-hooks"
+    },
+    {
+     "t": 0.142,
+     "dt": 0.028,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/harness-hooks?since=1999-12-31T23:04:23Z&order=asc&limit=50",
+     "request": null,
+     "status": 403,
+     "response": "sandbox role permission required for GET /projects/default/sandboxes/box-1/agent/harness-hooks"
+    },
+    {
+     "t": 0.17,
+     "dt": 0.018,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/exec-events?limit=5",
+     "request": null,
+     "status": 403,
+     "response": "sandbox role permission required for GET /projects/default/sandboxes/box-1/agent/exec-events"
+    },
+    {
+     "t": 0.188,
+     "kind": "note",
+     "note": "latency stand-in for watch: /input then /wait(fromResumeAfter, UserPromptSubmit) and on to the first program status"
+    },
+    {
+     "t": 0.189,
+     "dt": 0.225,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Reply with exactly: latency check."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:00.248645849Z"
+     }
+    },
+    {
+     "t": 0.414,
+     "dt": 0.105,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:00.248645849Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-2",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "Reply with exactly: latency check."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.267342141Z"
+     }
+    },
+    {
+     "t": 0.519,
+     "dt": 0.903,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:00.267342141Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:00:01Z",
+       "event": "Stop",
+       "id": "evt-2",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-2",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "Stop",
+        "stop_hook_active": false,
+        "last_assistant_message": "latency check.",
+        "background_tasks": [],
+        "session_crons": []
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:01Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:01.343722892Z"
+     }
+    }
+   ]
+  }
+ ],
+ "hooksPage": {
+  "note": "Reconstructed, not fetched: GET agent/harness-hooks answered 403 to this identity. Every distinct hook record the /wait calls returned, in the order the server recorded them (by the nanosecond resumeAfter each /wait returned). createdAt has whole seconds only and ids are random, so sorting by (createdAt, id) can reorder events within a second. Shaped as HarnessHookLogsResponse (order=asc).",
+  "hooks": [
+   {
+    "canonicalEvent": "UserPromptSubmit",
+    "createdAt": "2000-01-01T00:00:00Z",
+    "event": "UserPromptSubmit",
+    "id": "evt-1",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-2",
+     "permission_mode": "auto",
+     "hook_event_name": "UserPromptSubmit",
+     "prompt": "Reply with exactly: latency check."
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "Stop",
+    "createdAt": "2000-01-01T00:00:01Z",
+    "event": "Stop",
+    "id": "evt-2",
+    "payload": {
+     "session_id": "id-1",
+     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+     "cwd": "/workspace",
+     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+     "prompt_id": "id-2",
+     "permission_mode": "auto",
+     "effort": {
+      "level": "medium"
+     },
+     "model": "claude-sonnet-5-5",
+     "context_window": {
+      "context_window_size": 1000000
+     },
+     "hook_event_name": "Stop",
+     "stop_hook_active": false,
+     "last_assistant_message": "latency check.",
+     "background_tasks": [],
+     "session_crons": []
+    },
+    "provider": "claude-code",
+    "terminalId": "exec-1"
+   }
+  ]
+ }
+}

@@ -1,0 +1,415 @@
+{
+ "agent": "codex",
+ "scenario": "unsent",
+ "description": "Unsent draft at the prompt, then text+Enter: merged into one prompt.",
+ "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first time in this file. 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "segments": [
+  {
+   "segment": "unsent draft then send",
+   "steps": [
+    {
+     "t": 0.0,
+     "dt": 0.077,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "draft typed by someone else"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:00.838152945Z"
+     }
+    },
+    {
+     "t": 0.077,
+     "kind": "note",
+     "note": "typed without Enter"
+    },
+    {
+     "t": 2.078,
+     "dt": 0.072,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 29,
+      "cursorRow": 20,
+      "cursorVisible": true,
+      "exited": false,
+      "lines": [
+       "› Use your shell tool to run sleep 60 && echo finished, then reply with",
+       "  exactly: not interrupted.",
+       "",
+       "",
+       "• I’ll run the command and wait for it to finish.",
+       "    ▸ Running sleep 60 && echo finished",
+       "",
+       "■ Conversation interrupted - use /feedback if something went wrong",
+       "",
+       "",
+       "› Reply with exactly: after stop.",
+       "",
+       "",
+       "• after stop.",
+       "",
+       "  Worked for 1s • 00:00",
+       "",
+       "  1 background terminal running · /ps to view · /stop to close",
+       "",
+       "",
+       "› draft typed by someone else",
+       "",
+       "  GPT-6.3-Astra low · /workspace · Reply ready",
+       ""
+      ],
+      "outputAt": "2000-01-01T00:00:00Z",
+      "rows": 24,
+      "title": "Reply ready"
+     }
+    },
+    {
+     "t": 2.15,
+     "dt": 0.052,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Reply with exactly: chat message."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:02.96146178Z"
+     }
+    },
+    {
+     "t": 2.202,
+     "kind": "note",
+     "note": "sent text+Enter over unsent draft",
+     "status": 200
+    },
+    {
+     "t": 2.202,
+     "dt": 0.053,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "UserPromptSubmit"
+       ],
+       "after": "2000-01-01T00:00:02.96146178Z"
+      },
+      "timeoutSeconds": 15
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:02Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "draft typed by someone elseReply with exactly: chat message."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:03Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:02.982595571Z"
+     }
+    },
+    {
+     "t": 2.255,
+     "kind": "note",
+     "note": "confirm wait",
+     "seconds": 0.052,
+     "prompt": "draft typed by someone elseReply with exactly: chat message."
+    },
+    {
+     "t": 2.255,
+     "dt": 0.049,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:02.96146178Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:02Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "draft typed by someone elseReply with exactly: chat message."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:03Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:02.982595571Z"
+     }
+    },
+    {
+     "t": 2.304,
+     "dt": 2.513,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:02.982595571Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:00:05Z",
+       "event": "Stop",
+       "id": "evt-2",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "stop_hook_active": false,
+        "last_assistant_message": "chat message."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:05Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:05.576582489Z"
+     }
+    },
+    {
+     "t": 4.817,
+     "dt": 0.083,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 20,
+      "cursorVisible": true,
+      "exited": false,
+      "lines": [
+       "",
+       "",
+       "› Reply with exactly: after stop.",
+       "",
+       "",
+       "• after stop.",
+       "",
+       "  Worked for 1s • 00:00",
+       "",
+       "",
+       "› draft typed by someone elseReply with exactly: chat message.",
+       "",
+       "",
+       "• chat message.",
+       "",
+       "  Worked for 2s • 00:00",
+       "",
+       "  1 background terminal running · /ps to view · /stop to close",
+       "",
+       "",
+       "› Ask Codex to do anything",
+       "",
+       "  GPT-6.3-Astra low · /workspace · Reply ready",
+       "  ← for agents · ? for shortcuts"
+      ],
+      "outputAt": "2000-01-01T00:00:05Z",
+      "rows": 24,
+      "title": "Reply ready"
+     }
+    }
+   ]
+  }
+ ],
+ "hooksPage": {
+  "note": "Reconstructed, not fetched: GET agent/harness-hooks answered 403 to this identity. Every distinct hook record the /wait calls returned, in the order the server recorded them (by the nanosecond resumeAfter each /wait returned). createdAt has whole seconds only and ids are random, so sorting by (createdAt, id) can reorder events within a second. Shaped as HarnessHookLogsResponse (order=asc).",
+  "hooks": [
+   {
+    "canonicalEvent": "UserPromptSubmit",
+    "createdAt": "2000-01-01T00:00:02Z",
+    "event": "UserPromptSubmit",
+    "id": "evt-1",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-2",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "UserPromptSubmit",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "prompt": "draft typed by someone elseReply with exactly: chat message."
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "Stop",
+    "createdAt": "2000-01-01T00:00:05Z",
+    "event": "Stop",
+    "id": "evt-2",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-2",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "Stop",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "stop_hook_active": false,
+     "last_assistant_message": "chat message."
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   }
+  ]
+ }
+}

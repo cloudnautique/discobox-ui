@@ -1,0 +1,894 @@
+{
+ "agent": "codex",
+ "scenario": "stop",
+ "description": "Escape while a shell tool runs: program idle, no Stop hook, background terminal keeps running.",
+ "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first time in this file. 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "segments": [
+  {
+   "segment": "escape",
+   "steps": [
+    {
+     "t": 0.0,
+     "dt": 0.062,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Use your shell tool to run `sleep 60 && echo finished`, then reply with exactly: not interrupted."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:00.389711093Z"
+     }
+    },
+    {
+     "t": 0.062,
+     "kind": "note",
+     "note": "sent ",
+     "status": 200
+    },
+    {
+     "t": 0.062,
+     "dt": 0.098,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "UserPromptSubmit"
+       ],
+       "after": "2000-01-01T00:00:00.389711093Z"
+      },
+      "timeoutSeconds": 15
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Use your shell tool to run `sleep 60 && echo finished`, then reply with exactly: not interrupted."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.410503843Z"
+     }
+    },
+    {
+     "t": 0.16,
+     "kind": "note",
+     "note": "confirm wait",
+     "seconds": 0.098,
+     "prompt": "Use your shell tool to run `sleep 60 && echo finished`, then reply with exactly: not interrupted."
+    },
+    {
+     "t": 8.161,
+     "dt": 0.065,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 20,
+      "cursorVisible": true,
+      "exited": false,
+      "lines": [
+       "› Second message sent while you work: when you can, reply with exactly: second",
+       "  seen.",
+       "",
+       "",
+       "▸ Worked for 43s • 00:00",
+       "",
+       "• second seen.",
+       "",
+       "",
+       "› Use your shell tool to run sleep 60 && echo finished, then reply with",
+       "  exactly: not interrupted.",
+       "",
+       "",
+       "• I’ll run the command and wait for it to finish.",
+       "",
+       "    ▸ Running sleep 60 && echo finished",
+       "",
+       "◦ Working (8s • esc to interrupt) · 1 background terminal running · /ps to view…",
+       "",
+       "",
+       "› Ask Codex to do anything",
+       "",
+       "  GPT-6.3-Astra low · /workspace · Reply ready",
+       "  ← for agents · ? for shortcuts"
+      ],
+      "outputAt": "2000-01-01T00:00:08Z",
+      "rows": 24,
+      "title": "⠧ Reply ready"
+     }
+    },
+    {
+     "t": 8.226,
+     "dt": 0.058,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "key": "Escape"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:08.613381514Z"
+     }
+    },
+    {
+     "t": 8.284,
+     "kind": "note",
+     "note": "Escape sent",
+     "status": 200
+    },
+    {
+     "t": 8.284,
+     "dt": 0.066,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:08.613381514Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 10
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:08Z",
+      "programStatus": {
+       "app": "codex",
+       "reportedAt": "2000-01-01T00:00:08Z",
+       "state": "idle"
+      },
+      "reason": "program",
+      "resumeAfter": "2000-01-01T00:00:08.655011722Z"
+     }
+    },
+    {
+     "t": 8.35,
+     "dt": 10.098,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:08.655011722Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 10
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:08Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:08.655011722Z"
+     }
+    },
+    {
+     "t": 18.448,
+     "dt": 10.126,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:08.655011722Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 10
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:08Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:08.655011722Z"
+     }
+    },
+    {
+     "t": 28.574,
+     "dt": 4.154,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:08.655011722Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 4
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:08Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:08.655011722Z"
+     }
+    },
+    {
+     "t": 32.729,
+     "dt": 1.065,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:08.655011722Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 1
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:08Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:08.655011722Z"
+     }
+    },
+    {
+     "t": 33.794,
+     "dt": 0.068,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 20,
+      "cursorVisible": true,
+      "exited": false,
+      "lines": [
+       "  seen.",
+       "",
+       "",
+       "▸ Worked for 43s • 00:00",
+       "",
+       "• second seen.",
+       "",
+       "",
+       "› Use your shell tool to run sleep 60 && echo finished, then reply with",
+       "  exactly: not interrupted.",
+       "",
+       "",
+       "• I’ll run the command and wait for it to finish.",
+       "    ▸ Running sleep 60 && echo finished",
+       "",
+       "■ Conversation interrupted - use /feedback if something went wrong",
+       "",
+       "  1 background terminal running · /ps to view · /stop to close",
+       "",
+       "",
+       "› Ask Codex to do anything",
+       "",
+       "  GPT-6.3-Astra low · /workspace · Reply ready",
+       "  ← for agents · ? for shortcuts"
+      ],
+      "outputAt": "2000-01-01T00:00:08Z",
+      "rows": 24,
+      "title": "Reply ready"
+     }
+    },
+    {
+     "t": 33.862,
+     "dt": 0.072,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Reply with exactly: after stop."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:34.261523443Z"
+     }
+    },
+    {
+     "t": 33.934,
+     "kind": "note",
+     "note": "sent ",
+     "status": 200
+    },
+    {
+     "t": 33.934,
+     "dt": 0.149,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "UserPromptSubmit"
+       ],
+       "after": "2000-01-01T00:00:34.261523443Z"
+      },
+      "timeoutSeconds": 15
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:34Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-2",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-3",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Reply with exactly: after stop."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:34Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:34.284288026Z"
+     }
+    },
+    {
+     "t": 34.083,
+     "kind": "note",
+     "note": "confirm wait",
+     "seconds": 0.149,
+     "prompt": "Reply with exactly: after stop."
+    },
+    {
+     "t": 34.083,
+     "dt": 0.069,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:34.261523443Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:34Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-2",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-3",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Reply with exactly: after stop."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:34Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:34.284288026Z"
+     }
+    },
+    {
+     "t": 34.152,
+     "dt": 1.17,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:34.284288026Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:00:35Z",
+       "event": "Stop",
+       "id": "evt-3",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-3",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "stop_hook_active": false,
+        "last_assistant_message": "after stop."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:35Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:35.648838277Z"
+     }
+    },
+    {
+     "t": 35.322,
+     "dt": 0.068,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 20,
+      "cursorVisible": true,
+      "exited": false,
+      "lines": [
+       "  exactly: not interrupted.",
+       "",
+       "",
+       "• I’ll run the command and wait for it to finish.",
+       "    ▸ Running sleep 60 && echo finished",
+       "",
+       "■ Conversation interrupted - use /feedback if something went wrong",
+       "",
+       "",
+       "› Reply with exactly: after stop.",
+       "",
+       "",
+       "• after stop.",
+       "  └ Tip: Use /hooks to view and manage lifecycle hooks.",
+       "",
+       "  Worked for 1s • 00:00",
+       "",
+       "  1 background terminal running · /ps to view · /stop to close",
+       "",
+       "",
+       "› Ask Codex to do anything",
+       "",
+       "  GPT-6.3-Astra low · /workspace · Reply ready",
+       "  ← for agents · ? for shortcuts"
+      ],
+      "outputAt": "2000-01-01T00:00:35Z",
+      "rows": 24,
+      "title": "Reply ready"
+     }
+    }
+   ]
+  }
+ ],
+ "hooksPage": {
+  "note": "Reconstructed, not fetched: GET agent/harness-hooks answered 403 to this identity. Every distinct hook record the /wait calls returned, in the order the server recorded them (by the nanosecond resumeAfter each /wait returned). createdAt has whole seconds only and ids are random, so sorting by (createdAt, id) can reorder events within a second. Shaped as HarnessHookLogsResponse (order=asc).",
+  "hooks": [
+   {
+    "canonicalEvent": "UserPromptSubmit",
+    "createdAt": "2000-01-01T00:00:00Z",
+    "event": "UserPromptSubmit",
+    "id": "evt-1",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-2",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "UserPromptSubmit",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "prompt": "Use your shell tool to run `sleep 60 && echo finished`, then reply with exactly: not interrupted."
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "UserPromptSubmit",
+    "createdAt": "2000-01-01T00:00:34Z",
+    "event": "UserPromptSubmit",
+    "id": "evt-2",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-3",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "UserPromptSubmit",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "prompt": "Reply with exactly: after stop."
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "Stop",
+    "createdAt": "2000-01-01T00:00:35Z",
+    "event": "Stop",
+    "id": "evt-3",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-3",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "Stop",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "stop_hook_active": false,
+     "last_assistant_message": "after stop."
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   }
+  ]
+ }
+}

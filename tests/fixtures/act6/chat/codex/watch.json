@@ -1,0 +1,410 @@
+{
+ "agent": "codex",
+ "scenario": "watch",
+ "description": "agent/watch, harness-hooks and exec-events refused (403); send-to-hook latency via /wait.",
+ "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first time in this file. 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "segments": [
+  {
+   "segment": "refusals and latency",
+   "steps": [
+    {
+     "t": 1.422,
+     "kind": "note",
+     "note": "box running and idle; this box's identity is the sandbox role (--discobox-api)"
+    },
+    {
+     "t": 1.422,
+     "dt": 0.109,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/watch",
+     "request": null,
+     "status": 403,
+     "response": "sandbox role permission required for GET /projects/default/sandboxes/box-2/agent/watch"
+    },
+    {
+     "t": 1.531,
+     "dt": 0.037,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/harness-hooks?limit=200&order=desc",
+     "request": null,
+     "status": 403,
+     "response": "sandbox role permission required for GET /projects/default/sandboxes/box-2/agent/harness-hooks"
+    },
+    {
+     "t": 1.568,
+     "dt": 0.026,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/harness-hooks?since=1999-12-31T23:04:22Z&order=asc&limit=50",
+     "request": null,
+     "status": 403,
+     "response": "sandbox role permission required for GET /projects/default/sandboxes/box-2/agent/harness-hooks"
+    },
+    {
+     "t": 1.594,
+     "dt": 0.098,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/exec-events?limit=5",
+     "request": null,
+     "status": 403,
+     "response": "sandbox role permission required for GET /projects/default/sandboxes/box-2/agent/exec-events"
+    },
+    {
+     "t": 1.692,
+     "kind": "note",
+     "note": "latency stand-in for watch: /input then /wait(fromResumeAfter, UserPromptSubmit) and on to the first program status"
+    },
+    {
+     "t": 1.692,
+     "dt": 0.143,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Reply with exactly: latency check."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:00.756146892Z"
+     }
+    },
+    {
+     "t": 1.835,
+     "dt": 0.074,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:00.756146892Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "PostToolUse",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "clocksleep",
+        "tool_input": {
+         "duration_ms": 3600000
+        },
+        "tool_response": "Wall time: 394.8291 seconds\nSleep interrupted by new input.",
+        "tool_use_id": "tool-1"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.771721309Z"
+     }
+    },
+    {
+     "t": 1.909,
+     "dt": 0.085,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:00.771721309Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-2",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Reply with exactly: latency check."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.780896184Z"
+     }
+    },
+    {
+     "t": 1.994,
+     "dt": 2.543,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "UserPromptExpansion",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Notification",
+        "Stop",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "TeammateIdle",
+        "Setup",
+        "ConfigChange",
+        "InstructionsLoaded",
+        "Elicitation",
+        "ElicitationResult",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "CwdChanged",
+        "FileChanged"
+       ],
+       "after": "2000-01-01T00:00:00.780896184Z",
+       "programStates": [
+        {
+         "state": "idle"
+        },
+        {
+         "state": "working"
+        },
+        {
+         "state": "blocked"
+        },
+        {
+         "state": "done"
+        },
+        {
+         "state": "error"
+        }
+       ]
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:00:03Z",
+       "event": "Stop",
+       "id": "evt-3",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "stop_hook_active": false,
+        "last_assistant_message": "latency check."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:03Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:03.454798643Z"
+     }
+    }
+   ]
+  }
+ ],
+ "hooksPage": {
+  "note": "Reconstructed, not fetched: GET agent/harness-hooks answered 403 to this identity. Every distinct hook record the /wait calls returned, in the order the server recorded them (by the nanosecond resumeAfter each /wait returned). createdAt has whole seconds only and ids are random, so sorting by (createdAt, id) can reorder events within a second. Shaped as HarnessHookLogsResponse (order=asc).",
+  "hooks": [
+   {
+    "canonicalEvent": "PostToolUse",
+    "createdAt": "2000-01-01T00:00:00Z",
+    "event": "PostToolUse",
+    "id": "evt-1",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-2",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "PostToolUse",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "tool_name": "clocksleep",
+     "tool_input": {
+      "duration_ms": 3600000
+     },
+     "tool_response": "Wall time: 394.8291 seconds\nSleep interrupted by new input.",
+     "tool_use_id": "tool-1"
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "UserPromptSubmit",
+    "createdAt": "2000-01-01T00:00:00Z",
+    "event": "UserPromptSubmit",
+    "id": "evt-2",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-2",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "UserPromptSubmit",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "prompt": "Reply with exactly: latency check."
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   },
+   {
+    "canonicalEvent": "Stop",
+    "createdAt": "2000-01-01T00:00:03Z",
+    "event": "Stop",
+    "id": "evt-3",
+    "payload": {
+     "session_id": "id-1",
+     "turn_id": "id-2",
+     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+     "cwd": "/workspace",
+     "hook_event_name": "Stop",
+     "model": "gpt-6.3-astra",
+     "permission_mode": "bypassPermissions",
+     "stop_hook_active": false,
+     "last_assistant_message": "latency check."
+    },
+    "provider": "codex-cli",
+    "terminalId": "exec-1"
+   }
+  ]
+ }
+}

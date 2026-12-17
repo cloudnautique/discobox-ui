@@ -49,7 +49,7 @@ workersNeeds: boolean, };
  * A manager's tabs (§2), in the header's order. Terminal and Files are its box's panes; the rest
  * are pages.
  */
-export type ManagerTab = "terminal" | "files" | "overview" | "reports" | "jobs";
+export type ManagerTab = "terminal" | "files" | "overview" | "reports" | "jobs" | "chat";
 
 /**
  * One pending request, as a row under Needs you.
