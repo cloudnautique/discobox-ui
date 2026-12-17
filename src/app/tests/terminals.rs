@@ -494,6 +494,17 @@ fn keyboard_navigation_attaches_and_box_links_show_a_preview() {
     let mut s = live_terminal_fixture();
     let running = r("demo-ui");
     let stopped = r("demo-api");
+    // ↑/↓ walk the sidebar's rows, which are managers since Act 6: make both of them managers.
+    {
+        let mut h = s.edit_host_inventory("local").expect("the demo");
+        for b in h.boxes_mut().iter_mut().filter(|b| b.id == running.id || b.id == stopped.id) {
+            b.meta
+                .get_or_insert_with(Default::default)
+                .tags
+                .get_or_insert_with(Default::default)
+                .insert("manager".into(), String::new());
+        }
+    }
     let order = s.shell_rows();
     let row = |target: &BoxRef| order.iter().position(|entry| entry == target).unwrap() as isize;
 

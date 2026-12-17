@@ -19,7 +19,6 @@ const ALLOWED: &[&str] = &[
     "src/ui/psycho/tests/mod.rs",
     "src/ui/psycho/tests/new_shell/approvals.rs",
     "src/ui/psycho/tests/new_shell/approvals_bound.rs",
-    "src/ui/psycho/tests/new_shell/find_tests.rs",
     "src/ui/psycho/tests/new_shell/harnesses_tests.rs",
     "src/ui/psycho/tests/new_shell/home_layout.rs",
     "src/ui/psycho/tests/new_shell/home_rules.rs",

@@ -5,7 +5,6 @@ use super::boxes::{self, BoxItem};
 use crate::app::State;
 use crate::features::approvals::{Item, Key};
 use crate::features::harness::Health;
-use crate::features::managers::Node;
 use crate::features::shell::HarnessTab;
 use rune::Tx;
 use serde::{Deserialize, Serialize};
@@ -24,27 +23,6 @@ pub struct Need {
     pub box_name: String,
 }
 
-/// A box in a tree: its depth under the tree's root (0 for a root).
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct TreeBox {
-    pub item: BoxItem,
-    pub depth: u32,
-}
-
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct ManagerRow {
-    pub item: BoxItem,
-    pub workers: Vec<TreeBox>,
-    /// The worker list shows (the chevron on the manager's row).
-    pub workers_open: bool,
-    /// Some worker needs you: a request waits on it, or it has a problem.
-    pub workers_needs: bool,
-}
-
 /// Where harnesses stand (DESIGN, "Harness first").
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
@@ -56,93 +34,6 @@ pub enum HarnessState {
     None,
     /// Ink dot.
     Ready,
-}
-
-/// An archived box in the Archived section.
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct ArchivedRow {
-    pub item: BoxItem,
-    /// *Purged automatically in 5 hr.*
-    pub note: String,
-    /// Ticked for a bulk purge.
-    pub picked: bool,
-    /// Restore is available (the computer is connected and the box can be restored).
-    pub can_restore: bool,
-    pub can_purge: bool,
-}
-
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct ArchivedSection {
-    pub open: bool,
-    pub rows: Vec<ArchivedRow>,
-    pub picked: u32,
-    /// What the link purges next: *Purge 2*, or *Purge 2 on Lab* when the ticks span computers.
-    pub purge_label: String,
-}
-
-/// How long the server keeps an archived box before it purges it.
-const KEPT_SECONDS: i64 = 24 * 3_600;
-
-/// When an archived box will be purged: *Purged automatically in 5 hr.* The server's own
-/// 24 hours, counted from when it was archived; without that time, the rule alone.
-pub fn purge_note(archived_at: Option<i64>, now: i64) -> String {
-    let Some(at) = archived_at else {
-        return "Purged automatically 24 hours after it was archived.".into();
-    };
-    match at + KEPT_SECONDS - now {
-        ..=0 => "Purged automatically soon.".into(),
-        1..=59 => "Purged automatically in under a minute.".into(),
-        left @ 60..=3_599 => format!("Purged automatically in {} min.", left / 60),
-        left => format!("Purged automatically in {} hr.", (left + 1_800) / 3_600),
-    }
-}
-
-/// The Archived section over `found`; `narrowed` (a search or filter hides something) keeps it
-/// open, since a match folded away would read as no match.
-pub(super) fn archived(
-    rows: &boxes::Rows,
-    s: &State,
-    found: Vec<(&crate::app::Host, &crate::model::Sandbox)>,
-    narrowed: bool,
-) -> ArchivedSection {
-    let now = chrono::Utc::now().timestamp();
-    let several = s.scoped_hosts().count() > 1;
-    // The ticks among the boxes listed here, as `boxes::visible_picks` has them, without listing
-    // them all again.
-    let listed: Vec<_> = found.iter().map(|(h, b)| crate::app::BoxRef::new(h.id(), &b.id)).collect();
-    let picks = s.boxes.visible_picks(&listed);
-    let rows: Vec<ArchivedRow> = found
-        .into_iter()
-        .map(|(h, b)| {
-            let target = crate::app::BoxRef::new(h.id(), &b.id);
-            let actions = s.boxes.actions_on(h, b);
-            ArchivedRow {
-                item: rows.item(h, b),
-                note: if several {
-                    format!("{} · {}", purge_note(b.archived_at(), now), h.name())
-                } else {
-                    purge_note(b.archived_at(), now)
-                },
-                picked: s.boxes.is_picked(&target),
-                can_restore: actions.contains(&crate::features::boxes::Action::Restore),
-                can_purge: actions.contains(&crate::features::boxes::Action::Purge),
-            }
-        })
-        .collect();
-    let picked = rows.iter().filter(|r| r.picked).count() as u32;
-    let purge_label = match boxes::next_purge(s, &picks) {
-        Some((host, ready)) if picks.iter().any(|t| t.host != host) => {
-            let name = s.host(&host).map_or(host, |h| h.name().to_owned());
-            format!("Purge {} on {name}", ready.len())
-        }
-        Some((_, ready)) => format!("Purge {}", ready.len()),
-        None => format!("Purge {picked}"),
-    };
-    ArchivedSection { open: s.boxes.archived_open() || narrowed, rows, picked, purge_label }
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -176,29 +67,14 @@ pub struct ShellSidebarModel {
     pub needs_unreadable: bool,
     /// Not asked yet, or the answer hasn't come.
     pub needs_unread: bool,
-    pub managers: Vec<ManagerRow>,
-    pub boxes: Vec<TreeBox>,
-    /// The boxes in groups, instead of Managers and the tree under Boxes.
-    pub groups: Vec<super::find::BoxGroup>,
-    /// Grouped by something else than the managers: there is no Managers section.
-    pub grouped: bool,
-    /// What the Boxes header counts.
-    pub box_count: u32,
-    pub find: super::find::FindModel,
-    /// The selected box, when the search or a filter hides it, or just did: it may be listed too.
-    #[cfg_attr(test, ts(optional))]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub current: Option<BoxItem>,
-    /// MANAGERS and BOXES show their rows. Collapsed, the header keeps its count.
+    /// Every live manager in scope, a row each. Their tasks are on the Tasks page.
+    pub managers: Vec<BoxItem>,
+    /// MANAGERS shows its rows. Collapsed, the header keeps its count.
     pub managers_open: bool,
-    pub boxes_open: bool,
-    /// Something in the section needs you: a dot on its header when it is collapsed.
+    /// A manager needs you: a dot on the header when it is collapsed.
     pub managers_needs: bool,
-    pub boxes_needs: bool,
     /// A computer is connected: the brand row offers Pool resources.
     pub pool: bool,
-    /// Collapsed at the bottom of the list; closed boxes the server purges after a day.
-    pub archived: ArchivedSection,
     /// Two or more boxes are picked: the bar above Setup with *Select All* and *Actions…*.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -280,10 +156,6 @@ fn needs_you(s: &State, item: &BoxItem) -> bool {
     item.error.is_some() || s.approvals.host_items(&item.key.host).any(|n| n.sandbox() == item.key.id)
 }
 
-fn tree_box(rows: &boxes::Rows, node: &Node) -> TreeBox {
-    TreeBox { item: rows.item(node.host, node.b), depth: node.depth }
-}
-
 fn computer(s: &State) -> Option<String> {
     if s.is_demo() {
         return Some("Demo".into());
@@ -296,24 +168,8 @@ fn computer(s: &State) -> Option<String> {
 pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
     let list = s.sidebar_listing();
     let rows = boxes::Rows::new(s);
-    let nothing = list.is_empty();
-    let managers: Vec<ManagerRow> = list
-        .managers
-        .iter()
-        .map(|m| {
-            let workers: Vec<TreeBox> = m.workers.iter().map(|n| tree_box(&rows, n)).collect();
-            ManagerRow {
-                item: rows.item(m.host, m.b),
-                workers_open: m.open,
-                workers_needs: workers.iter().any(|w| needs_you(s, &w.item)),
-                workers,
-            }
-        })
-        .collect();
-    let box_rows: Vec<TreeBox> = list.boxes.iter().map(|n| tree_box(&rows, n)).collect();
-    let groups: Vec<_> = list.groups.iter().map(|g| super::find::group(s, &rows, g, |b| needs_you(s, b))).collect();
-    let managers_needs = managers.iter().any(|m| needs_you(s, &m.item) || m.workers_needs);
-    let boxes_needs = box_rows.iter().any(|b| needs_you(s, &b.item)) || groups.iter().any(|g| g.needs);
+    let managers: Vec<BoxItem> = list.managers.iter().map(|(h, b)| rows.item(h, b)).collect();
+    let managers_needs = managers.iter().any(|m| needs_you(s, m));
     ShellSidebarModel {
         computer: computer(s),
         switch: s.hosts.len() > 1,
@@ -339,17 +195,8 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
         needs_unread: s.approvals.unread(),
         managers,
         managers_open: list.managers_open,
-        boxes_open: list.boxes_open,
         managers_needs,
-        boxes_needs,
         pool: s.hosts.iter().any(|h| h.connection().is_connected()),
-        box_count: box_rows.len() as u32 + groups.iter().map(|g| g.count).sum::<u32>(),
-        boxes: box_rows,
-        grouped: crate::features::sidebar::grouping(&s.view()) != crate::prefs::Grouping::Parent,
-        groups,
-        find: super::find::model(s, nothing),
-        current: list.current.map(|(h, b)| rows.item(h, b)),
-        archived: archived(&rows, s, list.archived, s.sidebar.narrowed()),
         bulk: super::bulk::model(s),
         harness: match s.harness_health() {
             Health::Loading | Health::Unreadable => HarnessState::Loading,
@@ -385,8 +232,7 @@ pub enum ShellAction {
     Setup {
         target: SetupTarget,
     },
-    /// A sidebar section or a manager's workers collapses or expands: `managers`, `boxes` or
-    /// `workers:<host>/<box>`.
+    /// A sidebar section collapses or expands: `managers`.
     FoldSection {
         key: String,
     },
