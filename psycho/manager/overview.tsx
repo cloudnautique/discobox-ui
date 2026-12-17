@@ -13,12 +13,13 @@ import { Hairline } from "../kit/rows";
 const JOBS_HELP = "Scheduled tasks are the manager’s own. It starts each one itself, writes a report on it, and schedules the next.";
 
 function Banner({ n }: { n: Need }) {
+  const k = `${n.host}-${n.kind}-${n.id}`;
   return (
-    <Card variant="outlined" accent>
+    <Card key={`banner-${k}`} variant="outlined" accent>
       <row gap={10} align="center">
         <Dot color="accent" />
         <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{`${n.boxName} is waiting for you`}</text>
-        <Button key={`banner-review-${n.id}`} variant="primary" onPress={() => send.shell({ op: "review", host: n.host, kind: n.kind, id: n.id })} title="Review" />
+        <Button key={`banner-review-${k}`} variant="primary" onPress={() => send.shell({ op: "review", host: n.host, kind: n.kind, id: n.id })} title="Review" />
       </row>
       <text {...T.caption} wrap>{n.short}</text>
     </Card>
@@ -29,7 +30,7 @@ function Worker({ w, animate }: { w: WorkerRow; animate: boolean }) {
   const b = w.item;
   const state = boxAttention(b) ? "attention" : b.working ? "working" : boxRunning(b) ? "done" : "idle";
   return (
-    <Card variant="outlined">
+    <Card key={`worker-${b.key.host}-${b.key.box}`} variant="outlined">
       <row gap={8} align="center">
         <Light state={state} animate={animate} />
         <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{b.title}</text>

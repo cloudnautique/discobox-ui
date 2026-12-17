@@ -43,7 +43,7 @@ fn inbox(s: &State, p: &Palette) -> El {
             .child(text(justification(item)).font(font::CALLOUT).color(p.text_secondary).wrap());
         list = list.child(
             row()
-                .key(format!("approval-{}-{}", key.host, key.id))
+                .key(format!("approval-{}-{}-{}", key.host, key.kind, key.id))
                 .gap(10.0)
                 .center_y()
                 .padding(8.0)

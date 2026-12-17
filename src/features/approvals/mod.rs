@@ -109,6 +109,15 @@ impl Approvals {
         }
     }
 
+    /// Drops queued requests, as another surface answering them would (tests).
+    #[cfg(test)]
+    pub(crate) fn retain_for_test(&mut self, mut keep: impl FnMut(&Item) -> bool) {
+        for queue in self.queues.values_mut() {
+            queue.items.retain(&mut keep);
+            queue.index_items();
+        }
+    }
+
     pub fn count_for_box(&self, host: &str, box_id: &str) -> usize {
         self.queues.get(host).map_or(0, |q| q.count_for(box_id))
     }

@@ -18,10 +18,10 @@ function Needs({ m }: { m: PanelModel }) {
   return (
     <col w="full" gap={6}>
       {m.needs.map((n) => (
-        <col key={`panel-need-${n.id}`} w="full" pad={10} gap={6} radius={8} fill="selection" border="accent" borderWidth={1}>
+        <col key={`panel-need-${n.host}-${n.kind}-${n.id}`} w="full" pad={10} gap={6} radius={8} fill="selection" border="accent" borderWidth={1}>
           <text size={13} weight={600} color="text" wrap>{`${n.short} · ${n.boxName}`}</text>
           <row gap={6}>
-            <Button key={`panel-review-${n.id}`} variant="primary" onPress={() => send.shell({ op: "review", host: n.host, kind: n.kind, id: n.id })} title="Review" />
+            <Button key={`panel-review-${n.host}-${n.kind}-${n.id}`} variant="primary" onPress={() => send.shell({ op: "review", host: n.host, kind: n.kind, id: n.id })} title="Review" />
           </row>
         </col>
       ))}

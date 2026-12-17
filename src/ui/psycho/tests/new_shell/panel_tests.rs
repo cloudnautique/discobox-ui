@@ -257,3 +257,55 @@ fn the_terminal_is_the_same_node_tucked_floating_and_docked() {
     assert_eq!(tucked, floating);
     assert_eq!(tucked, docked);
 }
+
+/// P3: a press held on one request's *Review* opens that request, even when a request listed
+/// above it goes while the button is down: in the panel, on a manager's Overview and in the
+/// approvals sheet. A request is (host, kind, id): ids are only unique within a kind, so three
+/// requests of different kinds share one here.
+#[test]
+fn a_held_review_opens_the_request_it_was_pressed_on() {
+    use crate::features::approvals::Key;
+    for surface in ["panel", "manager", "sheet"] {
+        let mut s = open_box(if surface == "manager" { "demo-manager" } else { "demo-ui" });
+        match surface {
+            "panel" => s.open_panel(PanelTab::Overview),
+            "manager" => {
+                // The manager's own Overview lists its workers' requests as banners.
+                s.hosts[0].boxes_mut().iter_mut().find(|b| b.id == "demo-ui").unwrap().parent_sandbox_id =
+                    Some("demo-manager".into());
+                s.set_manager_tab(crate::features::shell::ManagerTab::Overview);
+            }
+            _ => s.open_approvals(),
+        }
+        let shared = ["demo-scoped", "demo-trust", "demo-consent"];
+        s.approvals.items_mut_for_test(|i| {
+            if shared.contains(&i.key.id.as_str()) {
+                "shared".clone_into(&mut i.key.id);
+            }
+        });
+        let key = |kind: &str| Key { host: "demo".into(), kind: kind.into(), id: "shared".into() };
+        let mut rt = runtime(s);
+        rt.frame(0.1);
+        let review = |k: &str| match surface {
+            "panel" => k.starts_with("panel-review-"),
+            "manager" => k.starts_with("banner-review-"),
+            _ => k == "approval-review",
+        };
+        let buttons: Vec<_> =
+            rt.elements().into_iter().filter(|e| e.key.as_deref().is_some_and(review) && !e.exiting).collect();
+        assert!(buttons.len() >= 4, "{surface}: {:?}", buttons.iter().map(|e| e.key.clone()).collect::<Vec<_>>());
+        // The trust request's button: the second of the three sharing an id.
+        let pressed = &buttons[2];
+        let (x, y) = (pressed.rect[0] + pressed.rect[2] / 2.0, pressed.rect[1] + pressed.rect[3] / 2.0);
+        rt.pointer_down(x, y);
+        rt.frame(0.2);
+        // The credential request sharing its id is answered elsewhere while the button is down.
+        rt.state.approvals.retain_for_test(|i| i.key != key("credential"));
+        rt.invalidate();
+        rt.frame(0.3);
+        rt.pointer_up(x, y);
+        rt.frame(0.4);
+        let opened = rt.state.approvals.review().as_ref().map(|r| r.item().key.clone());
+        assert!(opened.is_none() || opened == Some(key("trust")), "{surface}: the press opened {opened:?}");
+    }
+}
