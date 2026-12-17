@@ -146,7 +146,10 @@ pub(super) fn request(
     Some(api::destroy::request(project, &target.id, kind))
 }
 
-const WAIT: Duration = if cfg!(test) { Duration::from_millis(40) } else { Duration::from_secs(90) };
+/// How long a removal waits for archiving to finish. Tests poll the demo, which archives after a
+/// couple of reads, so this only has to outlast a slow runner: 40 ms didn't on macOS CI, and the
+/// removal failed with the sign-in left open.
+const WAIT: Duration = if cfg!(test) { Duration::from_secs(10) } else { Duration::from_secs(90) };
 
 fn pause() {
     std::thread::sleep(Duration::from_millis(if cfg!(test) { 1 } else { 1000 }));

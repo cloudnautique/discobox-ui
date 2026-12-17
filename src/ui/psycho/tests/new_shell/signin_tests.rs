@@ -33,10 +33,32 @@ fn wait_until(s: &mut State, from: f64, what: &str, done: impl Fn(&State) -> boo
     t
 }
 
+fn ready(s: &State) -> bool {
+    signin_phase(s) == Some(crate::features::harness::Phase::Ready)
+}
+
+fn ended(s: &State) -> bool {
+    s.signin().is_none()
+}
+
+/// The flow knows the box it made.
+fn has_box(s: &State) -> bool {
+    s.signin().is_some_and(|f| f.box_id().is_some())
+}
+
+fn failed(s: &State) -> bool {
+    s.signin().is_some_and(|f| f.error().is_some())
+}
+
+/// A sign-in under way: its box runs and its terminal is live.
 fn start_sign_in() -> (State, f64) {
     let mut s = harnesses_page();
     apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
-    let t = wait(&mut s, 100.0, 2);
+    let live = |s: &State| {
+        let id = s.signin().and_then(|f| f.box_id().clone());
+        id.is_some_and(|id| s.selection.live().cloned() == Some(BoxRef::new(UNSET.0, &id)))
+    };
+    let t = wait_until(&mut s, 100.0, "the sign-in terminal to go live", live);
     (s, t)
 }
 
@@ -72,7 +94,6 @@ fn toggle_inspector_does_nothing_while_signing_in() {
 #[test]
 fn a_pending_change_offers_save_and_saving_signs_the_harness_in_and_removes_the_box() {
     let (mut s, t) = start_sign_in();
-    let ready = |s: &State| signin_phase(s) == Some(crate::features::harness::Phase::Ready);
     let t = wait_until(&mut s, t, "the change to save", ready);
     let id = s.signin().unwrap().box_id().clone().unwrap();
     let a11y = look(&mut s);
@@ -126,9 +147,9 @@ fn signing_an_expired_harness_in_again_refreshes_its_card() {
         Action::Harness { action: HarnessAction::SignIn { host: "demo".into(), id: "demo-review".into() } },
         None,
     );
-    let t = wait(&mut s, 100.0, 5);
+    let t = wait_until(&mut s, 100.0, "the change to save", ready);
     apply(&mut s, Action::Harness { action: HarnessAction::SignInSave {} }, None);
-    wait(&mut s, t, 6);
+    wait_until(&mut s, t, "the sign-in to be saved", ended);
     assert!(s.signin().is_none());
     let a11y = look(&mut s);
     never_says(&a11y, &["Saved login \u{b7} expired"]);
@@ -150,9 +171,14 @@ fn onboarding_signs_the_harness_in_and_then_unlocks_the_check() {
         Action::Harness { action: HarnessAction::SignIn { host: "demo".into(), id: "demo-unconfigured".into() } },
         None,
     );
-    let t = wait(&mut s, 100.0, 5);
+    let t = wait_until(&mut s, 100.0, "the change to save", ready);
     apply(&mut s, Action::Harness { action: HarnessAction::SignInSave {} }, None);
-    wait(&mut s, t, 5);
+    // Saving ends the flow, then the harness is read again.
+    let reread = |s: &State| {
+        let step = crate::ui::psycho::onboarding::harness_step(s, false);
+        ended(s) && step.signed_in && step.sign_in != "Sign-in unknown"
+    };
+    wait_until(&mut s, t, "the sign-in to be saved and the harness read again", reread);
     assert!(s.signin().is_none());
     assert_eq!(
         s.shell.page(),
@@ -177,7 +203,7 @@ fn the_card_says_sign_in_and_goes_back_to_one_under_way() {
         Action::Harness { action: HarnessAction::SignIn { host: "demo".into(), id: "demo-unconfigured".into() } },
         None,
     );
-    wait(&mut s, 100.0, 2);
+    let t = wait_until(&mut s, 100.0, "the sign-in task", has_box);
     // Another sign-in doesn't start beside it.
     apply(
         &mut s,
@@ -186,7 +212,7 @@ fn the_card_says_sign_in_and_goes_back_to_one_under_way() {
     );
     assert_eq!(s.signin().unwrap().harness(), "demo-unconfigured");
     apply(&mut s, Action::Harness { action: HarnessAction::SignInCancel {} }, None);
-    wait(&mut s, 200.0, 4);
+    wait_until(&mut s, t, "the sign-in to be cancelled", ended);
     assert!(s.signin().is_none());
 }
 
@@ -209,7 +235,7 @@ fn cancel_discards_and_removes_the_box_and_saves_nothing() {
     let (mut s, t) = start_sign_in();
     let id = s.signin().unwrap().box_id().clone().unwrap();
     apply(&mut s, Action::Harness { action: HarnessAction::SignInCancel {} }, None);
-    wait(&mut s, t, 4);
+    wait_until(&mut s, t, "the sign-in to be cancelled", ended);
     assert!(s.signin().is_none());
     assert!(s.host("demo").unwrap().find(&id).is_none(), "the task is gone");
     assert!(
@@ -239,11 +265,11 @@ fn a_failed_start_says_why_and_try_again_makes_the_box() {
     });
     *s.hosts[0].client_mut() = server.clone();
     apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
-    let t = wait(&mut s, 100.0, 2);
+    let t = wait_until(&mut s, 100.0, "the start to fail", failed);
     let a11y = look(&mut s);
     says(&a11y, &["Couldn’t start the sign-in. HTTP 500: the pool is busy.", "Try again", "Cancel"]);
     apply(&mut s, Action::Harness { action: HarnessAction::SignInRetry {} }, None);
-    wait(&mut s, t, 2);
+    wait_until(&mut s, t, "the sign-in task", has_box);
     assert_eq!(signin_phase(&s), Some(crate::features::harness::Phase::Signing));
     let creates =
         server.asked.lock().unwrap().iter().filter(|r| r.operation == crate::client::Operation::CreateBox).count();
@@ -263,15 +289,15 @@ fn a_failed_save_keeps_the_sign_in_and_try_again_saves_it() {
     });
     *s.hosts[0].client_mut() = server.clone();
     apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
-    let mut t = wait(&mut s, 100.0, 5);
+    let mut t = wait_until(&mut s, 100.0, "the change to save", ready);
     assert_eq!(signin_phase(&s), Some(crate::features::harness::Phase::Ready));
     apply(&mut s, Action::Harness { action: HarnessAction::SignInSave {} }, None);
-    t = wait(&mut s, t, 1);
+    t = wait_until(&mut s, t, "the save to fail", failed);
     assert_eq!(signin_phase(&s), Some(crate::features::harness::Phase::Ready), "still there to save");
     let a11y = look(&mut s);
     says(&a11y, &["Couldn’t save the sign-in. HTTP 500: the pool is busy.", "Try again"]);
     apply(&mut s, Action::Harness { action: HarnessAction::SignInRetry {} }, None);
-    wait(&mut s, t, 4);
+    wait_until(&mut s, t, "the sign-in to be saved", ended);
     assert!(s.signin().is_none(), "saved and removed");
     let saves = server
         .asked
@@ -288,7 +314,7 @@ fn a_failed_save_keeps_the_sign_in_and_try_again_saves_it() {
 #[test]
 fn a_save_with_the_computer_gone_does_not_stick_in_saving() {
     let (mut s, t) = start_sign_in();
-    wait(&mut s, t, 3);
+    wait_until(&mut s, t, "the change to save", ready);
     assert_eq!(signin_phase(&s), Some(crate::features::harness::Phase::Ready));
     *s.hosts[0].project_id_mut() = None;
     apply(&mut s, Action::Harness { action: HarnessAction::SignInSave {} }, None);
@@ -303,7 +329,7 @@ fn a_save_with_the_computer_gone_does_not_stick_in_saving() {
 #[test]
 fn a_late_read_never_reopens_a_save_under_way() {
     let (mut s, mut t) = start_sign_in();
-    t = wait(&mut s, t, 3);
+    t = wait_until(&mut s, t, "the change to save", ready);
     assert_eq!(signin_phase(&s), Some(crate::features::harness::Phase::Ready));
     let (host, run) = (s.hosts[0].id().to_owned(), s.signin().unwrap().run());
     let (generation, old_op) = (s.hosts[0].generation(), s.signin().unwrap().op());
@@ -332,7 +358,7 @@ fn a_late_read_never_reopens_a_save_under_way() {
 #[test]
 fn the_sign_in_lists_every_file_and_each_credentials_hosts_and_type() {
     let (mut s, mut t) = start_sign_in();
-    t = wait(&mut s, t, 3);
+    t = wait_until(&mut s, t, "the change to save", ready);
     assert_eq!(signin_phase(&s), Some(crate::features::harness::Phase::Ready));
     let _ = t;
     let files: Vec<_> = (0..25).map(|i| serde_json::json!({"path": format!("~/.config/agent/f{i}.json")})).collect();
@@ -387,7 +413,7 @@ fn a_reconnect_keeps_the_sign_in_box_and_try_again_does_not_make_a_second() {
     s.harness.signin_mut().unwrap().lose_the_box();
     let before = s.host("demo").unwrap().boxes().len();
     apply(&mut s, Action::Harness { action: HarnessAction::SignInRetry {} }, None);
-    wait(&mut s, t, 2);
+    wait_until(&mut s, t, "the sign-in task", has_box);
     assert_eq!(s.signin().unwrap().box_id().as_deref(), Some(id.as_str()), "the same task is used");
     assert_eq!(s.host("demo").unwrap().boxes().len(), before, "and none was made");
 }
@@ -403,14 +429,16 @@ fn another_desktops_sign_in_box_is_neither_adopted_nor_removed() {
     s.ledger.forget(&address, &id);
     s.harness.signin_mut().unwrap().lose_the_box();
     apply(&mut s, Action::Harness { action: HarnessAction::SignInRetry {} }, None);
-    wait(&mut s, t, 2);
+    let t = wait_until(&mut s, t, "the sign-in task", has_box);
     let mine = s.signin().unwrap().box_id().clone().expect("it made its own");
     assert_ne!(mine, id, "the other desktop's task was not adopted");
     assert!(s.ledger.has(&address, &mine, crate::ledger::Purpose::Signin));
     // Pointed at a box that isn't recorded, Cancel leaves it alone.
     s.ledger.forget(&address, &mine);
     apply(&mut s, Action::Harness { action: HarnessAction::SignInCancel {} }, None);
-    wait(&mut s, t, 4);
+    // Cancel ends the flow at once; the computer's list is read again after.
+    let listed = |s: &State| ended(s) && [&id, &mine].iter().all(|b| s.host("demo").unwrap().find(b).is_some());
+    wait_until(&mut s, t, "the sign-in to be cancelled and both tasks listed", listed);
     assert!(s.signin().is_none());
     for b in [&id, &mine] {
         let found = s.host("demo").unwrap().find(b);
@@ -429,7 +457,7 @@ fn a_sign_in_box_made_across_a_reconnect_is_recorded_and_kept() {
     apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
     // The answer is still on its way when the computer reconnects.
     *s.hosts[0].generation_mut() += 1;
-    let t = wait(&mut s, 100.0, 2);
+    let t = wait_until(&mut s, 100.0, "the sign-in task", has_box);
     let id = s.signin().unwrap().box_id().clone().expect("the task it made is the flow's");
     let address = s.host("demo").unwrap().server_key();
     assert!(s.ledger.has(&address, &id, crate::ledger::Purpose::Signin), "recorded as this desktop's");
@@ -476,18 +504,18 @@ fn an_earlier_unfinished_sign_in_box_is_neither_adopted_by_try_again_nor_purged_
     // That flow ended without removing its box (the app quit); a new one begins.
     s.harness.abandon_signin();
     apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
-    let t = wait(&mut s, t, 2);
+    let t = wait_until(&mut s, t, "the new sign-in task", has_box);
     let mine = s.signin().unwrap().box_id().clone().expect("it made its own");
     assert_ne!(mine, left);
     // Its own answer is lost; Try again must not take the earlier flow's box instead.
     s.harness.signin_mut().unwrap().lose_the_box();
     s.ledger.forget(&address, &mine);
     apply(&mut s, Action::Harness { action: HarnessAction::SignInRetry {} }, None);
-    let t = wait(&mut s, t, 2);
+    let t = wait_until(&mut s, t, "the sign-in task", has_box);
     let now = s.signin().unwrap().box_id().clone().expect("a task");
     assert_ne!(now, left, "the earlier flow's task was not adopted");
     apply(&mut s, Action::Harness { action: HarnessAction::SignInCancel {} }, None);
-    wait(&mut s, t, 4);
+    wait_until(&mut s, t, "the sign-in to be cancelled", ended);
     assert!(s.host("demo").unwrap().find(&left).is_some_and(|b| !b.is_archived()), "and Cancel left it alone");
 }
 
