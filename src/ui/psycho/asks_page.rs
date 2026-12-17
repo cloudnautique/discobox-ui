@@ -9,7 +9,6 @@ use super::review::{self, ReviewModel, ReviewPicker, ReviewToggle};
 use crate::app::{Host, State};
 use crate::features::approvals::{Key, WHO_LIMIT, clip};
 use crate::features::needs_you::{BOX, BoxNeed, Entry, Group, box_need};
-use crate::features::shell::Page;
 use crate::model::Sandbox;
 use serde::{Deserialize, Serialize};
 
@@ -66,6 +65,8 @@ pub struct AskGroup {
 pub enum Ask {
     /// A request being reviewed.
     Review { review: std::boxed::Box<ReviewModel> },
+    /// GitHub setup, opened from the request's review, in its place.
+    Setup { setup: std::boxed::Box<super::review_setup::SetupModel> },
     /// A request with no review open (its connection changed, or a card is answering it), or the
     /// agent's proposal: Home's card.
     Request { card: std::boxed::Box<NeedCard> },
@@ -152,6 +153,13 @@ pub enum AsksAction {
     Reload {},
     /// *GitHub accounts…*: Settings ▸ Credentials.
     GithubAccounts {},
+    /// *Connect GitHub*, *Connect a bot login*, *Reconnect* or *Add a token* in the credential
+    /// list: the setup in the review's place.
+    Setup { start: crate::features::github::in_review::SetupStart },
+    /// A press inside that setup: Settings' own actions.
+    Identity { action: crate::features::github::accounts::IdentityAction },
+    /// *Back to it*, *Back to the request*, and (`cancel`) the setup's *Cancel*.
+    LeaveSetup { cancel: bool },
     /// *Back to …*: where the page was opened from.
     Back {},
     /// *Refresh*: every computer's requests, read again.
@@ -216,6 +224,9 @@ pub fn apply(s: &mut State, action: AsksAction, tx: Option<&mut rune::Tx>) {
         }
         AsksAction::Back {} => s.back_from_needs_you(),
         AsksAction::Refresh {} => s.refresh_approvals(),
+        AsksAction::Setup { start } => s.open_github_setup(start),
+        AsksAction::Identity { action } => s.act_github_setup(action),
+        AsksAction::LeaveSetup { cancel } => s.leave_github_setup(cancel),
         AsksAction::GithubAccounts {} => {
             if s.approvals.review().is_some() {
                 crate::settings::open(s, Some(crate::settings::Tab::Credentials));
@@ -234,6 +245,15 @@ pub fn key(s: &mut State, ev: &rune::KeyEvent, focused: Option<&str>, text_focus
     let Some(r) = reviewing(s) else { return false };
     // ⇧↩, ⌘↩ and the like are a field's own (a new line, a shortcut), never an answer.
     if ev.mods != rune::Mods::default() {
+        return false;
+    }
+    // The GitHub setup in the review's place: Esc goes back to the request, keeping the setup;
+    // Enter in its fields is theirs and answers nothing.
+    if s.github_setup.open() == Some(&r.item().key) {
+        if ev.key == rune::Key::Escape && (!text_focused || focused.is_some_and(|k| k.starts_with("github-"))) {
+            s.leave_github_setup(false);
+            return true;
+        }
         return false;
     }
     let inside = focused.is_some_and(|k| k.starts_with("review-"));
@@ -257,14 +277,12 @@ pub fn key(s: &mut State, ev: &rune::KeyEvent, focused: Option<&str>, text_focus
 
 /// The request being reviewed on the page, when the page shows it.
 pub fn reviewing(s: &State) -> Option<&crate::features::approvals::Review> {
-    let review = s.approvals.review().as_ref()?;
-    let shows = shown(s) && s.approvals.inline().is_none() && s.needs_you.selected() == Some(&review.item().key);
-    shows.then_some(review)
+    s.needs_you_reviewing()
 }
 
 /// The page is showing.
 pub fn shown(s: &State) -> bool {
-    s.shell.page() == Page::NeedsYou && s.selected_box().is_none()
+    s.needs_you_shown()
 }
 
 /// *22 min*: how long something has waited, without *ago*.
@@ -359,6 +377,12 @@ fn group(s: &State, g: &Group, selected: Option<&Key>, several: bool, wall: f64)
 /// The selected item for the right side, or what became of it.
 fn selected(s: &State, groups: &[Group], wall: f64) -> (Option<Ask>, Option<Gone>) {
     let Some(key) = s.needs_you.selected() else { return (None, None) };
+    // The GitHub setup opened from this request stays, answered elsewhere or not: it can finish.
+    if let Some(r) = reviewing(s).filter(|r| s.github_setup.open() == Some(&r.item().key)) {
+        let avatar = review::model(s, r).avatar;
+        let setup = super::review_setup::model(s, r, avatar, s.animates_lights(false));
+        return (Some(Ask::Setup { setup: setup.into() }), None);
+    }
     let Some(entry) = groups.iter().flat_map(|g| &g.entries).find(|e| e.key == *key) else {
         return (None, gone(s, key));
     };

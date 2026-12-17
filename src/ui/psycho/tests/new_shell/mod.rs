@@ -315,6 +315,7 @@ mod recognise;
 mod review;
 mod review_checklist;
 mod review_credentials;
+mod review_github_setup;
 mod review_safety;
 mod sidebar;
 mod sidebar_build;

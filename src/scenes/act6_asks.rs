@@ -9,7 +9,28 @@ pub(super) const SCENES: Scenes<State> = &[
     ("review-options", review_options),
     ("review-narrow", review_narrow),
     ("review-credential", review_credential),
+    ("review-github-setup", review_github_setup),
 ];
+
+/// *Connect GitHub* on web-manager's request with no App that can sign in (board 29): the App's
+/// setup in the review's place, owned by acme as the request needs.
+fn review_github_setup(s: &mut State) {
+    review_credential(s);
+    s.prefs.github_apps = vec![crate::prefs::GithubApp {
+        client_id: "Iv23old".into(),
+        slug: "discobox-old".into(),
+        name: "discobox-old".into(),
+        stage: "ready".into(),
+        missing: true,
+        ..Default::default()
+    }];
+    s.jobs.set_inline(true);
+    s.open_github_setup(crate::features::github::in_review::SetupStart::Connect { bot: false });
+    // The name a person would see, not this machine's user's.
+    s.github_setup.form.app_name = rune::TextEdit::new("discobox-acme");
+    hold(s, 0.0, 2);
+    s.jobs.set_inline(false);
+}
 
 /// web-manager's GitHub request reviewed on the Needs you page (board 28): two logins reach all
 /// it asks for, so none is chosen; one sign-in ended; a token reaches acme/web only.
@@ -113,4 +134,32 @@ pub(crate) fn add_asks_lab(s: &mut State) {
     let server = s.host("lab").expect("the lab").server_key();
     s.ledger.record(&server, "demo-manager", Purpose::Manager);
     s.jobs.set_inline(false);
+}
+
+/// The demo's credential choice from a client that says it is a computer, so the GitHub setup
+/// writes preferences as on a real one. It reaches no server and no GitHub (the tests).
+#[cfg(test)]
+pub(crate) fn posing_as_computer(s: &mut State) {
+    let client = DemoClient::new(false).with_credential_choice().posing_as_computer();
+    *s.hosts[0].client_mut() = Arc::new(client);
+}
+
+/// The demo computer's requests, each read again (`ApprovalContext`) as asking for somewhere else
+/// than the list said (the tests).
+#[cfg(test)]
+pub(crate) fn request_moves_when_read_again(s: &mut State) {
+    struct Moved(Arc<dyn crate::client::Client>);
+    impl crate::client::Client for Moved {
+        fn perform(&self, request: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
+            let body = self.0.perform(request)?;
+            if request.operation != crate::client::Operation::ApprovalContext {
+                return Ok(body);
+            }
+            let mut v: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+            v["request"]["use"] = serde_json::json!({"routes": ["GET api.github.com/repos/other/place/**"]});
+            Ok(serde_json::to_vec(&v).unwrap_or(body))
+        }
+    }
+    let inner = s.hosts[0].transport().clone();
+    *s.hosts[0].client_mut() = Arc::new(Moved(inner));
 }

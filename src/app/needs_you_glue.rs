@@ -8,6 +8,20 @@ use crate::features::needs_you::{self, Entry, Group, Origin};
 use crate::features::shell::Page;
 
 impl State {
+    /// The Needs you page is showing.
+    pub fn needs_you_shown(&self) -> bool {
+        self.shell.page() == Page::NeedsYou && self.selected_box().is_none()
+    }
+
+    /// The request being reviewed on the Needs you page, when the page shows it.
+    pub fn needs_you_reviewing(&self) -> Option<&crate::features::approvals::Review> {
+        let review = self.approvals.review().as_ref()?;
+        let shows = self.needs_you_shown()
+            && self.approvals.inline().is_none()
+            && self.needs_you.selected() == Some(&review.item().key);
+        shows.then_some(review)
+    }
+
     /// Everything that waits on the person, grouped and in the page's order: requests, the agent's
     /// proposal, and boxes with a problem or waiting for input. Every connected computer counts,
     /// whatever the sidebar is scoped to.

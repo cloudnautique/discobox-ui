@@ -1,8 +1,10 @@
-//! Settings ▸ Credentials' GitHub section, drawn by `psycho/settings/github.tsx`.
+//! The GitHub setup, drawn by `psycho/settings/github.tsx`: in Settings ▸ Credentials, and in a
+//! review on the Needs you page (`model_of`).
 
-use crate::features::github::accounts::{Accounts, Flow, Kind, Setup, Status};
+use crate::features::github::accounts::{Accounts, Flow, Form, Kind, Setup, Status};
 use crate::prefs::GithubApp;
 use crate::settings::Settings;
+use crate::settings_catalog::Project;
 use serde::Serialize;
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -219,24 +221,24 @@ fn app_row(ids: &Accounts, a: &GithubApp) -> AppRow {
 }
 
 /// The existing-App form's problems for what has been typed: an untouched (empty) field says nothing.
-fn existing_problems(w: &Settings) -> ExistingProblems {
+fn existing_problems(w: &SetupView) -> ExistingProblems {
     if !w.github.using_existing() {
         return ExistingProblems::default();
     }
     let host = crate::features::github::app::Endpoints::from_env();
-    let owner = w.github_existing_org.then_some(w.github_existing_owner.text.as_str());
+    let owner = w.github_form.existing_org.then_some(w.github_form.existing_owner.text.as_str());
     let found = crate::features::github::app::existing_problems(
-        &w.github_existing_url.text,
-        &w.github_existing_id.text,
+        &w.github_form.existing_url.text,
+        &w.github_form.existing_id.text,
         owner,
         host.web_host(),
     );
     let said =
         |text: &str, problem: Option<&'static str>| problem.filter(|_| !text.trim().is_empty()).map(str::to_owned);
     ExistingProblems {
-        address: said(&w.github_existing_url.text, found.address),
-        client_id: said(&w.github_existing_id.text, found.client_id),
-        owner: if w.github_existing_org { said(&w.github_existing_owner.text, found.owner) } else { None },
+        address: said(&w.github_form.existing_url.text, found.address),
+        client_id: said(&w.github_form.existing_id.text, found.client_id),
+        owner: if w.github_form.existing_org { said(&w.github_form.existing_owner.text, found.owner) } else { None },
     }
 }
 
@@ -248,8 +250,8 @@ struct ExistingProblems {
 }
 
 /// The card's owner as the person typed it: empty or their own login is themselves.
-fn card_owner(w: &Settings) -> String {
-    let typed = w.github_app_owner.text.trim();
+fn card_owner(w: &SetupView) -> String {
+    let typed = w.github_form.app_owner.text.trim();
     if let Some(app) = w.github.app().as_ref().filter(|_| w.github.setup() != Setup::Start) {
         return app.owner.clone();
     }
@@ -257,14 +259,14 @@ fn card_owner(w: &Settings) -> String {
     if own { String::new() } else { typed.to_owned() }
 }
 
-fn card_public(w: &Settings) -> bool {
+fn card_public(w: &SetupView) -> bool {
     match w.github.app().as_ref().filter(|_| w.github.setup() != Setup::Start) {
         Some(app) => app.public,
-        None => w.github_app_public,
+        None => w.github_form.app_public,
     }
 }
 
-fn card_install(w: &Settings) -> String {
+fn card_install(w: &SetupView) -> String {
     if card_public(w) {
         return "Any account can install it.".into();
     }
@@ -279,7 +281,7 @@ fn card_install(w: &Settings) -> String {
 
 /// A private app owned by your own account can't be installed on an org; warn when logins here
 /// reach one.
-fn card_warn(w: &Settings) -> bool {
+fn card_warn(w: &SetupView) -> bool {
     let own: Vec<&str> =
         w.github.accounts().iter().filter(|a| a.kind == Kind::User).map(|a| a.login.as_str()).collect();
     let org = w
@@ -292,7 +294,26 @@ fn card_warn(w: &Settings) -> bool {
     !card_public(w) && card_owner(w).is_empty() && org
 }
 
+/// What the GitHub setup is drawn from, wherever it is shown: Settings ▸ Credentials, or a review
+/// on the Needs you page. Each keeps its own logins and drafts.
+pub struct SetupView<'a> {
+    pub github: &'a Accounts,
+    pub github_form: &'a Form,
+    pub project: Option<&'a Project>,
+}
+
+impl SetupView<'_> {
+    fn catalog_project(&self) -> Option<&Project> {
+        self.project
+    }
+}
+
+/// Settings ▸ Credentials' GitHub section.
 pub fn model(w: &Settings, animate: bool) -> GithubModel {
+    model_of(&SetupView { github: &w.github, github_form: &w.github_form, project: w.catalog_project() }, animate)
+}
+
+pub fn model_of(w: &SetupView, animate: bool) -> GithubModel {
     let ids = &w.github;
     let demo = w.catalog_project().is_some_and(|p| p.client.is_demo());
     // Rows read from another computer are never shown, so none can be acted on.
@@ -423,13 +444,13 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
         existing_address_problem: existing.address,
         existing_id_problem: existing.client_id,
         existing_owner_problem: existing.owner,
-        existing_org: w.github_existing_org,
+        existing_org: w.github_form.existing_org,
         existing_checklist: crate::features::github::app::checklist(),
         card_name: ids.app().as_ref().map(|a| a.name.clone()).unwrap_or_default(),
         card_install: card_install(w),
         card_public: card_public(w),
-        card_admin: w.github_app_admin,
-        card_permissions: crate::features::github::app::permission_words(w.github_app_admin),
+        card_admin: w.github_form.app_admin,
+        card_permissions: crate::features::github::app::permission_words(w.github_form.app_admin),
         card_warn: card_warn(w),
         can_close: !ids.apps().is_empty(),
         apps: ids.apps().iter().map(app_row).collect(),
@@ -442,19 +463,28 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
         busy: ids.busy().map(str::to_owned),
         token_form: ids.token_form(),
         token_bind: if ids.token_form() {
-            crate::ui::bound::suffix(&[&w.github_scope.text, &crate::ui::bound::secret_part(&w.github_token.text)])
+            crate::ui::bound::suffix(&[
+                &w.github_form.scope.text,
+                &crate::ui::bound::secret_part(&w.github_form.token.text),
+            ])
         } else {
             String::new()
         },
         setup_bind: crate::ui::bound::suffix(&[
             app,
-            &format!("{}{}{}{}", ids.using_existing(), w.github_existing_org, card_public(w), w.github_app_admin),
+            &format!(
+                "{}{}{}{}",
+                ids.using_existing(),
+                w.github_form.existing_org,
+                card_public(w),
+                w.github_form.app_admin
+            ),
             &ids.app().as_ref().map(|a| a.client_id.clone()).unwrap_or_default(),
-            &w.github_app_name.text,
-            &w.github_app_owner.text,
-            &w.github_existing_url.text,
-            &w.github_existing_id.text,
-            &w.github_existing_owner.text,
+            &w.github_form.app_name.text,
+            &w.github_form.app_owner.text,
+            &w.github_form.existing_url.text,
+            &w.github_form.existing_id.text,
+            &w.github_form.existing_owner.text,
             &card_install(w),
         ]),
         error: ids.error().map(str::to_owned),

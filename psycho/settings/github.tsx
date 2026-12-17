@@ -3,7 +3,7 @@
 // signed in, so boxes keep working with this app closed.
 import { sendSettings } from "../send";
 import type { Child } from "@rune/ui";
-import type { AccountRow, AppRow, CatalogPage, FlowModel, GithubModel } from "../model";
+import type { AccountRow, AppRow, CatalogPage, FlowModel, GithubModel, IdentityAction } from "../model";
 import { CALLOUT_SEMIBOLD, CAPTION, HEADLINE } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Section } from "../kit/cards";
@@ -15,7 +15,11 @@ const INTRO =
   "The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so tasks keep working with this app closed.";
 const FORGETS = "This forgets the app here. If it still exists on GitHub, delete it there too.";
 
-function AppSetup({ m }: { m: GithubModel }) {
+/** Settings' own actions, or the same sent through a review (`psycho/asks/setup.tsx`). */
+export type Act = (action: IdentityAction) => void;
+
+/** The App's three steps: Settings ▸ Credentials', and a review's (SPEC §5). */
+export function AppSetup({ m, act }: { m: GithubModel; act: Act }) {
   const at = m.app === "start" ? 1 : m.app === "device" ? 2 : 3;
   const busy = m.busy !== undefined;
   return (
@@ -36,22 +40,22 @@ function AppSetup({ m }: { m: GithubModel }) {
             {m.existingIdProblem !== undefined ? <text {...CAPTION} color="accent" wrap>{m.existingIdProblem}</text> : <text {...CAPTION} color="text-tertiary" wrap>On the App’s settings page, under “About”. It starts with Iv1. or Iv23.</text>}
             <text {...CAPTION}>Owner</text>
             <row gap={8} align="center">
-              <switch name="github-existing-org" on={m.existingOrg} label="Owned by an organisation" onToggle={() => sendSettings.identity({ op: "toggleExistingOrg" })} />
+              <switch name="github-existing-org" on={m.existingOrg} label="Owned by an organisation" onToggle={() => act({ op: "toggleExistingOrg" })} />
               <text {...CAPTION}>{m.existingOrg ? "An organisation owns it" : "My account owns it"}</text>
             </row>
             {m.existingOrg && at === 1 && <slot name="github-existing-owner" />}
             {m.existingOwnerProblem !== undefined && <text {...CAPTION} color="accent" wrap>{m.existingOwnerProblem}</text>}
             <text {...CAPTION}>Who can install it</text>
             <row gap={8} align="center">
-              <switch name="github-existing-public" on={m.cardPublic} label="Any account can install it" onToggle={() => sendSettings.identity({ op: "togglePublic" })} />
+              <switch name="github-existing-public" on={m.cardPublic} label="Any account can install it" onToggle={() => act({ op: "togglePublic" })} />
               <text {...CAPTION}>{m.cardPublic ? "Any account" : "Only the owner"}</text>
             </row>
             <text {...CAPTION}>A hand-made App needs:</text>
             {m.existingChecklist.map((line) => <text {...CAPTION} color="text-tertiary" wrap>{`• ${line}`}</text>)}
             <row gap={10} align="center">
-              <Button key={`app-existing-add${m.setupBind}`} title="Add this app" variant="prominent" disabled={busy} onPress={() => sendSettings.identity({ op: "addExisting" })} />
-              <Button key="app-existing-back" title="Create a new app instead" onPress={() => sendSettings.identity({ op: "useExisting" })} />
-              {m.canClose && <Button key="app-close-existing" title="Cancel" onPress={() => sendSettings.identity({ op: "closeCard" })} />}
+              <Button key={`app-existing-add${m.setupBind}`} title="Add this app" variant="prominent" disabled={busy} onPress={() => act({ op: "addExisting" })} />
+              <Button key="app-existing-back" title="Create a new app instead" onPress={() => act({ op: "useExisting" })} />
+              {m.canClose && <Button key="app-close-existing" title="Cancel" onPress={() => act({ op: "closeCard" })} />}
               {busy && at === 1 && <text {...CAPTION}>{m.busy}</text>}
             </row>
           </col>
@@ -67,31 +71,31 @@ function AppSetup({ m }: { m: GithubModel }) {
           <text {...CAPTION} wrap>{m.cardInstall}</text>
           {at === 1 && (
             <row gap={8} align="center">
-              <switch name="github-app-public" on={m.cardPublic} label="Let other accounts install it" onToggle={() => sendSettings.identity({ op: "togglePublic" })} />
+              <switch name="github-app-public" on={m.cardPublic} label="Let other accounts install it" onToggle={() => act({ op: "togglePublic" })} />
               <text {...CAPTION}>Let other accounts install it</text>
             </row>
           )}
           {at === 1 && (
             <row gap={8} align="center">
-              <switch name="github-app-admin" on={m.cardAdmin} label="Let it create repositories and forks" onToggle={() => sendSettings.identity({ op: "toggleAdmin" })} />
+              <switch name="github-app-admin" on={m.cardAdmin} label="Let it create repositories and forks" onToggle={() => act({ op: "toggleAdmin" })} />
               <text {...CAPTION}>Let it create repositories and forks</text>
             </row>
           )}
           {m.cardWarn && <text {...CAPTION} color="accent" wrap>A private app can only be installed on its owner. Create one owned by the org.</text>}
           <row gap={10} align="center">
-            <Button key={`app-create${m.setupBind}`} title="Create on GitHub" variant="prominent" disabled={busy} onPress={() => sendSettings.identity({ op: "appStep" })} />
-            {m.canClose && <Button key="app-close" title="Cancel" onPress={() => sendSettings.identity({ op: "closeCard" })} />}
+            <Button key={`app-create${m.setupBind}`} title="Create on GitHub" variant="prominent" disabled={busy} onPress={() => act({ op: "appStep" })} />
+            {m.canClose && <Button key="app-close" title="Cancel" onPress={() => act({ op: "closeCard" })} />}
             {busy && at === 1 && <text {...CAPTION}>{m.busy}</text>}
           </row>
-            {at === 1 && <Button key="app-use-existing" title="Use an existing app" onPress={() => sendSettings.identity({ op: "useExisting" })} />}
+            {at === 1 && <Button key="app-use-existing" title="Use an existing app" onPress={() => act({ op: "useExisting" })} />}
           </col>
         )}
       </SetupStep>
       <SetupStep number={2} current={at} title="Turn on Device Flow, and expiring tokens">
         <text {...CAPTION} wrap>On the app’s settings page on GitHub, tick “Enable Device Flow” and make sure “Expire user authorization tokens” is ticked, then save. GitHub can’t switch these on for us.</text>
         <row gap={8} align="center">
-          <Button key="app-open-settings" title="Open the app’s settings" variant="prominent" onPress={() => sendSettings.identity({ op: "openSettings" })} />
-          <Button key={`app-check-device${m.setupBind}`} title="Check it" disabled={busy} onPress={() => sendSettings.identity({ op: "appStep" })} />
+          <Button key="app-open-settings" title="Open the app’s settings" variant="prominent" onPress={() => act({ op: "openSettings" })} />
+          <Button key={`app-check-device${m.setupBind}`} title="Check it" disabled={busy} onPress={() => act({ op: "appStep" })} />
           {busy && at === 2 && <text {...CAPTION}>{m.busy}</text>}
         </row>
         <text {...CAPTION} color="text-tertiary" wrap>Check it asks GitHub for a sign-in code. If Device Flow is still off, it says so here. If the app is gone from GitHub, it says that too.</text>
@@ -100,13 +104,13 @@ function AppSetup({ m }: { m: GithubModel }) {
         <text {...CAPTION} wrap>{m.cardPublic ? "Install the app on your own account and on each org whose repositories it should reach. An org owner has to approve it." : `${m.cardInstall} Install it there, and nowhere else: an app that isn’t public can’t be installed on another account.`}</text>
         {m.cardWarn && <text {...CAPTION} color="accent" wrap>A private app can only be installed on its owner. Create one owned by the org.</text>}
         <row gap={8}>
-          <Button key="app-install" title="Open the install page" variant="prominent" onPress={() => sendSettings.identity({ op: "openInstall" })} />
-          <Button key={`app-installed${m.setupBind}`} title="I’ve installed it" onPress={() => sendSettings.identity({ op: "appStep" })} />
+          <Button key="app-install" title="Open the install page" variant="prominent" onPress={() => act({ op: "openInstall" })} />
+          <Button key={`app-installed${m.setupBind}`} title="I’ve installed it" onPress={() => act({ op: "appStep" })} />
         </row>
       </SetupStep>
       {at > 1 && (
         <row w="full" gap={10} align="center">
-          <Button key={`app-start-over${m.setupBind}`} title="Start over" onPress={() => sendSettings.identity({ op: "startOver" })} />
+          <Button key={`app-start-over${m.setupBind}`} title="Start over" onPress={() => act({ op: "startOver" })} />
           <text {...CAPTION} color="text-tertiary" wrap grow={1}>{FORGETS}</text>
         </row>
       )}
@@ -165,13 +169,13 @@ function Account({ a }: { a: AccountRow }) {
   );
 }
 
-function Device({ f, m }: { f: FlowModel; m: GithubModel }) {
+export function Device({ f, m, act }: { f: FlowModel; m: GithubModel; act: Act }) {
   if (f.stage === "connected") {
     return (
       <col w="full" pad={14} gap={8} radius={8} fill="canvas" border="border" borderWidth={1}>
         <row gap={8} align="center"><Dot size={7} radius={4} color="success" /><text {...HEADLINE}>{`Connected as ${f.login ?? ""}`}</text></row>
         <text {...CAPTION} wrap>The computer keeps this signed in. Give it to a task or a manager when you approve its access.</text>
-        <row><Button key="flow-done" title="Done" variant="prominent" onPress={() => sendSettings.identity({ op: "cancel" })} /></row>
+        <row><Button key="flow-done" title="Done" variant="prominent" onPress={() => act({ op: "cancel" })} /></row>
       </col>
     );
   }
@@ -186,10 +190,10 @@ function Device({ f, m }: { f: FlowModel; m: GithubModel }) {
               <text {...CALLOUT_SEMIBOLD} noWrap truncate>{a.name}</text>
               <text {...CAPTION} noWrap>{`Owner: ${a.owner}`}</text>
             </col>
-            <Button key={`choose-with-${a.clientId}${f.bind}`} title="Sign in with this app" variant="prominent" onPress={() => sendSettings.identity({ op: "connectWith", clientId: a.clientId, bot: f.bot, again: f.again ?? null, scope: f.scope, login: f.login ?? "", question: f.question })} />
+            <Button key={`choose-with-${a.clientId}${f.bind}`} title="Sign in with this app" variant="prominent" onPress={() => act({ op: "connectWith", clientId: a.clientId, bot: f.bot, again: f.again ?? null, scope: f.scope, login: f.login ?? "", question: f.question })} />
           </row>
         ))}
-        <row><Button key="choose-cancel" title="Cancel" onPress={() => sendSettings.identity({ op: "cancel" })} /></row>
+        <row><Button key="choose-cancel" title="Cancel" onPress={() => act({ op: "cancel" })} /></row>
       </col>
     );
   }
@@ -205,21 +209,21 @@ function Device({ f, m }: { f: FlowModel; m: GithubModel }) {
         <row h={38} px={14} center radius={6} fill="surface" border="border" borderWidth={1}>
           <text size={20} weight={600} mono color="text" selectable>{f.code === "" ? "…" : f.code}</text>
         </row>
-        <Button key="flow-open" title="Open github.com/login/device" variant={!f.opened ? "prominent" : "compact"} disabled={f.code === ""} onPress={() => sendSettings.identity({ op: "openDevice" })} />
+        <Button key="flow-open" title="Open github.com/login/device" variant={!f.opened ? "prominent" : "compact"} disabled={f.code === ""} onPress={() => act({ op: "openDevice" })} />
       </row>
       <row gap={8} align="center">
         <statusLight light="on" working animate={m.animate} />
         <text {...CAPTION}>{f.code === "" ? "Asking GitHub for a code…" : f.opened ? "Waiting for you to approve on GitHub…" : "The code works for 15 minutes."}</text>
       </row>
       <row gap={8} align="center">
-        {m.demo && <Button key="flow-simulate" title="Simulate approve" help="Demo only: stands in for approving on github.com" onPress={() => sendSettings.identity({ op: "approve" })} />}
-        <Button key="flow-cancel" title="Cancel" onPress={() => sendSettings.identity({ op: "cancel" })} />
+        {m.demo && <Button key="flow-simulate" title="Simulate approve" help="Demo only: stands in for approving on github.com" onPress={() => act({ op: "approve" })} />}
+        <Button key="flow-cancel" title="Cancel" onPress={() => act({ op: "cancel" })} />
       </row>
     </col>
   );
 }
 
-function TokenForm({ bind }: { bind: string }) {
+export function TokenForm({ bind, act }: { bind: string; act: Act }) {
   return (
     <col w="full" pad={14} gap={9} radius={8} fill="canvas" border="border" borderWidth={1}>
       <text {...HEADLINE}>Add a token</text>
@@ -229,8 +233,8 @@ function TokenForm({ bind }: { bind: string }) {
       <text {...CAPTION}>Where it may be used: an owner such as acme, or one repository such as acme/web</text>
       <slot name="github-scope" />
       <row gap={8}>
-        <Button key={`token-save${bind}`} title="Save token" variant="prominent" onPress={() => sendSettings.identity({ op: "saveToken" })} />
-        <Button key="token-cancel" title="Cancel" onPress={() => sendSettings.identity({ op: "cancel" })} />
+        <Button key={`token-save${bind}`} title="Save token" variant="prominent" onPress={() => act({ op: "saveToken" })} />
+        <Button key="token-cancel" title="Cancel" onPress={() => act({ op: "cancel" })} />
       </row>
     </col>
   );
@@ -243,7 +247,7 @@ export function github(m: GithubModel, c: CatalogPage): Child[] {
       <text {...CAPTION} wrap>{INTRO}</text>
     </col>,
   ];
-  if (m.app !== "closed") out.push(<AppSetup m={m} />);
+  if (m.app !== "closed") out.push(<AppSetup m={m} act={sendSettings.identity} />);
   if (m.apps.length > 0) {
     out.push(
       <row w="full" gap={8} align="center">
@@ -277,8 +281,8 @@ export function github(m: GithubModel, c: CatalogPage): Child[] {
       <Button key="add-token" title="Add a token" disabled={!c.connected} onPress={() => sendSettings.identity({ op: "tokenForm" })} />
     </row>,
   );
-  if (m.flow !== undefined) out.push(<Device f={m.flow} m={m} />);
-  if (m.tokenForm) out.push(<TokenForm bind={m.tokenBind} />);
+  if (m.flow !== undefined) out.push(<Device f={m.flow} m={m} act={sendSettings.identity} />);
+  if (m.tokenForm) out.push(<TokenForm bind={m.tokenBind} act={sendSettings.identity} />);
   out.push(
     <Section variant="grouped" rows={m.accounts.length > 0 ? m.accounts.map((a) => <Account a={a} />) : [<Note variant="form">{"No GitHub accounts yet. Connect one to give tasks access as you, or as a bot."}</Note>]} />,
   );

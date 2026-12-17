@@ -40,6 +40,9 @@ pub struct Review {
     /// the id and name of the credential it said it would use, when it named one. The answer is
     /// made only if the request as read again, and the credential chosen, are still exactly these.
     pub(super) shown: Option<(String, Option<(String, String)>)>,
+    /// A login just connected for this request (`Approvals::reload_preferring`): the id of the
+    /// secret it was saved as. The next context chooses it, if it may be chosen unasked.
+    pub(super) prefer: Option<String>,
 }
 
 /// A token typed into a review is wiped from memory with it: a review set aside, answered, or left
@@ -285,6 +288,7 @@ impl Review {
             list_open: true,
             auto: false,
             shown: None,
+            prefer: None,
             item,
         }
     }
@@ -304,11 +308,17 @@ impl Review {
         self.secrets().find(|secret| !self.secret_id.is_empty() && secret["id"] == self.secret_id)
     }
 
+    /// The secret a just-connected login was saved as, by the id the server gave it, when the
+    /// context lists it. Never by name: another secret may have the name.
+    pub fn preferred_secret(&self, id: &str) -> Option<&Value> {
+        self.secrets().find(|s| !id.is_empty() && s["id"].as_str() == Some(id))
+    }
+
     /// The one credential the review chooses for the person (SPEC §5, board 28); with none or
     /// several it is `None`, and the person chooses from the list. Only one of the request's own
-    /// kind (`wellKnownId`) that reaches everything asked for, still signs in (the server hasn't refused
-    /// it), and whose App still
-    /// exists; and for GitHub, only one sent nowhere but GitHub (sec:t57, L6), as Allow once holds.
+    /// kind (`wellKnownId`) that reaches everything asked for, still signs in (the server hasn't
+    /// refused it), and whose App still exists; and for GitHub, only one sent nowhere but GitHub
+    /// (sec:t57, L6), as Allow once holds.
     pub(super) fn matching_secret(&self, prefs: &crate::prefs::Prefs) -> Option<&Value> {
         let mut matches = self.secrets().filter(|secret| self.preselectable(secret, prefs));
         let only = matches.next()?;
@@ -321,11 +331,20 @@ impl Review {
             return false;
         };
         secret["wellKnownId"] == well_known
-            && self.item.secret_covers(secret)
-            && (well_known != "github" || self.item.secret_fits(secret))
+            && self.fits_unasked(secret)
+            && !needs_new_app(secret, &self.item.key.host, prefs)
+    }
+
+    /// Whether `secret` may be chosen without the person choosing it, whatever its kind: a login
+    /// just connected from this review is held to this (it came through an App that works). It
+    /// reaches everything asked for and still signs in; for a GitHub request, it is also sent
+    /// nowhere else.
+    pub fn fits_unasked(&self, secret: &Value) -> bool {
+        let github = self.item.data["wellKnownId"] == "github";
+        self.item.secret_covers(secret)
+            && (!github || self.item.secret_fits(secret))
             && !signed_out(secret)
             && !self.refused(secret)
-            && !needs_new_app(secret, &self.item.key.host, prefs)
     }
 
     /// The credential list is open (it closes once one is chosen).

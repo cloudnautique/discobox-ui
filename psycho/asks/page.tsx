@@ -14,6 +14,7 @@ import { Hairline, SelectableRow } from "../kit/rows";
 import { Avatar } from "../kit/avatar";
 import { NeedCardView } from "./request";
 import { ReviewView } from "./review";
+import { SetupView } from "./setup";
 
 /** The left side's width (SPEC §4). */
 const LIST_WIDTH = 430;
@@ -126,6 +127,7 @@ function Selected({ m }: { m: AsksModel }) {
     );
   }
   if (a.is === "review") return <ReviewView r={a.review} />;
+  if (a.is === "setup") return <SetupView s={a.setup} />;
   return (
     <col w="full" gap={12}>
       {interrupted}

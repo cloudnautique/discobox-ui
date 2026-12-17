@@ -14,14 +14,18 @@ use crate::settings_catalog::Project;
 use serde_json::Value;
 use std::time::Duration;
 
+mod act;
 mod existing;
 mod flow;
+mod form;
 mod manage;
 mod secrets;
 #[cfg(test)]
 mod tests;
 mod update;
 
+pub use act::{IdentityAction, act};
+pub use form::Form;
 pub use manage::app_through;
 pub use secrets::{account_of, is_github_account, is_github_host, is_github_secret, reaches_github, valid_scope};
 use secrets::{accounts_of, demo_apps, read_job, secret_routes, secret_value, sign_in, token_routes};
@@ -231,6 +235,13 @@ pub struct Aftermath {
     new_saved: bool,
 }
 
+impl Aftermath {
+    /// The id of the secret the login was saved as, once the server said.
+    pub fn secret_id(&self) -> Option<&str> {
+        self.secret_id.as_deref()
+    }
+}
+
 pub enum Update {
     /// Every setup or sign-in attempt has a number; an update from one that was cancelled or
     /// replaced is dropped (the queue can still hold it after its task is aborted).
@@ -371,6 +382,11 @@ impl Accounts {
     pub fn toggle_token_form(&mut self) {
         self.error = None;
         self.token_form = !self.token_form;
+    }
+
+    /// Says `line` where the setup says what went wrong.
+    pub fn tell(&mut self, line: String) {
+        self.error = Some(line);
     }
 
     /// A saved App to show (the `--snap` scenes).

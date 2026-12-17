@@ -63,7 +63,7 @@ impl Approvals {
         const CHANGED: &str = "The request changed. Open Review.";
         // The request has been read again: it must be what the card showed.
         if review.error.is_none()
-            && review.shown.as_ref().is_some_and(|(request, _)| *request != review.item.as_shown())
+            && (review.changed || review.shown.as_ref().is_some_and(|(request, _)| *request != review.item.as_shown()))
         {
             review.error = Some(CHANGED.into());
         }

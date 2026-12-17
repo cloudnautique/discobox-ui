@@ -16,6 +16,7 @@ mod desktop_glue;
 mod details_glue;
 
 mod extras_glue;
+mod github_setup_glue;
 mod harness_glue;
 mod home_glue;
 mod hosts_glue;
@@ -123,6 +124,9 @@ pub enum Msg {
     Boxes(Box<crate::features::boxes::BoxesMsg>),
     Details(Box<crate::features::details::DetailsMsg>),
     Terminals(Box<crate::features::terminals::TerminalsMsg>),
+    /// An answer for the GitHub setup inside a review: its `Accounts` drop what a replaced
+    /// attempt or another computer brings back.
+    GithubSetup(Box<crate::features::github::accounts::Update>),
 }
 
 impl Msg {
@@ -134,7 +138,7 @@ impl Msg {
         match self {
             // The feature decides: a discard the server performed is recorded, a read it asked for
             // again (GitHub secrets, cc2:M4).
-            Msg::Github(_) => None,
+            Msg::Github(_) | Msg::GithubSetup(_) => None,
             Msg::Host(scope, _) => Some((&scope.host, scope.generation)),
             Msg::NewBox(u) => u.asked_of(),
             Msg::Notifications(r) => Some(r.asked_of()),
@@ -210,6 +214,8 @@ pub struct State {
     pub approvals: crate::features::approvals::Approvals,
     /// The Needs you page's selection (Act 6).
     pub needs_you: crate::features::needs_you::NeedsYou,
+    /// GitHub setup inside a review (Act 6 SPEC §5).
+    pub github_setup: crate::features::github::in_review::InReview,
     pub files: crate::features::files::Browser,
     pub usage: crate::features::usage::Usage,
     pub desktops: crate::desktop::workspace::Desktops,
@@ -289,6 +295,7 @@ impl State {
             extras: Default::default(),
             approvals: crate::features::approvals::Approvals::default(),
             needs_you: Default::default(),
+            github_setup: Default::default(),
             usage: crate::features::usage::Usage::default(),
             terminals: Default::default(),
             own_box: crate::hosts::own_box_id().map(str::to_owned),

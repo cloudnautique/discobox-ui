@@ -158,6 +158,18 @@ impl Approvals {
         );
     }
 
+    /// Reads the review's context again after a login was connected from it, choosing that login
+    /// (`secret`, the id it was saved as) if it fits. A request that changed meanwhile is left
+    /// saying so: it is reviewed again only when the person asks.
+    pub fn reload_preferring(&mut self, cx: &mut Cx, secret: Option<String>) {
+        let Some(review) = self.review.as_mut() else { return };
+        if review.changed || review.resolved || review.busy {
+            return;
+        }
+        review.prefer = secret;
+        self.reload(cx);
+    }
+
     pub fn answer(&mut self, cx: &mut Cx, deny: bool) {
         let Some(review) = self.review.as_mut() else { return };
         if review.busy || review.loading || review.resolved || !review.item.supported() {
@@ -348,17 +360,46 @@ impl Approvals {
                 review.loading = false;
                 match result {
                     Ok(context) => {
+                        let prefer = review.prefer.take();
+                        let mut moved = false;
                         if review.item.scoped() && context["request"]["id"] == review.item.key.id {
-                            review.item.data = context["request"].clone();
+                            let read = Item { key: review.item.key.clone(), data: context["request"].clone() };
+                            // The request read again isn't the one this review showed: nothing
+                            // is chosen for it, and it is reviewed again only when asked (G6).
+                            moved = read.review_shape() != review.item.review_shape();
+                            if moved {
+                                review.changed = true;
+                                // Allow once from Home says it its own way (`continue_inline`).
+                                if !review.auto {
+                                    review.error = Some(REQUEST_CHANGED.into());
+                                }
+                            } else {
+                                review.item.data = read.data;
+                            }
                         }
-                        let initial_load = review.context.is_null();
-                        review.context = context;
-                        if initial_load
-                            && review.secret_id.is_empty()
-                            && let Some(id) = review.matching_secret(cx.prefs()).and_then(|s| s["id"].as_str())
-                        {
-                            review.secret_id = id.to_string();
-                            review.list_open = false;
+                        if !moved {
+                            let initial_load = review.context.is_null();
+                            review.context = context;
+                            // A login connected from this review is chosen only if it may be
+                            // chosen unasked, as one the review found itself would be; nothing is
+                            // approved.
+                            if let Some(id) = prefer
+                                .as_deref()
+                                .and_then(|id| review.preferred_secret(id))
+                                .filter(|s| review.fits_unasked(s))
+                                .and_then(|s| s["id"].as_str())
+                            {
+                                review.secret_id = id.to_string();
+                                review.creating = false;
+                                review.list_open = false;
+                            }
+                            if initial_load
+                                && review.secret_id.is_empty()
+                                && let Some(id) = review.matching_secret(cx.prefs()).and_then(|s| s["id"].as_str())
+                            {
+                                review.secret_id = id.to_string();
+                                review.list_open = false;
+                            }
                         }
                     }
                     Err(error) => review.error = Some(error.message),
