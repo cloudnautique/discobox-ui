@@ -18,6 +18,7 @@ export function statusBar(_view: unknown, m: StatusBarModel) {
         <Button variant="icon" key="toggle-sidebar" glyph="sidebar" help="Toggle sidebar"
           onPress={() => send.statusBar({ op: "toggleSidebar" })} />
         <Pill variant="action" k="approval-inbox" text={approvals.title} hot={approvals.waiting}
+          {...(approvals.help !== undefined ? { help: approvals.help } : {})}
           onPress={() => send.approvals({ op: "inbox" })} />
         {m.hint !== undefined && <text {...MONO_CAPTION} color="text-secondary" noWrap>{m.hint}</text>}
         <box grow={1} minW={0} />

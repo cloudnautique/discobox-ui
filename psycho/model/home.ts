@@ -171,7 +171,7 @@ card?: NeedCard,
  */
 answered?: AnsweredCard, 
 /**
- * Requests besides the card: *N more need you*.
+ * Everything the Needs you page lists besides the card: *N more need you*.
  */
 more: number, managers: Array<HomeManager>, 
 /**

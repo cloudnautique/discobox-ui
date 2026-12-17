@@ -200,14 +200,12 @@ pub fn recorded_manager<'a>(s: &State, h: &'a Host, b: &'a Sandbox) -> Option<&'
     managers::manager_or_self(h, b).filter(|m| managers::recorded(&s.ledger, h, m))
 }
 
-/// The newest request as a card, and how many more wait behind it.
-pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard>, usize) {
-    let requests: Vec<&HomeNeed> = needs.iter().filter(|n| matches!(n.go, HomeGo::Request { .. })).collect();
-    let Some(newest) = requests.last().copied() else { return (None, 0) };
-    let more = requests.len() - 1;
-    let HomeGo::Request { host, kind, id } = &newest.go else { return (None, 0) };
+/// The newest request as a card.
+pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> Option<NeedCard> {
+    let newest = needs.iter().rfind(|n| matches!(n.go, HomeGo::Request { .. }))?;
+    let HomeGo::Request { host, kind, id } = &newest.go else { return None };
     let key = crate::features::approvals::Key { host: host.clone(), kind: kind.clone(), id: id.clone() };
-    (Some(request_card(s, &key, &newest.id, &newest.text, newest.detail.as_deref(), wall)), more)
+    Some(request_card(s, &key, &newest.id, &newest.text, newest.detail.as_deref(), wall))
 }
 
 /// The request `key` as Home's card draws it: who asks, what for and of what, and what answers it.
@@ -315,7 +313,7 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
         (Health::Ready, false) => "ready",
     };
     let needs = needs(s, state, wall);
-    let (card, more) = card(s, &needs, wall);
+    let card = card(s, &needs, wall);
     let answered = s
         .approvals
         .answered()
@@ -332,7 +330,10 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
             reports += 1;
         }
     }
-    let waiting = needs.iter().filter(|n| !matches!(n.go, HomeGo::Nothing {})).count();
+    // One count of what needs you: everything the Needs you page lists, as the sidebar says. The
+    // harness and *Recognise* rows are Home's own setup, not on that page, and not counted.
+    let waiting = s.needs_you_count();
+    let more = if card.is_some() { waiting.saturating_sub(1) } else { 0 };
     let who = match managers.as_slice() {
         [only] => only.name.clone(),
         _ => "Your managers".to_owned(),

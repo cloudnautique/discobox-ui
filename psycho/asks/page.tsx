@@ -27,8 +27,15 @@ const ICONS: Record<string, IconName> = {
   sparkles: "sparkles", alert: "alert", clock: "clock",
 };
 
-function waiting(total: number): string {
-  return total === 1 ? "1 thing is waiting." : `${total} things are waiting. The longest wait comes first.`;
+/** *6 things are waiting: 5 requests and 1 task.* The parts are said only when there are both, so
+ * the total reads against the status bar's *Approvals (N)*, which counts requests only. */
+function waiting(total: number, requests: number): string {
+  if (total === 1) return "1 thing is waiting.";
+  const tasks = total - requests;
+  const parts = requests > 0 && tasks > 0
+    ? `: ${requests === 1 ? "1 request" : `${requests} requests`} and ${tasks === 1 ? "1 task" : `${tasks} tasks`}`
+    : "";
+  return `${total} things are waiting${parts}. The longest wait comes first.`;
 }
 
 function Row({ r }: { r: AskRow }) {
@@ -143,7 +150,7 @@ export function asksPage(_view: unknown, m: AsksModel) {
       <col key="needs-list" w={LIST_WIDTH} shrink minW={LIST_MIN} h="full" px={28} pt={28} pb={20} gap={18} scrollY>
         <col w="full" gap={6}>
           <text size={22} weight={600} color="text" role="heading" label="Needs you">Needs you</text>
-          {!empty && <text size={13} color="text-secondary" wrap>{waiting(m.total)}</text>}
+          {!empty && <text size={13} color="text-secondary" wrap>{waiting(m.total, m.requests)}</text>}
           {m.back !== undefined && <Link k="needs-back" onPress={() => send.asks({ op: "back" })}>{m.back}</Link>}
         </col>
         {m.unreadable && (
