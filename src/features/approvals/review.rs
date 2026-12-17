@@ -438,41 +438,4 @@ pub fn duration_label(mut seconds: u64) -> String {
     label.join(", ")
 }
 
-pub fn binding_conflict(context: &Value, candidate: &Value) -> Option<&'static str> {
-    let request = &context["request"];
-    let secret = candidate["secretId"].as_str()?;
-    let use_approved = candidate["use"]["decision"] == "approve";
-    let add = candidate["use"]["as"] == "add";
-    let share = candidate["delegate"]["decision"] == "approve";
-    for holder in context["held"].as_array().into_iter().flatten() {
-        if holder["envVar"] == request["envName"]
-            && holder["use"] == true
-            && holder["adds"] != true
-            && string(holder, "notApplied", "").is_empty()
-            && holder["secretId"] != secret
-            && (holder["from"] == "sandbox" && holder["fromId"] == request["sandboxId"] || use_approved && add)
-        {
-            return Some(
-                "This variable already holds another credential. An addition must use that credential; a box-level binding pins the choice.",
-            );
-        }
-    }
-    for binding in context["bindings"].as_array().into_iter().flatten() {
-        if binding["secretId"] == secret
-            && binding["targetId"] == request["sandboxId"]
-            && !string(binding, "parentId", "").is_empty()
-        {
-            if share && binding["delegate"] == true {
-                return Some(
-                    "This task’s existing delegation came from another task. Denying sharing leaves it unchanged.",
-                );
-            }
-            if use_approved && !add && binding["use"] == true && binding["envVar"] == request["envName"] {
-                return Some(
-                    "This task’s existing access was delegated by another task. This approval cannot replace that grant.",
-                );
-            }
-        }
-    }
-    None
-}
+pub use crate::client::approval_contract::binding_conflict;

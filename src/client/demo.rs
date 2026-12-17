@@ -334,4 +334,6 @@ impl Client for DemoClient {
 }
 
 #[cfg(test)]
+mod approval_tests;
+#[cfg(test)]
 mod tests;
