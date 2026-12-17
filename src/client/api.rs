@@ -3,6 +3,7 @@
 
 #[path = "approval_api.rs"]
 mod approval_api;
+pub(crate) mod conversation;
 #[path = "credential_api.rs"]
 mod credential_api;
 mod delivery;

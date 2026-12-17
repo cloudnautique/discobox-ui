@@ -1,0 +1,380 @@
+{
+ "agent": "claude",
+ "scenario": "unsent",
+ "description": "Text typed at the prompt without Enter, then text+Enter: the draft is merged into the sent prompt.",
+ "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first hook or step in this file (a screen's outputAt or an until.after can be earlier). 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "hookEvents": [
+  "SessionStart",
+  "SessionEnd",
+  "UserPromptSubmit",
+  "UserPromptExpansion",
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "PermissionRequest",
+  "PermissionDenied",
+  "Notification",
+  "Stop",
+  "StopFailure",
+  "SubagentStart",
+  "SubagentStop",
+  "PreCompact",
+  "PostCompact",
+  "MessageDisplay",
+  "TaskCreated",
+  "TaskCompleted",
+  "TeammateIdle",
+  "Setup",
+  "ConfigChange",
+  "InstructionsLoaded",
+  "Elicitation",
+  "ElicitationResult",
+  "WorktreeCreate",
+  "WorktreeRemove",
+  "CwdChanged",
+  "FileChanged"
+ ],
+ "programStates": [
+  {
+   "state": "idle"
+  },
+  {
+   "state": "working"
+  },
+  {
+   "state": "blocked"
+  },
+  {
+   "state": "done"
+  },
+  {
+   "state": "error"
+  }
+ ],
+ "segments": [
+  {
+   "segment": "unsent draft then send",
+   "steps": [
+    {
+     "t": 0.0,
+     "dt": 0.1,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "draft typed by someone else"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:00.835523547Z"
+     }
+    },
+    {
+     "t": 0.1,
+     "kind": "note",
+     "note": "typed without Enter"
+    },
+    {
+     "t": 2.106,
+     "dt": 0.153,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 29,
+      "cursorRow": 21,
+      "cursorVisible": false,
+      "exited": false,
+      "lines": [
+       "",
+       "● Background command \"Sleep 25 seconds then print\" completed (exit code 0)",
+       "",
+       "● first done",
+       "",
+       "✻ Churned for 1s · done 00:00",
+       "",
+       "❯ Use your shell tool to run sleep 60 && echo finished, then reply with",
+       "  exactly: not interrupted.",
+       "",
+       "  No result recorded for 1 call",
+       "  ⎿  $ sleep 60 && echo finished",
+       "  ⎿  Interrupted · What should Claude do instead?",
+       "",
+       "❯ Reply with exactly: after stop.",
+       "",
+       "● after stop.",
+       "",
+       "✻ Crunched for 1s · done 00:00",
+       "",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "❯ draft typed by someone else",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "  ⏵⏵ auto mode on (shift+tab to cycle)"
+      ],
+      "outputAt": "2000-01-01T00:00:00Z",
+      "rows": 24,
+      "title": "Ready"
+     }
+    },
+    {
+     "t": 2.259,
+     "dt": 0.045,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Reply with exactly: chat message."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:03.050698381Z"
+     }
+    },
+    {
+     "t": 2.304,
+     "kind": "note",
+     "note": "sent text+Enter over unsent draft",
+     "status": 200
+    },
+    {
+     "t": 2.304,
+     "dt": 0.145,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "UserPromptSubmit"
+       ],
+       "after": "2000-01-01T00:00:03.050698381Z"
+      },
+      "timeoutSeconds": 15
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:03Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-2",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "draft typed by someone elseReply with exactly: chat message."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:03Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:03.06717309Z"
+     }
+    },
+    {
+     "t": 2.449,
+     "kind": "note",
+     "note": "confirm wait",
+     "seconds": 0.145,
+     "prompt": "draft typed by someone elseReply with exactly: chat message."
+    },
+    {
+     "t": 2.449,
+     "dt": 0.079,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:03.050698381Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:03Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-2",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "draft typed by someone elseReply with exactly: chat message."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:03Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:03.06717309Z"
+     }
+    },
+    {
+     "t": 2.529,
+     "dt": 0.893,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:03.06717309Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "MessageDisplay",
+       "createdAt": "2000-01-01T00:00:04Z",
+       "event": "MessageDisplay",
+       "id": "evt-2",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-2",
+        "hook_event_name": "MessageDisplay",
+        "turn_id": "id-3",
+        "message_id": "id-4",
+        "index": 0,
+        "final": true,
+        "delta": "chat message."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:04Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:04.166621548Z"
+     }
+    },
+    {
+     "t": 3.422,
+     "dt": 0.07,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:04.166621548Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:00:04Z",
+       "event": "Stop",
+       "id": "evt-3",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-2",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "Stop",
+        "stop_hook_active": false,
+        "last_assistant_message": "chat message.",
+        "background_tasks": [],
+        "session_crons": []
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:04Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:04.16685934Z"
+     }
+    },
+    {
+     "t": 3.492,
+     "dt": 0.058,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 21,
+      "cursorVisible": false,
+      "exited": false,
+      "lines": [
+       "",
+       "❯ Use your shell tool to run sleep 60 && echo finished, then reply with",
+       "  exactly: not interrupted.",
+       "",
+       "  No result recorded for 1 call",
+       "  ⎿  $ sleep 60 && echo finished",
+       "  ⎿  Interrupted · What should Claude do instead?",
+       "",
+       "❯ Reply with exactly: after stop.",
+       "",
+       "● after stop.",
+       "",
+       "✻ Crunched for 1s · done 00:00",
+       "",
+       "❯ draft typed by someone elseReply with exactly: chat message.",
+       "",
+       "● chat message.",
+       "",
+       "✻ Brewed for 1s · done 00:00",
+       "",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "❯ ",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "  ⏵⏵ auto mode on (shift+tab to cycle)"
+      ],
+      "outputAt": "2000-01-01T00:00:04Z",
+      "rows": 24,
+      "title": "Ready"
+     }
+    }
+   ]
+  }
+ ]
+}

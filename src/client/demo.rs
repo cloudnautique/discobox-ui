@@ -1,10 +1,13 @@
 //! Self-contained fixture data, ported from discobox-ui's `DemoClient`. Demo never opens a socket
 //! or starts a process, so screenshots, previews and headless tests need no server.
 
+mod asks;
 mod boxes;
+mod chat;
 mod credentials;
 mod harnesses;
 mod pool;
+mod taskboard;
 
 use super::{Client, ClientError, Operation, Request, Result};
 use crate::resources::GIB;
@@ -54,6 +57,8 @@ struct Inner {
     box_files: HashMap<String, super::demo_files::DemoFiles>,
     /// The shape of a sign-in that leads no box: harnesses, requests and files are refused.
     refused: bool,
+    /// The manager's conversation, played from a recording (`chat`).
+    chat: Option<super::replay::ReplayClient>,
 }
 
 const BOXES: &str = r#"{"sandboxes":[
@@ -283,6 +288,9 @@ impl Client for DemoClient {
             return Err(refusal(NOT_LED));
         }
         match request.operation {
+            Operation::HarnessHooks | Operation::HookWait | Operation::ExecInput | Operation::Watch => {
+                Self::chat(&mut inner, request)
+            }
             Operation::BoxAction
             | Operation::CloseShell
             | Operation::CloseTerminal

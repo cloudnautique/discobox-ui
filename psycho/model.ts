@@ -3,7 +3,9 @@
 export * from "./model/actions";
 export * from "./model/activity";
 export * from "./model/approvals";
+export * from "./model/asks";
 export * from "./model/boxes";
+export * from "./model/chat";
 export * from "./model/commands";
 export * from "./model/github";
 export * from "./model/harness";
@@ -20,6 +22,7 @@ export * from "./model/services";
 export * from "./model/settings";
 export * from "./model/shell";
 export * from "./model/statusBar";
+export * from "./model/taskboard";
 export * from "./model/tasks";
 export * from "./model/usage";
 export * from "./model/work";

@@ -9,6 +9,7 @@
 
 mod approvals;
 mod boxes;
+pub mod conversation;
 pub mod destroy;
 #[cfg(test)]
 mod guard;

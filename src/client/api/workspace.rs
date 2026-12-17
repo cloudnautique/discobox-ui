@@ -69,6 +69,31 @@ pub struct ToolList {
     pub observed_at: Option<String>,
 }
 
+/// The paging every trail shares, the Audit tool's and the conversation's (`harness-hooks`):
+/// `limit`, `order` (oldest first when continuing from `since`, else newest first, unless
+/// `order` says), the trail's own `filters`, then the `until` and `since` window.
+pub(super) fn page_query(
+    limit: u32,
+    order: Option<&str>,
+    since: Option<&str>,
+    until: Option<&str>,
+    filters: &[(&str, &str)],
+) -> url::form_urlencoded::Serializer<'static, String> {
+    let mut params = url::form_urlencoded::Serializer::new(String::new());
+    params.append_pair("limit", &limit.to_string());
+    params.append_pair("order", order.unwrap_or(if since.is_some() { "asc" } else { "desc" }));
+    for (key, value) in filters {
+        params.append_pair(key, value);
+    }
+    if let Some(until) = until {
+        params.append_pair("until", until);
+    }
+    if let Some(since) = since {
+        params.append_pair("since", since);
+    }
+    params
+}
+
 fn resource_paths(request: &Request) -> Result<(String, String, String)> {
     let project = valid_id(request.project_id.as_deref(), "project")?;
     let sandbox = valid_id(request.sandbox_id.as_deref(), "box")?;
@@ -207,18 +232,8 @@ impl ApiClient {
                             let until = cursor["before"][name].as_str();
                             let since = cursor["since"][name].as_str();
                             let after = cursor["after"].as_object();
-                            let mut params = url::form_urlencoded::Serializer::new(String::new());
-                            params.append_pair("limit", "1000");
-                            params.append_pair("order", if since.is_some() { "asc" } else { "desc" });
-                            if !on_agent {
-                                params.append_pair("sandboxId", box_id);
-                            }
-                            if let Some(until) = until {
-                                params.append_pair("until", until);
-                            }
-                            if let Some(since) = since {
-                                params.append_pair("since", since);
-                            }
+                            let filters: &[(&str, &str)] = if on_agent { &[] } else { &[("sandboxId", box_id)] };
+                            let mut params = page_query(1000, None, since, until, filters);
                             if name == "HTTP"
                                 && until.is_none()
                                 && let Some(after) = after

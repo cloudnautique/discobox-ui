@@ -1,0 +1,492 @@
+{
+ "agent": "codex",
+ "scenario": "question",
+ "description": "Asked to ask the user: request_user_input_async tool; program stays working, title says Action Required.",
+ "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first hook or step in this file (a screen's outputAt or an until.after can be earlier). 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "hookEvents": [
+  "SessionStart",
+  "SessionEnd",
+  "UserPromptSubmit",
+  "UserPromptExpansion",
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "PermissionRequest",
+  "PermissionDenied",
+  "Notification",
+  "Stop",
+  "StopFailure",
+  "SubagentStart",
+  "SubagentStop",
+  "PreCompact",
+  "PostCompact",
+  "MessageDisplay",
+  "TaskCreated",
+  "TaskCompleted",
+  "TeammateIdle",
+  "Setup",
+  "ConfigChange",
+  "InstructionsLoaded",
+  "Elicitation",
+  "ElicitationResult",
+  "WorktreeCreate",
+  "WorktreeRemove",
+  "CwdChanged",
+  "FileChanged"
+ ],
+ "programStates": [
+  {
+   "state": "idle"
+  },
+  {
+   "state": "working"
+  },
+  {
+   "state": "blocked"
+  },
+  {
+   "state": "done"
+  },
+  {
+   "state": "error"
+  }
+ ],
+ "segments": [
+  {
+   "segment": "ask",
+   "steps": [
+    {
+     "t": 0.0,
+     "dt": 0.045,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Before doing anything, ask me (the user) which colour I prefer, red or blue, using your tool for asking the user a question if you have one. Wait for my answer."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:00.735265366Z"
+     }
+    },
+    {
+     "t": 0.045,
+     "kind": "note",
+     "note": "sent ",
+     "status": 200
+    },
+    {
+     "t": 0.045,
+     "dt": 0.047,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "UserPromptSubmit"
+       ],
+       "after": "2000-01-01T00:00:00.735265366Z"
+      },
+      "timeoutSeconds": 15
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Before doing anything, ask me (the user) which colour I prefer, red or blue, using your tool for asking the user a question if you have one. Wait for my answer."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.757621491Z"
+     }
+    },
+    {
+     "t": 0.092,
+     "kind": "note",
+     "note": "confirm wait",
+     "seconds": 0.047,
+     "prompt": "Before doing anything, ask me (the user) which colour I prefer, red or blue, using your tool for asking the user a question if you have one. Wait for my answer."
+    },
+    {
+     "t": 0.092,
+     "dt": 0.052,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:00.735265366Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Before doing anything, ask me (the user) which colour I prefer, red or blue, using your tool for asking the user a question if you have one. Wait for my answer."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.757621491Z"
+     }
+    },
+    {
+     "t": 0.144,
+     "dt": 4.268,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:00.757621491Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PreToolUse",
+       "createdAt": "2000-01-01T00:00:05Z",
+       "event": "PreToolUse",
+       "id": "evt-2",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "request_user_input_async",
+        "tool_input": {
+         "questions": [
+          {
+           "title": "Which colour do you prefer, red or blue?",
+           "options": [
+            "Red",
+            "Blue"
+           ]
+          }
+         ]
+        },
+        "tool_use_id": "tool-1"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:05Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:05.102891327Z"
+     }
+    },
+    {
+     "t": 4.412,
+     "dt": 0.056,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:05.102891327Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:00:05Z",
+       "event": "PostToolUse",
+       "id": "evt-3",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "request_user_input_async",
+        "tool_input": {
+         "questions": [
+          {
+           "title": "Which colour do you prefer, red or blue?",
+           "options": [
+            "Red",
+            "Blue"
+           ]
+          }
+         ]
+        },
+        "tool_response": "{\"accepted\":true}",
+        "tool_use_id": "tool-1"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:05Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:05.112218035Z"
+     }
+    },
+    {
+     "t": 4.468,
+     "dt": 3.779,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:05.112218035Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PreToolUse",
+       "createdAt": "2000-01-01T00:00:08Z",
+       "event": "PreToolUse",
+       "id": "evt-4",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "clocksleep",
+        "tool_input": {
+         "duration_ms": 3600000
+        },
+        "tool_use_id": "tool-2"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:08Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:08.935891954Z"
+     }
+    },
+    {
+     "t": 8.247,
+     "dt": 20.122,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:08.935891954Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:29Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:08.935891954Z"
+     }
+    },
+    {
+     "t": 28.369,
+     "dt": 20.039,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:08.935891954Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:49Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:08.935891954Z"
+     }
+    },
+    {
+     "t": 48.408,
+     "dt": 20.113,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:08.935891954Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:01:09Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:08.935891954Z"
+     }
+    },
+    {
+     "t": 68.521,
+     "dt": 20.055,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:08.935891954Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:01:29Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:08.935891954Z"
+     }
+    },
+    {
+     "t": 88.577,
+     "dt": 1.057,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:08.935891954Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 1
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:01:30Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:08.935891954Z"
+     }
+    },
+    {
+     "t": 89.635,
+     "dt": 1.071,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:08.935891954Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 1
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:01:31Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:08.935891954Z"
+     }
+    },
+    {
+     "t": 92.716,
+     "dt": 0.06,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 20,
+      "cursorVisible": true,
+      "exited": false,
+      "lines": [
+       "",
+       "› Before doing anything, ask me (the user) which colour I prefer, red or blue,",
+       "  using your tool for asking the user a question if you have one. Wait for my",
+       "  answer.",
+       "",
+       "",
+       "• I’ll wait for your answer.",
+       "",
+       "? Which colour do you prefer, red or blue?",
+       "",
+       "  • Red",
+       "  • Blue",
+       "",
+       "• Working (1m 32s • esc to interrupt)",
+       "",
+       "• Queued follow-up inputs",
+       "  ? 1 question",
+       "    shift+← to answer",
+       "",
+       "",
+       "› Ask Codex to do anything",
+       "",
+       "  GPT-6.3-Astra low · /workspace · Reply ready",
+       "  ← for agents · ? for shortcuts"
+      ],
+      "outputAt": "2000-01-01T00:01:33Z",
+      "rows": 24,
+      "title": "[ . ] Action Required | Reply ready"
+     }
+    }
+   ]
+  }
+ ]
+}

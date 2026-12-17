@@ -130,6 +130,7 @@ pub(super) fn route(req: &Request) -> Result<Call> {
     // Reads answered by the box's agent: `/projects/…/agent/…`, with the old alias as fallback.
     let agent_get = |suffix: String| agent(&base, &suffix, "GET", None);
     match req.operation {
+        HarnessHooks | HookWait | ExecInput | Watch => super::conversation::route(req, &base),
         Sandbox => Ok(get(base)),
         Execs => Ok(agent_get("/execs".into())),
         Services => Ok(agent_get("/services".into())),

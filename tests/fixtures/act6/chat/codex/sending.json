@@ -1,0 +1,1161 @@
+{
+ "agent": "codex",
+ "scenario": "sending",
+ "description": "Send to an idle agent, send while working (steers the running turn: one Stop for both), and send to a stopped box (409, which starts it).",
+ "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first hook or step in this file (a screen's outputAt or an until.after can be earlier). 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "hookEvents": [
+  "SessionStart",
+  "SessionEnd",
+  "UserPromptSubmit",
+  "UserPromptExpansion",
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "PermissionRequest",
+  "PermissionDenied",
+  "Notification",
+  "Stop",
+  "StopFailure",
+  "SubagentStart",
+  "SubagentStop",
+  "PreCompact",
+  "PostCompact",
+  "MessageDisplay",
+  "TaskCreated",
+  "TaskCompleted",
+  "TeammateIdle",
+  "Setup",
+  "ConfigChange",
+  "InstructionsLoaded",
+  "Elicitation",
+  "ElicitationResult",
+  "WorktreeCreate",
+  "WorktreeRemove",
+  "CwdChanged",
+  "FileChanged"
+ ],
+ "programStates": [
+  {
+   "state": "idle"
+  },
+  {
+   "state": "working"
+  },
+  {
+   "state": "blocked"
+  },
+  {
+   "state": "done"
+  },
+  {
+   "state": "error"
+  }
+ ],
+ "segments": [
+  {
+   "segment": "idle",
+   "steps": [
+    {
+     "t": 0.0,
+     "dt": 0.086,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 20,
+      "cursorVisible": true,
+      "exited": false,
+      "lines": [
+       "  permissions: YOLO mode",
+       "",
+       "",
+       "› Reply with exactly the word: ready",
+       "",
+       "",
+       "• ready",
+       "",
+       "  Worked for 2s • 00:00",
+       "",
+       "",
+       "› Use your shell tool to run echo one; sleep 3; echo two, then reply in one",
+       "  short sentence with what it printed.",
+       "",
+       "",
+       "▸ Worked for 20s • 00:00",
+       "",
+       "• It printed one, then two three seconds later.",
+       "",
+       "",
+       "› Ask Codex to do anything",
+       "",
+       "  GPT-6.3-Astra low · /workspace · Reply ready",
+       "  ← for agents · ? for shortcuts"
+      ],
+      "outputAt": "1999-12-31T23:59:49Z",
+      "rows": 24,
+      "title": "Reply ready"
+     }
+    },
+    {
+     "t": 0.086,
+     "dt": 0.066,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Reply with exactly: pong. Then stop.\nSecond line of the same message."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:00.927178011Z"
+     }
+    },
+    {
+     "t": 0.152,
+     "kind": "note",
+     "note": "sent ",
+     "status": 200
+    },
+    {
+     "t": 0.152,
+     "dt": 0.059,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "UserPromptSubmit"
+       ],
+       "after": "2000-01-01T00:00:00.927178011Z"
+      },
+      "timeoutSeconds": 15
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Reply with exactly: pong. Then stop.\nSecond line of the same message."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.951432427Z"
+     }
+    },
+    {
+     "t": 0.211,
+     "kind": "note",
+     "note": "confirm wait",
+     "seconds": 0.059,
+     "prompt": "Reply with exactly: pong. Then stop.\nSecond line of the same message."
+    },
+    {
+     "t": 0.211,
+     "dt": 0.073,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:00.927178011Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Reply with exactly: pong. Then stop.\nSecond line of the same message."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:01Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.951432427Z"
+     }
+    },
+    {
+     "t": 0.284,
+     "dt": 6.002,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:00.951432427Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:00:07Z",
+       "event": "Stop",
+       "id": "evt-2",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-2",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "stop_hook_active": false,
+        "last_assistant_message": "pong."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:07Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:07.059830555Z"
+     }
+    },
+    {
+     "t": 6.286,
+     "dt": 0.098,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 20,
+      "cursorVisible": true,
+      "exited": false,
+      "lines": [
+       "",
+       "› Use your shell tool to run echo one; sleep 3; echo two, then reply in one",
+       "  short sentence with what it printed.",
+       "",
+       "",
+       "▸ Worked for 20s • 00:00",
+       "",
+       "• It printed one, then two three seconds later.",
+       "",
+       "",
+       "› Reply with exactly: pong. Then stop.",
+       "  Second line of the same message.",
+       "",
+       "",
+       "• pong.",
+       "  └ Tip: Run /review to get a code review of your current changes.",
+       "",
+       "  Worked for 6s • 00:00",
+       "",
+       "",
+       "› Ask Codex to do anything",
+       "",
+       "  GPT-6.3-Astra low · /workspace · Reply ready",
+       "  ← for agents · ? for shortcuts"
+      ],
+      "outputAt": "2000-01-01T00:00:07Z",
+      "rows": 24,
+      "title": "Reply ready"
+     }
+    }
+   ]
+  },
+  {
+   "segment": "working",
+   "steps": [
+    {
+     "t": 0.0,
+     "dt": 0.051,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Use your shell tool to run `sleep 25 && echo slept`, then reply with exactly: first done."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:11.241346515Z"
+     }
+    },
+    {
+     "t": 0.051,
+     "kind": "note",
+     "note": "sent ",
+     "status": 200
+    },
+    {
+     "t": 0.051,
+     "dt": 0.065,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "UserPromptSubmit"
+       ],
+       "after": "2000-01-01T00:00:11.241346515Z"
+      },
+      "timeoutSeconds": 15
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:11Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-3",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-3",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Use your shell tool to run `sleep 25 && echo slept`, then reply with exactly: first done."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:11Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:11.262744266Z"
+     }
+    },
+    {
+     "t": 0.116,
+     "kind": "note",
+     "note": "confirm wait",
+     "seconds": 0.065,
+     "prompt": "Use your shell tool to run `sleep 25 && echo slept`, then reply with exactly: first done."
+    },
+    {
+     "t": 6.126,
+     "dt": 0.082,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 20,
+      "cursorVisible": true,
+      "exited": false,
+      "lines": [
+       "› Use your shell tool to run `echo one; sleep 3; echo two`, then reply in one …",
+       "• It printed one, then two three seconds later.",
+       "",
+       "",
+       "› Reply with exactly: pong. Then stop.",
+       "  Second line of the same message.",
+       "",
+       "",
+       "• pong.",
+       "",
+       "  Worked for 6s • 00:00",
+       "",
+       "",
+       "› Use your shell tool to run sleep 25 && echo slept, then reply with exactly:",
+       "  first done.",
+       "",
+       "",
+       "• Working (6s • esc to interrupt)",
+       "",
+       "",
+       "› Ask Codex to do anything",
+       "",
+       "  GPT-6.3-Astra low · /workspace · Reply ready",
+       "  ← for agents · ? for shortcuts"
+      ],
+      "outputAt": "2000-01-01T00:00:17Z",
+      "rows": 24,
+      "title": "⠦ Reply ready"
+     }
+    },
+    {
+     "t": 6.208,
+     "dt": 0.031,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Second message sent while you work: when you can, reply with exactly: second seen."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:17.430461852Z"
+     }
+    },
+    {
+     "t": 6.239,
+     "kind": "note",
+     "note": "sent while working",
+     "status": 200
+    },
+    {
+     "t": 8.241,
+     "dt": 0.049,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 20,
+      "cursorVisible": true,
+      "exited": false,
+      "lines": [
+       "  Second line of the same message.",
+       "",
+       "",
+       "• pong.",
+       "",
+       "  Worked for 6s • 00:00",
+       "",
+       "",
+       "› Use your shell tool to run sleep 25 && echo slept, then reply with exactly:",
+       "  first done.",
+       "",
+       "",
+       "◦ Working (8s • esc to interrupt)",
+       "",
+       "• Messages to be submitted after next tool call (press esc to interrupt and send",
+       "  immediately)",
+       "  ↳ Second message sent while you work: when you can, reply with exactly: second",
+       "    seen.",
+       "",
+       "",
+       "› Ask Codex to do anything",
+       "",
+       "  GPT-6.3-Astra low · /workspace · Reply ready",
+       "  ← for agents · ? for shortcuts"
+      ],
+      "outputAt": "2000-01-01T00:00:19Z",
+      "rows": 24,
+      "title": "⠧ Reply ready"
+     }
+    },
+    {
+     "t": 8.29,
+     "dt": 0.085,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:11.241346515Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:11Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-3",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-3",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Use your shell tool to run `sleep 25 && echo slept`, then reply with exactly: first done."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:19Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:11.262744266Z"
+     }
+    },
+    {
+     "t": 8.375,
+     "dt": 0.241,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:11.262744266Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:19Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-4",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-3",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "prompt": "Second message sent while you work: when you can, reply with exactly: second seen."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:19Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:19.802769645Z"
+     }
+    },
+    {
+     "t": 8.617,
+     "dt": 6.888,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:19.802769645Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PreToolUse",
+       "createdAt": "2000-01-01T00:00:26Z",
+       "event": "PreToolUse",
+       "id": "evt-5",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-3",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": {
+         "command": "sleep 25 && echo slept"
+        },
+        "tool_use_id": "tool-1"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:26Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:26.694349981Z"
+     }
+    },
+    {
+     "t": 15.505,
+     "dt": 20.066,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:26.694349981Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:46Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:26.694349981Z"
+     }
+    },
+    {
+     "t": 35.571,
+     "dt": 4.973,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:26.694349981Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:00:51Z",
+       "event": "PostToolUse",
+       "id": "evt-6",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-3",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": {
+         "command": "sleep 25 && echo slept"
+        },
+        "tool_response": "slept\n",
+        "tool_use_id": "tool-1"
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:51Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:51.729258493Z"
+     }
+    },
+    {
+     "t": 40.544,
+     "dt": 2.915,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:51.729258493Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:00:54Z",
+       "event": "Stop",
+       "id": "evt-7",
+       "payload": {
+        "session_id": "id-1",
+        "turn_id": "id-3",
+        "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
+        "cwd": "/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.3-astra",
+        "permission_mode": "bypassPermissions",
+        "stop_hook_active": false,
+        "last_assistant_message": "second seen."
+       },
+       "provider": "codex-cli",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:54Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:54.64376787Z"
+     }
+    },
+    {
+     "t": 43.459,
+     "dt": 0.098,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:54.64376787Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:54Z",
+      "programStatus": {
+       "app": "codex",
+       "reportedAt": "2000-01-01T00:00:54Z",
+       "state": "done"
+      },
+      "reason": "program",
+      "resumeAfter": "2000-01-01T00:00:54.654174328Z"
+     }
+    },
+    {
+     "t": 43.557,
+     "dt": 20.044,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:54.654174328Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:54Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:54.654174328Z"
+     }
+    },
+    {
+     "t": 63.601,
+     "dt": 20.065,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:54.654174328Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:54Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:54.654174328Z"
+     }
+    },
+    {
+     "t": 83.666,
+     "dt": 20.067,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:54.654174328Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:01:49Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:54.654174328Z"
+     }
+    },
+    {
+     "t": 103.733,
+     "dt": 20.063,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:54.654174328Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:01:49Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:54.654174328Z"
+     }
+    },
+    {
+     "t": 123.796,
+     "dt": 20.048,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:54.654174328Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:01:49Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:54.654174328Z"
+     }
+    },
+    {
+     "t": 143.844,
+     "dt": 14.101,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:54.654174328Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 14
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:01:49Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:54.654174328Z"
+     }
+    },
+    {
+     "t": 157.945,
+     "dt": 1.1,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:54.654174328Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 1
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:02:50Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:00:54.654174328Z"
+     }
+    },
+    {
+     "t": 159.045,
+     "dt": 0.056,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 20,
+      "cursorVisible": true,
+      "exited": false,
+      "lines": [
+       "  Second line of the same message.",
+       "",
+       "",
+       "• pong.",
+       "",
+       "  Worked for 6s • 00:00",
+       "",
+       "",
+       "› Use your shell tool to run sleep 25 && echo slept, then reply with exactly:",
+       "  first done.",
+       "",
+       "› Second message sent while you work: when you can, reply with exactly: second",
+       "  seen.",
+       "",
+       "",
+       "▸ Worked for 43s • 00:00",
+       "",
+       "• second seen.",
+       "",
+       "",
+       "› Ask Codex to do anything",
+       "",
+       "  GPT-6.3-Astra low · /workspace · Reply ready",
+       "  ← for agents · ? for shortcuts"
+      ],
+      "outputAt": "2000-01-01T00:02:50Z",
+      "rows": 24,
+      "title": "Reply ready"
+     }
+    }
+   ]
+  },
+  {
+   "segment": "stopped box: reads refused or served from the last screen",
+   "steps": [
+    {
+     "t": 0.068,
+     "kind": "note",
+     "note": "box state",
+     "state": "ready"
+    },
+    {
+     "t": 0.068,
+     "dt": 0.086,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/harness-hooks?limit=5",
+     "request": null,
+     "status": 403,
+     "response": "sandbox role permission required for GET /projects/default/sandboxes/box-3/agent/harness-hooks"
+    },
+    {
+     "t": 0.154,
+     "dt": 0.062,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/watch",
+     "request": null,
+     "status": 403,
+     "response": "sandbox role permission required for GET /projects/default/sandboxes/box-3/agent/watch"
+    },
+    {
+     "t": 0.216,
+     "dt": 0.092,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 7,
+      "cursorRow": 20,
+      "cursorVisible": true,
+      "exited": false,
+      "lines": [
+       "",
+       "  >_ OpenAI Codex (v0.178.0)",
+       "     /workspace",
+       "  permissions: YOLO mode",
+       "",
+       "",
+       "› Reply with exactly the word: ready",
+       "",
+       "",
+       "• ready",
+       "",
+       "  Worked for 2s • 00:00",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "› hello",
+       "",
+       "  GPT-6.3-Astra low · /workspace · Reply ready",
+       ""
+      ],
+      "observedAt": "2000-01-01T00:06:03Z",
+      "outputAt": "2000-01-01T00:05:43Z",
+      "rows": 24,
+      "title": "Reply ready"
+     }
+    },
+    {
+     "t": 0.308,
+     "dt": 0.035,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "Stop"
+       ],
+       "after": "1999-12-31T23:14:47Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 409,
+     "response": "discobox box-3 is stopped: what is read here is inside it, and reading it does not start it"
+    },
+    {
+     "t": 0.343,
+     "dt": 0.739,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "are you there?"
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 409,
+     "response": {
+      "error": "sandbox exec has ended"
+     }
+    },
+    {
+     "t": 21.173,
+     "kind": "note",
+     "note": "box state",
+     "state": "ready"
+    }
+   ]
+  },
+  {
+   "segment": "stopped box, one call at a time",
+   "steps": [
+    {
+     "t": 0,
+     "kind": "note",
+     "note": "discobox stop; box runtimeState stopped (stopped at 2000-01-01T00:06:50Z)"
+    },
+    {
+     "t": 15,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": "<last posted screen, as served while running; omitted here: see codex/unsent.json for the shape>"
+    },
+    {
+     "t": 25,
+     "kind": "note",
+     "note": "runtimeState still stopped"
+    },
+    {
+     "t": 25,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "Stop"
+       ]
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 409,
+     "response": "discobox box-3 is stopped: what is read here is inside it, and reading it does not start it"
+    },
+    {
+     "t": 35,
+     "kind": "note",
+     "note": "runtimeState still stopped"
+    },
+    {
+     "t": 35,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "key": "End"
+       }
+      ]
+     },
+     "status": 409,
+     "response": {
+      "error": "sandbox exec has ended"
+     }
+    },
+    {
+     "t": 45,
+     "kind": "note",
+     "note": "runtimeState running, changed at 2000-01-01T00:07:28Z: the refused /input started the box"
+    },
+    {
+     "t": 55,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "key": "End"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:07:51.589314527Z"
+     }
+    },
+    {
+     "t": 55,
+     "kind": "note",
+     "note": "second /input delivered, to a freshly started Codex (new process)"
+    }
+   ]
+  }
+ ]
+}

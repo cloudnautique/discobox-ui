@@ -1,0 +1,1353 @@
+{
+ "agent": "claude",
+ "scenario": "sending",
+ "description": "Send to an idle agent (two-line message), send while working (queued, read mid-turn), and send to a stopped box (409, which starts it).",
+ "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first hook or step in this file (a screen's outputAt or an until.after can be earlier). 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "hookEvents": [
+  "SessionStart",
+  "SessionEnd",
+  "UserPromptSubmit",
+  "UserPromptExpansion",
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "PermissionRequest",
+  "PermissionDenied",
+  "Notification",
+  "Stop",
+  "StopFailure",
+  "SubagentStart",
+  "SubagentStop",
+  "PreCompact",
+  "PostCompact",
+  "MessageDisplay",
+  "TaskCreated",
+  "TaskCompleted",
+  "TeammateIdle",
+  "Setup",
+  "ConfigChange",
+  "InstructionsLoaded",
+  "Elicitation",
+  "ElicitationResult",
+  "WorktreeCreate",
+  "WorktreeRemove",
+  "CwdChanged",
+  "FileChanged"
+ ],
+ "programStates": [
+  {
+   "state": "idle"
+  },
+  {
+   "state": "working"
+  },
+  {
+   "state": "blocked"
+  },
+  {
+   "state": "done"
+  },
+  {
+   "state": "error"
+  }
+ ],
+ "segments": [
+  {
+   "segment": "idle",
+   "steps": [
+    {
+     "t": 0.0,
+     "dt": 0.069,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 21,
+      "cursorVisible": false,
+      "exited": false,
+      "lines": [
+       "  executing. Actions Claude identifies as safe are executed, while",
+       "  actions Claude identifies as risky are blocked and Claude may try a",
+       "  different approach. Ideal for long-running tasks. Sessions are",
+       "  slightly more expensive. Claude can make mistakes that allow harmful",
+       "  commands to run, it's recommended to only use in isolated",
+       "  environments. Shift+Tab to change mode.",
+       "",
+       "● ready",
+       "",
+       "✻ Brewed for 1s · done 00:00",
+       "",
+       "❯ Use your shell tool to run echo one; sleep 3; echo two, then reply in one",
+       "  short sentence with what it printed.",
+       "",
+       "  Ran 1 shell command",
+       "",
+       "● The command printed \"one\", paused for three seconds, then printed \"two\".",
+       "",
+       "✻ Brewed for 6s · done 00:00",
+       "",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "❯ ",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "  ⏵⏵ auto mode on (shift+tab to cycle)"
+      ],
+      "outputAt": "1999-12-31T23:59:32Z",
+      "rows": 24,
+      "title": "Ready"
+     }
+    },
+    {
+     "t": 0.069,
+     "dt": 0.061,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Reply with exactly: pong. Then stop.\nSecond line of the same message."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:00.905576052Z"
+     }
+    },
+    {
+     "t": 0.13,
+     "kind": "note",
+     "note": "sent ",
+     "status": 200
+    },
+    {
+     "t": 0.13,
+     "dt": 0.069,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "UserPromptSubmit"
+       ],
+       "after": "2000-01-01T00:00:00.905576052Z"
+      },
+      "timeoutSeconds": 15
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-2",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "Reply with exactly: pong. Then stop.\nSecond line of the same message."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.924325177Z"
+     }
+    },
+    {
+     "t": 0.199,
+     "kind": "note",
+     "note": "confirm wait",
+     "seconds": 0.07,
+     "prompt": "Reply with exactly: pong. Then stop.\nSecond line of the same message."
+    },
+    {
+     "t": 0.199,
+     "dt": 0.061,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:00.905576052Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:00Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-1",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-2",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "Reply with exactly: pong. Then stop.\nSecond line of the same message."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:00Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:00.924325177Z"
+     }
+    },
+    {
+     "t": 0.26,
+     "dt": 0.864,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:00.924325177Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:00:01Z",
+       "event": "Stop",
+       "id": "evt-2",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-2",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "Stop",
+        "stop_hook_active": false,
+        "last_assistant_message": "pong",
+        "background_tasks": [],
+        "session_crons": []
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:01Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:01.899996219Z"
+     }
+    },
+    {
+     "t": 1.124,
+     "dt": 0.09,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 21,
+      "cursorVisible": false,
+      "exited": false,
+      "lines": [
+       "",
+       "",
+       "✻ Brewed for 1s · done 00:00",
+       "",
+       "❯ Use your shell tool to run echo one; sleep 3; echo two, then reply in one",
+       "  short sentence with what it printed.",
+       "",
+       "  Ran 1 shell command",
+       "",
+       "● The command printed \"one\", paused for three seconds, then printed \"two\".",
+       "",
+       "✻ Brewed for 6s · done 00:00",
+       "",
+       "❯ Reply with exactly: pong. Then stop.",
+       "  Second line of the same message.",
+       "",
+       "● pong",
+       "",
+       "✻ Baked for 0s · done 00:00",
+       "",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "❯ ",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "  ⏵⏵ auto mode on (shift+tab to cycle)"
+      ],
+      "outputAt": "2000-01-01T00:00:01Z",
+      "rows": 24,
+      "title": "Ready"
+     }
+    }
+   ]
+  },
+  {
+   "segment": "working",
+   "steps": [
+    {
+     "t": 0.0,
+     "dt": 0.039,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Use your shell tool to run `sleep 25 && echo slept`, then reply with exactly: first done."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:06.065814138Z"
+     }
+    },
+    {
+     "t": 0.039,
+     "kind": "note",
+     "note": "sent ",
+     "status": 200
+    },
+    {
+     "t": 0.039,
+     "dt": 0.09,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": [
+        "UserPromptSubmit"
+       ],
+       "after": "2000-01-01T00:00:06.065814138Z"
+      },
+      "timeoutSeconds": 15
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:06Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-3",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-3",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "Use your shell tool to run `sleep 25 && echo slept`, then reply with exactly: first done."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:06Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:06.083568555Z"
+     }
+    },
+    {
+     "t": 0.129,
+     "kind": "note",
+     "note": "confirm wait",
+     "seconds": 0.089,
+     "prompt": "Use your shell tool to run `sleep 25 && echo slept`, then reply with exactly: first done."
+    },
+    {
+     "t": 6.13,
+     "dt": 0.106,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 21,
+      "cursorVisible": false,
+      "exited": false,
+      "lines": [
+       "",
+       "",
+       "❯ Reply with exactly: pong. Then stop.",
+       "  Second line of the same message.",
+       "",
+       "● pong",
+       "",
+       "✻ Baked for 0s · done 00:00",
+       "",
+       "❯ Use your shell tool to run sleep 25 && echo slept, then reply with exactly:",
+       "  first done.",
+       "",
+       "● Sleeping 25 seconds then printing · 4s",
+       "  ⎿  $ sleep 25 && echo slept (4s)",
+       "     (ctrl+b to run in background)",
+       "",
+       "✽ Manifesting… (6s · ↓ 89 tokens)",
+       "  ⎿  Tip: Use plan mode to prepare for a complex request before making changes ·",
+       "     shift+tab to cycle to plan mode",
+       "",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "❯ ",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt"
+      ],
+      "outputAt": "2000-01-01T00:00:12Z",
+      "rows": 24,
+      "title": "Ready"
+     }
+    },
+    {
+     "t": 6.236,
+     "dt": 0.054,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "Second message sent while you work: when you can, reply with exactly: second seen."
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 200,
+     "response": {
+      "resumeAfter": "2000-01-01T00:00:12.318045099Z"
+     }
+    },
+    {
+     "t": 6.29,
+     "kind": "note",
+     "note": "sent while working",
+     "status": 200
+    },
+    {
+     "t": 8.299,
+     "dt": 0.073,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 21,
+      "cursorVisible": false,
+      "exited": false,
+      "lines": [
+       "",
+       "❯ Reply with exactly: pong. Then stop.",
+       "  Second line of the same message.",
+       "",
+       "● pong",
+       "",
+       "✻ Baked for 0s · done 00:00",
+       "",
+       "❯ Use your shell tool to run sleep 25 && echo slept, then reply with exactly:",
+       "  first done.",
+       "",
+       "  Ran 1 shell command",
+       "",
+       "❯ Second message sent while you work: when you can, reply with exactly: second",
+       "  seen.",
+       "",
+       "✽ Manifesting… (8s · ↓ 89 tokens)",
+       "  ⎿  Tip: Use plan mode to prepare for a complex request before making changes ·",
+       "     shift+tab to cycle to plan mode",
+       "",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "❯ ",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ↓ to manage"
+      ],
+      "outputAt": "2000-01-01T00:00:14Z",
+      "rows": 24,
+      "title": "Ready"
+     }
+    },
+    {
+     "t": 8.372,
+     "dt": 0.041,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:06.065814138Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:06Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-3",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-3",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "Use your shell tool to run `sleep 25 && echo slept`, then reply with exactly: first done."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:14Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:06.083568555Z"
+     }
+    },
+    {
+     "t": 8.413,
+     "dt": 0.054,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:06.083568555Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PreToolUse",
+       "createdAt": "2000-01-01T00:00:07Z",
+       "event": "PreToolUse",
+       "id": "evt-4",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-3",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {
+         "command": "sleep 25 && echo slept",
+         "description": "Sleep 25 seconds then print"
+        },
+        "tool_use_id": "tool-1"
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:14Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:07.578206305Z"
+     }
+    },
+    {
+     "t": 8.468,
+     "dt": 0.097,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:07.578206305Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:12Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-5",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-3",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "Second message sent while you work: when you can, reply with exactly: second seen."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:14Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:12.334536391Z"
+     }
+    },
+    {
+     "t": 8.565,
+     "dt": 0.059,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:12.334536391Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:00:13Z",
+       "event": "PostToolUse",
+       "id": "evt-6",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-3",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Bash",
+        "tool_input": {
+         "command": "sleep 25 && echo slept",
+         "description": "Sleep 25 seconds then print"
+        },
+        "tool_response": {
+         "stdout": "",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "backgroundTaskId": "task-1",
+         "backgroundOutputPath": "/var/lib/claude-code/claude-1000/-workspace/id-1/tasks/task-1.output",
+         "backgroundedToDeliverMessage": true,
+         "backgroundedForAgentReport": true
+        },
+        "tool_use_id": "tool-1",
+        "duration_ms": 6012
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:14Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:13.60114635Z"
+     }
+    },
+    {
+     "t": 8.624,
+     "dt": 1.141,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:13.60114635Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "MessageDisplay",
+       "createdAt": "2000-01-01T00:00:15Z",
+       "event": "MessageDisplay",
+       "id": "evt-7",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-3",
+        "hook_event_name": "MessageDisplay",
+        "turn_id": "id-4",
+        "message_id": "id-5",
+        "index": 0,
+        "final": true,
+        "delta": "second seen"
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:15Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:15.792340934Z"
+     }
+    },
+    {
+     "t": 9.765,
+     "dt": 0.091,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:15.792340934Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:00:15Z",
+       "event": "Stop",
+       "id": "evt-8",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-3",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "Stop",
+        "stop_hook_active": false,
+        "last_assistant_message": "second seen",
+        "background_tasks": [
+         {
+          "id": "task-1",
+          "type": "shell",
+          "status": "running",
+          "description": "Sleep 25 seconds then print",
+          "command": "sleep 25 && echo slept"
+         }
+        ],
+        "session_crons": []
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:15Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:15.792521476Z"
+     }
+    },
+    {
+     "t": 9.856,
+     "dt": 0.098,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:15.792521476Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:15Z",
+      "programStatus": {
+       "app": "claude-code",
+       "reportedAt": "2000-01-01T00:00:15Z",
+       "state": "done"
+      },
+      "reason": "program",
+      "resumeAfter": "2000-01-01T00:00:15.799443101Z"
+     }
+    },
+    {
+     "t": 9.954,
+     "dt": 16.634,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:15.799443101Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:00:32Z",
+      "programStatus": {
+       "app": "claude-code",
+       "reportedAt": "2000-01-01T00:00:32Z",
+       "state": "working"
+      },
+      "reason": "program",
+      "resumeAfter": "2000-01-01T00:00:32.617933859Z"
+     }
+    },
+    {
+     "t": 26.588,
+     "dt": 0.082,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:32.617933859Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "UserPromptSubmit",
+       "createdAt": "2000-01-01T00:00:32Z",
+       "event": "UserPromptSubmit",
+       "id": "evt-9",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-6",
+        "permission_mode": "auto",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "<task-notification>\n<task-id>task-1</task-id>\n<tool-use-id>tool-1</tool-use-id>\n<output-file>/var/lib/claude-code/claude-1000/-workspace/id-1/tasks/task-1.output</output-file>\n<status>completed</status>\n<summary>Background command \"Sleep 25 seconds then print\" completed (exit code 0)</summary>\n</task-notification>"
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:32Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:32.634872817Z"
+     }
+    },
+    {
+     "t": 26.67,
+     "dt": 0.972,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:32.634872817Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "MessageDisplay",
+       "createdAt": "2000-01-01T00:00:33Z",
+       "event": "MessageDisplay",
+       "id": "evt-10",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-6",
+        "hook_event_name": "MessageDisplay",
+        "turn_id": "id-7",
+        "message_id": "id-8",
+        "index": 0,
+        "final": true,
+        "delta": "first done"
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:33Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:33.667637943Z"
+     }
+    },
+    {
+     "t": 27.642,
+     "dt": 0.061,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:00:33.667637943Z",
+       "programStates": "*"
+      },
+      "timeoutSeconds": 20
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:00:33Z",
+       "event": "Stop",
+       "id": "evt-11",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-6",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "Stop",
+        "stop_hook_active": false,
+        "last_assistant_message": "first done",
+        "background_tasks": [],
+        "session_crons": []
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:00:33Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:00:33.667834151Z"
+     }
+    },
+    {
+     "t": 27.703,
+     "dt": 0.046,
+     "kind": "http",
+     "method": "GET",
+     "path": "/agent/execs/primary/screen",
+     "request": null,
+     "status": 200,
+     "response": {
+      "altScreen": true,
+      "cols": 80,
+      "cursorCol": 2,
+      "cursorRow": 21,
+      "cursorVisible": false,
+      "exited": false,
+      "lines": [
+       "",
+       "",
+       "❯ Use your shell tool to run sleep 25 && echo slept, then reply with exactly:",
+       "  first done.",
+       "",
+       "  Ran 1 shell command",
+       "",
+       "❯ Second message sent while you work: when you can, reply with exactly: second",
+       "  seen.",
+       "",
+       "● second seen",
+       "",
+       "✻ Worked for 9s · done 00:00",
+       "",
+       "● Background command \"Sleep 25 seconds then print\" completed (exit code 0)",
+       "",
+       "● first done",
+       "",
+       "✻ Churned for 1s · done 00:00",
+       "",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "❯ ",
+       "────────────────────────────────────────────────────────────────────────────────",
+       "  ⏵⏵ auto mode on (shift+tab to cycle)"
+      ],
+      "outputAt": "2000-01-01T00:00:33Z",
+      "rows": 24,
+      "title": "Ready"
+     }
+    }
+   ]
+  },
+  {
+   "segment": "stopped box: /input 409 starts it",
+   "steps": [
+    {
+     "t": 0,
+     "kind": "note",
+     "note": "discobox stop; runtimeState stopped after 12 s"
+    },
+    {
+     "t": 12,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/input",
+     "request": {
+      "input": [
+       {
+        "text": "hello after stop"
+       },
+       {
+        "key": "Enter"
+       }
+      ]
+     },
+     "status": 409,
+     "response": {
+      "error": "sandbox exec has ended"
+     }
+    },
+    {
+     "t": 17,
+     "kind": "note",
+     "note": "runtimeState running: the refused /input started the box. The text was not delivered (screen after restart shows an empty prompt)"
+    },
+    {
+     "t": 47,
+     "kind": "note",
+     "note": "restart emitted SessionStart source=resume with the same session_id: see the waits after it"
+    }
+   ]
+  },
+  {
+   "segment": "hooks after that restart",
+   "steps": [
+    {
+     "t": 0.0,
+     "dt": 0.285,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:05:47Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "PostToolUse",
+       "createdAt": "2000-01-01T00:06:07Z",
+       "event": "PostToolUse",
+       "id": "evt-12",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-9",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "PostToolUse",
+        "tool_name": "AskUserQuestion",
+        "tool_input": {
+         "questions": [
+          {
+           "question": "Which colour do you prefer, red or blue?",
+           "header": "Colour",
+           "multiSelect": false,
+           "options": [
+            {
+             "label": "Red",
+             "description": "Choose red"
+            },
+            {
+             "label": "Blue",
+             "description": "Choose blue"
+            }
+           ]
+          }
+         ]
+        },
+        "tool_response": {
+         "questions": [
+          {
+           "question": "Which colour do you prefer, red or blue?",
+           "header": "Colour",
+           "options": [
+            {
+             "label": "Red",
+             "description": "Choose red"
+            },
+            {
+             "label": "Blue",
+             "description": "Choose blue"
+            }
+           ],
+           "multiSelect": false
+          }
+         ],
+         "answers": {
+          "Which colour do you prefer, red or blue?": "Red"
+         },
+         "annotations": {}
+        },
+        "tool_use_id": "tool-2",
+        "duration_ms": 0
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:08:33Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:06:07.616621685Z"
+     }
+    },
+    {
+     "t": 0.285,
+     "dt": 0.496,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:06:07.616621685Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "MessageDisplay",
+       "createdAt": "2000-01-01T00:06:08Z",
+       "event": "MessageDisplay",
+       "id": "evt-13",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-9",
+        "hook_event_name": "MessageDisplay",
+        "turn_id": "id-10",
+        "message_id": "id-11",
+        "index": 0,
+        "final": true,
+        "delta": "You picked red."
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:08:33Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:06:08.919570811Z"
+     }
+    },
+    {
+     "t": 0.781,
+     "dt": 0.435,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:06:08.919570811Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Stop",
+       "createdAt": "2000-01-01T00:06:08Z",
+       "event": "Stop",
+       "id": "evt-14",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-9",
+        "permission_mode": "auto",
+        "effort": {
+         "level": "medium"
+        },
+        "model": "claude-sonnet-5-5",
+        "context_window": {
+         "context_window_size": 1000000
+        },
+        "hook_event_name": "Stop",
+        "stop_hook_active": false,
+        "last_assistant_message": "You picked red.",
+        "background_tasks": [],
+        "session_crons": []
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:08:33Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:06:08.919742353Z"
+     }
+    },
+    {
+     "t": 1.216,
+     "dt": 0.249,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:06:08.919742353Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "Notification",
+       "createdAt": "2000-01-01T00:07:08Z",
+       "event": "Notification",
+       "id": "evt-15",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "prompt_id": "id-9",
+        "hook_event_name": "Notification",
+        "message": "Claude is waiting for your input",
+        "notification_type": "idle_prompt"
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:08:33Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:07:08.92865659Z"
+     }
+    },
+    {
+     "t": 1.465,
+     "dt": 0.217,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:07:08.92865659Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "hook": {
+       "canonicalEvent": "SessionStart",
+       "createdAt": "2000-01-01T00:08:23Z",
+       "event": "SessionStart",
+       "id": "evt-16",
+       "payload": {
+        "session_id": "id-1",
+        "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
+        "cwd": "/workspace",
+        "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
+        "hook_event_name": "SessionStart",
+        "source": "resume",
+        "seconds_since_last_response": 134,
+        "context_tokens": 49188,
+        "prompt_cache_likely_expired": false,
+        "estimated_cache_write_usd": 0.1968
+       },
+       "provider": "claude-code",
+       "terminalId": "exec-1"
+      },
+      "outputAt": "2000-01-01T00:08:33Z",
+      "reason": "hook",
+      "resumeAfter": "2000-01-01T00:08:23.100071625Z"
+     }
+    },
+    {
+     "t": 1.682,
+     "dt": 2.435,
+     "kind": "http",
+     "method": "POST",
+     "path": "/agent/execs/primary/wait",
+     "request": {
+      "until": {
+       "hookEvents": "*",
+       "after": "2000-01-01T00:08:23.100071625Z"
+      },
+      "timeoutSeconds": 2
+     },
+     "status": 200,
+     "response": {
+      "outputAt": "2000-01-01T00:08:33Z",
+      "reason": "timeout",
+      "resumeAfter": "2000-01-01T00:08:23.100071625Z"
+     }
+    }
+   ]
+  }
+ ]
+}

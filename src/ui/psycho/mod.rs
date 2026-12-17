@@ -25,8 +25,10 @@ compile_error!(
 mod action;
 pub mod activity;
 pub mod asks;
+pub mod asks_page;
 pub mod boxes;
 pub mod bulk;
+pub mod chat;
 pub mod commands;
 pub mod find;
 pub mod github;
@@ -44,6 +46,7 @@ pub mod settings;
 pub mod shell;
 pub mod signin;
 pub mod statusbar;
+pub mod taskboard;
 pub mod tasks;
 pub mod usage;
 pub mod usage_card;
@@ -79,7 +82,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 23] = [
+const VIEWS: [&str; 26] = [
     "settingsPage",
     "commands",
     "poolResources",
@@ -103,6 +106,10 @@ const VIEWS: [&str; 23] = [
     "taskList",
     "taskHeader",
     "taskServices",
+    // Act 6's lanes, empty until each fills its own.
+    "chat",
+    "asksPage",
+    "taskboard",
 ];
 
 /// What a view that couldn't draw shows in its place: a visible panel naming the view and why, never
