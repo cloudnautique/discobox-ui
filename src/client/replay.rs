@@ -9,10 +9,12 @@
 //! `resumeAfter`), never `createdAt` (whole seconds) then `id` (random). The demo serves the same
 //! recordings, and tests use [`ReplayClient`] as a transport.
 
+use super::api::conversation::hooks_query;
 use super::{Client, ClientError, Operation, Request, Result};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The recording the demo's manager plays: Claude Code, history and a turn with a tool call.
 pub const DEMO_CHAT: &str = include_str!("../../tests/fixtures/act6/chat/claude/reading.json");
@@ -26,8 +28,12 @@ pub struct Recording {
     waits: Vec<(Instant, Value)>,
     /// Every `/wait` request body, as sent (each `"*"` written out).
     wait_requests: Vec<Value>,
+    /// Every `/wait` the server refused (a stopped box's 409), status and answer, in order.
+    refused_waits: Vec<(u16, Value)>,
     /// Every `/input` call's status and answer, in the order they were made.
     inputs: Vec<(u16, Value)>,
+    /// The latest `resumeAfter` the server gave: where "now" is once the recording has played.
+    end: Option<(Instant, String)>,
 }
 
 /// A `resumeAfter`: whole seconds since 2000-01-01 and nanoseconds, compared as numbers so that
@@ -52,11 +58,19 @@ impl Recording {
         let file: Value = serde_json::from_str(text).map_err(|e| fail(e.to_string()))?;
         let mut waits = Vec::new();
         let mut wait_requests = Vec::new();
+        let mut refused_waits = Vec::new();
         let mut inputs = Vec::new();
+        let mut end: Option<(Instant, String)> = None;
         let steps = file["segments"].as_array().into_iter().flatten().flat_map(|s| s["steps"].as_array()).flatten();
         for step in steps.filter(|s| s["kind"] == "http") {
             let path = step["path"].as_str().unwrap_or_default();
             let status = step["status"].as_u64().unwrap_or(0) as u16;
+            let resume = step["response"]["resumeAfter"].as_str();
+            if let Some((at, text)) = resume.and_then(|t| Some((Instant::parse(t)?, t)))
+                && end.as_ref().is_none_or(|(latest, _)| at > *latest)
+            {
+                end = Some((at, text.to_owned()));
+            }
             if path.ends_with("/input") {
                 inputs.push((status, step["response"].clone()));
             } else if path.ends_with("/wait") {
@@ -68,7 +82,9 @@ impl Recording {
                     }
                 }
                 wait_requests.push(request);
-                if status == 200 && step["response"]["reason"] != "timeout" {
+                if status != 200 {
+                    refused_waits.push((status, step["response"].clone()));
+                } else if step["response"]["reason"] != "timeout" {
                     let Some(at) = step["response"]["resumeAfter"].as_str().and_then(Instant::parse) else { continue };
                     if !waits.iter().any(|(seen, _)| *seen == at) {
                         waits.push((at, step["response"].clone()));
@@ -78,7 +94,7 @@ impl Recording {
         }
         waits.sort_by_key(|(at, _)| *at);
         let hooks = waits.iter().filter(|(_, a)| a["reason"] == "hook").map(|(_, a)| a["hook"].clone()).collect();
-        Ok(Recording { hooks, waits, wait_requests, inputs })
+        Ok(Recording { hooks, waits, wait_requests, refused_waits, inputs, end })
     }
 
     /// Every `/wait` request body in the recording, in the order it was sent.
@@ -121,25 +137,41 @@ impl Recording {
     }
 
     /// The `/wait` answer for `until: {after, hookEvents, programStates}`: the first recorded
-    /// answer after `after` that it waits for, else a time-out at `after`.
-    pub fn wait(&self, until: &Value) -> Value {
-        let after = until["after"].as_str().and_then(Instant::parse).unwrap_or(Instant(i64::MIN, 0));
+    /// answer after `after` that it waits for, else a time-out. A time-out resumes at `after`, or,
+    /// with no `after`, at the recording's end (a real server always answers with a cursor). With
+    /// no `after` the whole recording is waited on; an `after` that isn't a time is refused.
+    pub fn wait(&self, until: &Value) -> Result<Value> {
+        let after = match &until["after"] {
+            Value::Null => None,
+            text => Some(
+                text.as_str()
+                    .and_then(Instant::parse)
+                    .ok_or_else(|| ClientError::from_status(400, format!("until.after is not a time: {text}")))?,
+            ),
+        };
         let named =
             |list: &str, value: &Value| until[list].as_array().is_some_and(|names| names.iter().any(|n| n == value));
-        self.waits
-            .iter()
-            .filter(|(at, _)| *at > after)
-            .map(|(_, answer)| answer)
-            .find(|answer| match answer["reason"].as_str() {
-                Some("hook") => {
-                    named("hookEvents", &answer["hook"]["canonicalEvent"])
-                        || named("hookEvents", &answer["hook"]["event"])
-                }
-                Some("program") => named("programStates", &answer["programStatus"]["state"]),
-                _ => false,
-            })
-            .cloned()
-            .unwrap_or_else(|| json!({"reason": "timeout", "resumeAfter": until["after"]}))
+        let found =
+            self.waits.iter().filter(|(at, _)| after.is_none_or(|after| *at > after)).map(|(_, answer)| answer).find(
+                |answer| match answer["reason"].as_str() {
+                    Some("hook") => {
+                        named("hookEvents", &answer["hook"]["canonicalEvent"])
+                            || named("hookEvents", &answer["hook"]["event"])
+                    }
+                    Some("program") => named("programStates", &answer["programStatus"]["state"]),
+                    _ => false,
+                },
+            );
+        Ok(match found {
+            Some(answer) => answer.clone(),
+            None if after.is_some() => json!({"reason": "timeout", "resumeAfter": until["after"]}),
+            None => json!({"reason": "timeout", "resumeAfter": self.end.as_ref().map(|(_, text)| text)}),
+        })
+    }
+
+    /// The `/wait` answers the server refused (a stopped box's), in the order they were recorded.
+    pub fn refused_waits(&self) -> &[(u16, Value)] {
+        &self.refused_waits
     }
 
     /// The `/input` answers, in the order they were recorded.
@@ -171,12 +203,22 @@ pub struct ReplayClient {
     recording: Recording,
     /// The `/input` answers still to give.
     inputs: Mutex<VecDeque<(u16, Value)>>,
+    /// The refused `/wait` answers still to give, while the box is stopped.
+    refused_waits: Mutex<VecDeque<(u16, Value)>>,
+    stopped: AtomicBool,
 }
 
 impl ReplayClient {
     pub fn new(recording: Recording) -> ReplayClient {
         let inputs = Mutex::new(recording.inputs().iter().cloned().collect());
-        ReplayClient { recording, inputs }
+        let refused_waits = Mutex::new(recording.refused_waits().iter().cloned().collect());
+        ReplayClient { recording, inputs, refused_waits, stopped: AtomicBool::new(false) }
+    }
+
+    /// Plays the box as stopped: each `/wait` gives the next refusal the recording holds, until an
+    /// `/input` starts the box again (as a 409 to `/input` did, in every recording that has one).
+    pub fn stop(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
     }
 
     /// The answer to a conversation operation, as the server recorded it.
@@ -185,19 +227,19 @@ impl ReplayClient {
         let payload = request.payload.as_ref().unwrap_or(&empty);
         let body = match request.operation {
             Operation::HarnessHooks => {
-                let limit = payload["limit"].as_u64().unwrap_or(200).min(200) as usize;
-                let order =
-                    payload["order"].as_str().unwrap_or(if payload["since"].is_string() { "asc" } else { "desc" });
-                self.recording.page(
-                    request.exec_id.as_deref(),
-                    payload["since"].as_str(),
-                    payload["until"].as_str(),
-                    order,
-                    limit,
-                )
+                let page = hooks_query(payload);
+                let terminal = request.exec_id.as_deref();
+                self.recording.page(terminal, page.since, page.until, page.order, page.limit as usize)
             }
-            Operation::HookWait => self.recording.wait(&payload["until"]),
+            Operation::HookWait if self.stopped.load(Ordering::SeqCst) => {
+                let refusal = self.refused_waits.lock().expect("replay lock").pop_front();
+                let (status, answer) =
+                    refusal.ok_or_else(|| ClientError::new("The recording has no more refused waits."))?;
+                return Err(refused(status, &answer));
+            }
+            Operation::HookWait => self.recording.wait(&payload["until"])?,
             Operation::ExecInput => {
+                self.stopped.store(false, Ordering::SeqCst);
                 let (status, answer) = self
                     .inputs
                     .lock()
@@ -205,8 +247,7 @@ impl ReplayClient {
                     .pop_front()
                     .ok_or_else(|| ClientError::new("The recording has no more input answers."))?;
                 if status != 200 {
-                    let body = serde_json::to_vec(&answer).expect("JSON");
-                    return Err(ClientError::answered(status, &body, || format!("HTTP {status}")));
+                    return Err(refused(status, &answer));
                 }
                 answer
             }
@@ -215,6 +256,12 @@ impl ReplayClient {
         };
         Ok(serde_json::to_vec(&body).expect("JSON"))
     }
+}
+
+/// A recorded refusal as the transport reports it: the answer is JSON (`{"error": …}`) or text.
+fn refused(status: u16, answer: &Value) -> ClientError {
+    let body = answer.as_str().map_or_else(|| serde_json::to_vec(answer).expect("JSON"), |t| t.as_bytes().to_vec());
+    ClientError::answered(status, &body, || format!("HTTP {status}"))
 }
 
 impl Client for ReplayClient {

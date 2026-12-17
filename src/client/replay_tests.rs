@@ -42,7 +42,7 @@ fn waits_replay_every_record_in_true_order() {
             let mut after = json!("1999-12-31T00:00:00Z");
             let mut walked = Vec::new();
             loop {
-                let answer = r.wait(&json!({"after": after, "hookEvents": every_event(&r)}));
+                let answer = r.wait(&json!({"after": after, "hookEvents": every_event(&r)})).unwrap();
                 if answer["reason"] == "timeout" {
                     assert_eq!(answer["resumeAfter"], after, "a time-out resumes where it was asked");
                     break;
@@ -71,11 +71,12 @@ fn a_wait_after_a_send_returns_its_prompt() {
     let mut input = Request::new(Operation::ExecInput).project("default").sandbox("box-1").exec("primary");
     input.payload = Some(json!({"input": [{"text": "x"}, {"key": "Enter"}]}));
     let typed: Value = serde_json::from_slice(&client.perform(&input).unwrap()).unwrap();
-    let answer = r.wait(&json!({"after": typed["resumeAfter"], "hookEvents": ["UserPromptSubmit"]}));
+    let answer = r.wait(&json!({"after": typed["resumeAfter"], "hookEvents": ["UserPromptSubmit"]})).unwrap();
     assert_eq!(answer["hook"]["event"], "UserPromptSubmit");
     assert!(answer["hook"]["payload"]["prompt"].as_str().unwrap().starts_with("Reply with exactly: pong."));
     let stop = recording("claude", "stop");
-    let idle = stop.wait(&json!({"after": "1999-12-31T00:00:00Z", "hookEvents": [], "programStates": ["idle"]}));
+    let idle =
+        stop.wait(&json!({"after": "1999-12-31T00:00:00Z", "hookEvents": [], "programStates": ["idle"]})).unwrap();
     assert_eq!((idle["reason"].as_str(), idle["programStatus"]["state"].as_str()), (Some("program"), Some("idle")));
 }
 
@@ -192,4 +193,68 @@ fn every_recording_parses_and_nothing_else_is_served() {
             assert!(client.perform(&Request::new(Operation::Sandboxes).project("p")).is_err());
         }
     }
+}
+
+/// A first wait from "now" that times out still answers with a cursor: the recording's end, as a
+/// real server would answer with its own now. Through the demo, as the chat will call it.
+#[test]
+fn a_timed_out_wait_with_no_after_resumes_at_the_recordings_end() {
+    let api = Api::new(Arc::new(DemoClient::new(false)), "demo");
+    let waited = api.wait("demo-manager", "primary", None, &["NoSuchEvent"], &[], 1).unwrap();
+    assert_eq!(waited.reason, "timeout");
+    let r = Recording::parse(DEMO_CHAT).unwrap();
+    let last = r.wait_requests().iter().filter_map(|w| Instant::parse(w["until"]["after"].as_str()?)).max();
+    let end = Instant::parse(&waited.resume_after).expect("a time");
+    assert!(last.is_some_and(|last| end >= last), "{} is the latest time the server gave", waited.resume_after);
+}
+
+/// The replay reads a page's payload as the route does, and refuses an `after` that isn't a time.
+#[test]
+fn the_replay_is_no_more_forgiving_than_the_route() {
+    let r = recording("codex", "reading");
+    let client = ReplayClient::new(r.clone());
+    let page = |payload: Value| {
+        let mut request = Request::new(Operation::HarnessHooks).project("p").sandbox("box-2");
+        request.payload = Some(payload);
+        let body: Value = serde_json::from_slice(&client.perform(&request).unwrap()).unwrap();
+        body["hooks"].as_array().unwrap().iter().map(|h| h["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(page(json!({"limit": 0})).len(), 1, "a limit of 0 is sent as 1");
+    let since = r.hooks()[0]["createdAt"].clone();
+    assert_eq!(page(json!({"order": "sideways", "since": since}))[0], ids(r.hooks())[0], "oldest first after since");
+    assert_eq!(page(json!({"order": "sideways"}))[0], *ids(r.hooks()).last().unwrap(), "else newest first");
+    let error = r.wait(&json!({"after": "not a time", "hookEvents": every_event(&r)})).unwrap_err();
+    assert_eq!(error.http_status, Some(400));
+    let mut wait = Request::new(Operation::HookWait).project("p").sandbox("box-2").exec("primary");
+    wait.payload = Some(json!({"until": {"after": 7, "hookEvents": every_event(&r)}}));
+    assert!(client.perform(&wait).is_err(), "an after that isn't text is refused too");
+}
+
+/// A stopped box's `/wait` is refused as it was recorded (409), and waits keep being refused
+/// until an `/input` starts the box; the `/input` answers play in their own order.
+#[test]
+fn a_stopped_box_refuses_waits_as_recorded() {
+    let r = recording("codex", "sending");
+    assert_eq!(r.refused_waits().iter().map(|(s, _)| *s).collect::<Vec<_>>(), [409, 409]);
+    let replay = ReplayClient::new(r);
+    replay.stop();
+    let api = Api::new(Arc::new(replay), "default");
+    for _ in 0..2 {
+        let error = api.wait("box-3", "primary", None, &["UserPromptSubmit"], &[], 15).unwrap_err();
+        assert_eq!(error.status(), Some(409));
+        assert!(error.message().contains("is stopped"), "{}", error.message());
+    }
+    assert!(api.wait("box-3", "primary", None, &["UserPromptSubmit"], &[], 15).is_err(), "nothing more recorded");
+    let _ = api.input("box-3", "primary", &[Input::Key("Enter".into())]);
+    assert!(api.wait("box-3", "primary", None, &["UserPromptSubmit"], &[], 15).is_ok(), "the input started it");
+}
+
+/// A page's `limit` is clamped as a number, not wrapped through `u32`.
+#[test]
+fn a_huge_limit_is_the_most_a_page_asks_for() {
+    use crate::client::api::conversation::hooks_query;
+    for (limit, sent) in [(0u64, 1), (1, 1), (201, 200), (500, 200), (4_294_967_296, 200), (4_294_967_446, 200)] {
+        assert_eq!(hooks_query(&json!({ "limit": limit })).limit, sent, "{limit}");
+    }
+    assert_eq!(hooks_query(&json!({})).limit, 200);
 }

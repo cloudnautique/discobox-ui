@@ -12,6 +12,31 @@ pub const HOOKS_LIMIT: u32 = 200;
 /// The longest a wait may ask the server to hold (`timeoutSeconds`).
 pub const WAIT_LIMIT: u64 = 60;
 
+/// A `harness-hooks` page as it is asked for: what the route puts on the wire, and what the replay
+/// answers, so the two can't read a payload differently.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct HooksQuery<'a> {
+    /// 1 to [`HOOKS_LIMIT`]; [`HOOKS_LIMIT`] when not given.
+    pub limit: u32,
+    /// `asc` or `desc`; anything else is as if not given: oldest first after `since`, else newest first.
+    pub order: &'static str,
+    pub since: Option<&'a str>,
+    pub until: Option<&'a str>,
+}
+
+/// A `HarnessHooks` payload (`{limit, since, until, order}`), normalised.
+pub(crate) fn hooks_query(payload: &serde_json::Value) -> HooksQuery<'_> {
+    let since = payload["since"].as_str();
+    let limit = payload["limit"].as_u64().map_or(HOOKS_LIMIT, |l| l.clamp(1, u64::from(HOOKS_LIMIT)) as u32);
+    let order = match payload["order"].as_str() {
+        Some("asc") => "asc",
+        Some("desc") => "desc",
+        _ if since.is_some() => "asc",
+        _ => "desc",
+    };
+    HooksQuery { limit, order, since, until: payload["until"].as_str() }
+}
+
 /// The call for a conversation operation on the box at `base` (`/projects/…/sandboxes/…`).
 pub(super) fn route(req: &Request, base: &str) -> Result<Call> {
     let empty = serde_json::json!({});
@@ -19,12 +44,10 @@ pub(super) fn route(req: &Request, base: &str) -> Result<Call> {
     match req.operation {
         // `payload`: `{limit, since, until, order}`; `exec_id`: the terminal, when one.
         Operation::HarnessHooks => {
-            let limit = payload["limit"].as_u64().map_or(HOOKS_LIMIT, |l| (l as u32).clamp(1, HOOKS_LIMIT));
-            let order = payload["order"].as_str().filter(|o| matches!(*o, "asc" | "desc"));
+            let page = hooks_query(payload);
             let terminal = req.exec_id.as_deref().map(|id| valid_id(Some(id), "terminal")).transpose()?;
             let filters: Vec<(&str, &str)> = terminal.as_deref().map(|t| ("terminalId", t)).into_iter().collect();
-            let query =
-                page_query(limit, order, payload["since"].as_str(), payload["until"].as_str(), &filters).finish();
+            let query = page_query(page.limit, Some(page.order), page.since, page.until, &filters).finish();
             Ok(agent(base, &format!("/harness-hooks?{query}"), "GET", None))
         }
         // `payload`: `{until: {after, hookEvents, programStates}, timeoutSeconds}`, as the server takes it.
