@@ -141,11 +141,13 @@ pub fn scheduled_when(at: f64, now: f64) -> (String, bool) {
 }
 
 /// The manager's tasks, not archived, as rows.
+/// The manager's tasks: the workers the sidebar and the header count (its tree), so the Summary
+/// lists the tasks *N tasks running* counts from, a task's own tasks included.
 fn task_rows(s: &State, h: &Host, b: &Sandbox, now: f64) -> Vec<TaskRow> {
-    h.boxes()
+    let tree = crate::features::managers::derive([h]);
+    super::managers::workers(&tree, h, b)
         .iter()
-        .filter(|t| t.parent_sandbox_id.as_deref() == Some(b.id.as_str()) && !t.is_archived())
-        .map(|t| TaskRow { item: boxes::item(s, h, t), when: task_when(t, created(t), now) })
+        .map(|w| TaskRow { item: boxes::item(s, h, w.b), when: task_when(w.b, created(w.b), now) })
         .collect()
 }
 
@@ -290,9 +292,10 @@ fn manager(s: &State) -> Option<BoxRef> {
 /// `key` is one of the open manager's tasks.
 fn ours(s: &State, manager: &BoxRef, key: &BoxKey) -> bool {
     key.host == manager.host
-        && s.host(&key.host)
-            .and_then(|h| h.find(&key.id))
-            .is_some_and(|t| t.parent_sandbox_id.as_deref() == Some(manager.id.as_str()))
+        && s.host(&key.host).is_some_and(|h| {
+            let tree = crate::features::managers::derive([h]);
+            tree.group(manager).is_some_and(|m| m.workers.iter().any(|w| w.b.id == key.id))
+        })
 }
 
 /// `key` is the task the pane shows.
@@ -342,7 +345,8 @@ fn switch_menu(s: &State, manager: &BoxRef, tx: &mut rune::Tx) {
     let shown = s.active_task().filter(|_| s.pane_shows() == Some(PaneShows::Task)).map(|p| p.target().id.clone());
     let mut menu = PopupMenu::new().item(PopupItem::new("manager", m.title().to_owned()).checked(shown.is_none()));
     let mut ids = Vec::new();
-    for t in h.boxes().iter().filter(|t| t.parent_sandbox_id.as_deref() == Some(m.id.as_str()) && !t.is_archived()) {
+    let tree = crate::features::managers::derive([h]);
+    for t in super::managers::workers(&tree, h, m).iter().map(|w| w.b) {
         ids.push(t.id.clone());
         menu = menu.item(
             PopupItem::new(format!("task:{}", t.id), t.title().to_owned())

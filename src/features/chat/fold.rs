@@ -255,5 +255,5 @@ pub fn working(turns: &[Turn]) -> bool {
 
 /// The last reply to you, and when: never one to a background update.
 pub fn last_said(turns: &[Turn]) -> Option<(String, i64)> {
-    turns.iter().rev().filter(|t| t.kind == Kind::Mine).find_map(Turn::last_reply)
+    turns.iter().rev().filter(|t| t.kind == Kind::Mine).find_map(Turn::last_answer)
 }

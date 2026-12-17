@@ -174,3 +174,43 @@ fn the_sidebar_says_what_a_manager_last_said_to_you() {
     );
     assert_eq!(crate::ui::psycho::chat::first_sentence("v1.2 is out\nmore"), "v1.2 is out");
 }
+
+/// The recorded answer is two messages after a command, drawn as one reply that starts with tea:
+/// the sidebar starts where the thread does, not at the last message.
+#[test]
+fn the_sidebar_line_starts_where_the_threads_last_reply_does() {
+    let s = manager_chat();
+    let h = s.hosts.find("demo").unwrap();
+    let b = h.find("demo-manager").unwrap();
+    let said = crate::ui::psycho::chat::said(&s, h, b).expect("it has answered");
+    assert_eq!(said.text, "Tea is a drink made by steeping dried leaves in hot water.");
+    let a11y = scene(s);
+    says(&a11y, &["Tea is a drink made by steeping dried leaves in hot water."]);
+}
+
+/// A task's own task is the manager's too: the header counts it running and the Summary lists it,
+/// from the one tree, and the pane may open it.
+#[test]
+fn the_header_and_the_summary_count_the_same_tasks() {
+    let mut s = manager_chat();
+    s.edit_host_inventory("demo")
+        .unwrap()
+        .boxes_mut()
+        .iter_mut()
+        .find(|b| b.id == "demo-ui")
+        .unwrap()
+        .parent_sandbox_id = Some("demo-worker-triage".into());
+    let h = s.hosts.find("demo").unwrap();
+    let b = h.find("demo-manager").unwrap();
+    let summary = crate::ui::psycho::pane::model(&s, h, b, PaneShows::Summary, false, false).summary.unwrap();
+    let listed: Vec<&str> = summary.tasks.iter().map(|t| t.item.key.id.as_str()).collect();
+    // Under the manager, under its triage task, and under that one (`demo-api` is `demo-ui`'s).
+    assert_eq!(listed, ["demo-worker-reviews", "demo-worker-triage", "demo-ui", "demo-api"]);
+    let running = summary.tasks.iter().filter(|t| h.find(&t.item.key.id).unwrap().has_running_runtime()).count();
+    assert!(running >= 2, "triage and demo-ui run");
+    // With nothing waiting, the header's line counts the same tasks (asks come first otherwise).
+    let tree = crate::features::managers::derive([h]);
+    let workers = crate::ui::psycho::managers::workers(&tree, h, b);
+    let (status, _) = crate::ui::psycho::managers::status(&s, h, b, workers, 0);
+    assert_eq!(status, format!("{running} tasks running"));
+}
