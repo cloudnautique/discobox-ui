@@ -55,10 +55,12 @@ impl State {
         self.next_need();
     }
 
-    /// The person picked `key` on the page. Only an item the page lists can be picked.
+    /// The person picked `key` on the page: its review opens on the right. Only an item the page
+    /// lists can be picked.
     pub fn select_need(&mut self, key: Key) {
         if self.needs_you_groups().iter().flat_map(|g| &g.entries).any(|e| e.key == key) {
             self.needs_you.select(Some(key));
+            self.review_need();
         }
     }
 
@@ -66,5 +68,44 @@ impl State {
     pub fn next_need(&mut self) {
         let first = self.needs_you_groups().into_iter().flat_map(|g| g.entries).next().map(|e| e.key);
         self.needs_you.select(first);
+        self.review_need();
     }
+
+    /// *Later* (and Esc): the request stays waiting, and the page goes on to the item after it.
+    /// With nothing else waiting, nothing is selected.
+    pub fn review_later(&mut self) {
+        if self.approvals.review().as_ref().is_some_and(|r| r.busy()) {
+            return;
+        }
+        self.approvals.close();
+        let Some(current) = self.needs_you.selected().cloned() else { return };
+        let entries: Vec<Key> = self.needs_you_groups().into_iter().flat_map(|g| g.entries).map(|e| e.key).collect();
+        let at = entries.iter().position(|k| *k == current);
+        let next = match at {
+            Some(i) => entries.iter().cycle().skip(i + 1).take(entries.len() - 1).next().cloned(),
+            None => entries.first().cloned(),
+        };
+        self.needs_you.select(next);
+        self.review_need();
+    }
+
+    /// The review on the right follows the selection: a request selected is reviewed, and
+    /// anything else sets an idle review aside. An answer on its way, or *Allow once* from a
+    /// card, is left to finish.
+    fn review_need(&mut self) {
+        if self.approvals.inline().is_some() || self.approvals.review().as_ref().is_some_and(|r| r.busy()) {
+            return;
+        }
+        let request = self.needs_you.selected().filter(|k| is_request(k)).cloned();
+        match request {
+            Some(key) if self.approvals.review().as_ref().is_some_and(|r| r.item().key == key) => {}
+            Some(key) => self.review_approval(key),
+            None => self.approvals.close(),
+        }
+    }
+}
+
+/// A server's request, as opposed to a task that needs you or the agent's proposal.
+pub(crate) fn is_request(key: &Key) -> bool {
+    key.kind != needs_you::BOX && key.kind != "proposal"
 }

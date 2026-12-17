@@ -12,27 +12,9 @@ impl Approvals {
             .reduce(f64::min)
     }
 
-    pub(super) fn open_inbox(&mut self, cx: &mut Cx) {
-        self.open = true;
-        self.box_scope = None;
-        self.refresh(cx);
-    }
-
-    pub(super) fn open_box_inbox(&mut self, cx: &mut Cx, host: String, box_id: String) {
-        self.open_inbox(cx);
-        self.box_scope = Some((host, box_id));
-    }
-
-    pub fn open_for_box(&mut self, cx: &mut Cx, host: String, box_id: String) {
-        self.open_box_inbox(cx, host, box_id);
-    }
-
-    pub fn open_all(&mut self, cx: &mut Cx) {
-        self.open_inbox(cx);
-    }
-
+    /// Leaves the request being reviewed (*Later*). An answer already sent is not undone: its
+    /// reply is still recorded.
     pub fn close(&mut self) {
-        self.open = false;
         self.review = None;
         // An inline answer lives in its review: with the review gone it has nothing to wait for.
         self.inline = None;
@@ -396,7 +378,7 @@ impl Approvals {
     }
 }
 
-/// What an answer did, in the words the sheet and the Needs you page say after it.
+/// What an answer did, in the words the Needs you page says after it.
 fn receipt(action: &str) -> &'static str {
     match action {
         "deny" => "Request denied",

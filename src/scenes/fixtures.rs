@@ -115,10 +115,13 @@ pub(crate) fn proposal_ready(s: &mut State) {
     getting_started(s);
     let key = s.approvals.rows().find(|r| r.key.id == "demo-onboarding-read").map(|r| r.key.clone());
     if let Some(key) = key {
+        // Reviewed on the Needs you page, then back to the step it was asked from.
+        let step = s.shell.page();
         s.review_approval_row(key);
         advance(s, 120.0, 5.0, 6);
         s.answer_approval(false);
         s.close_approvals();
+        s.shell.set_page(step);
     }
     advance(s, 160.0, 6.0, 12);
 }

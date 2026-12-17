@@ -6,7 +6,7 @@ import type { NeedCard } from "./home";
  * The selected item, as the right side draws it. Questions from managers (slice 9) become a
  * second kind here.
  */
-export type Ask = { "is": "request", card: NeedCard, } | { "is": "box", key: BoxKey, avatar: Avatar, title: string, detail: string, };
+export type Ask = { "is": "review", review: ReviewModel, } | { "is": "request", card: NeedCard, } | { "is": "box", key: BoxKey, avatar: Avatar, title: string, detail: string, };
 
 /**
  * A manager's items on one computer, or those of tasks without a manager.
@@ -59,7 +59,7 @@ when: string, selected: boolean, };
 /**
  * What a script may ask of the Needs you page (`Action::Asks`).
  */
-export type AsksAction = { "op": "open", } | { "op": "select", host: string, kind: string, id: string, } | { "op": "next", };
+export type AsksAction = { "op": "open", } | { "op": "select", host: string, kind: string, id: string, } | { "op": "next", } | { "op": "later", } | { "op": "menu", picker: ReviewPicker, } | { "op": "toggle", toggle: ReviewToggle, } | { "op": "answer", deny: boolean, bound: string, } | { "op": "keepExisting", bound: string, } | { "op": "createSecret", bound: string, } | { "op": "reload", } | { "op": "githubAccounts", };
 
 /**
  * What the Needs you page may show.
@@ -91,4 +91,134 @@ denied: boolean,
  * The selected request isn't listed because its computer can't be reached, or its requests
  * couldn't be read: it may still be waiting there, so it is never called answered.
  */
-away?: string, };
+away?: string, 
+/**
+ * Why the review closed under the person: the connection changed.
+ */
+interruption?: string, };
+
+/**
+ * What the review asks of the person, by the request's kind.
+ */
+export type ReviewBody = { "is": "consent", refresh: boolean, } | { "is": "trust", certificate: ReviewMenu, fingerprint?: string, checked: boolean, } | { "is": "credential", 
+/**
+ * *Requested access* or *Requested permissions*.
+ */
+heading: string, access: string, secret: ReviewMenu, 
+/**
+ * *GitHub accounts…*.
+ */
+github: boolean, 
+/**
+ * Only the requested policy is sent.
+ */
+policy: boolean, 
+/**
+ * *New credential…* is chosen: its name and token (`review-secret-name`, `review-token`)
+ * and *Create credential*, keyed by this suffix.
+ */
+creating?: string, options?: ReviewOptions, };
+
+/**
+ * A confirming button: its words, and whether it can be pressed.
+ */
+export type ReviewButton = { title: string, disabled: boolean, };
+
+/**
+ * A label and what it says: *Environment variable*, *GH_TOKEN*.
+ */
+export type ReviewFact = { label: string, value: string, };
+
+/**
+ * A picker: what it shows now, and whether it can be pressed.
+ */
+export type ReviewMenu = { title: string, disabled: boolean, };
+
+/**
+ * The request being reviewed.
+ */
+export type ReviewModel = { host: string, kind: string, id: string, 
+/**
+ * Who asks.
+ */
+avatar?: Avatar, 
+/**
+ * *Reproduce #409 wants to push a branch*.
+ */
+title: string, 
+/**
+ * What for, of what, when and for which manager: Home's words.
+ */
+detail: string, 
+/**
+ * The request's own words: its justification.
+ */
+reason: string, 
+/**
+ * Task, Environment variable, Destination, Reason.
+ */
+facts: Array<ReviewFact>, loading: boolean, busy: boolean, error?: string, 
+/**
+ * A kind this app doesn't know: *Request needs a compatible client*, and only *Later*.
+ */
+supported: boolean, body: ReviewBody, 
+/**
+ * The duration picker; none for a consent.
+ */
+duration?: ReviewMenu, 
+/**
+ * *Custom…* is chosen: the seconds field (`review-seconds`).
+ */
+custom: boolean, 
+/**
+ * *Full request*, when it can be shown, and its text when open.
+ */
+fullRequest: boolean, full?: string, 
+/**
+ * Why the button is off, when nothing has gone wrong: *Read to the end to enable approval.*
+ */
+note?: string, 
+/**
+ * *Reload*, on a request scoped to routes: whether it is off.
+ */
+reload?: boolean, 
+/**
+ * *Later* is off: an answer is on its way.
+ */
+later: boolean, deny: ReviewButton, approve: ReviewButton, 
+/**
+ * The confirming buttons' key suffix: the request, its context and what an answer would send.
+ */
+bound: string, };
+
+/**
+ * *More options*, on a request scoped to routes.
+ */
+export type ReviewOptions = { open: boolean, 
+/**
+ * *Allow use*, when the request asks for use.
+ */
+allowUse?: boolean, 
+/**
+ * *Allow sharing*, when the request asks to share.
+ */
+allowSharing?: boolean, delivery: ReviewMenu, existing: ReviewMenu, scope: ReviewMenu, 
+/**
+ * *Effect on existing access*.
+ */
+effect: string, 
+/**
+ * *Keep existing access and add requested use*, when replacing would clash with access
+ * another task delegated. Its key suffix.
+ */
+keepExisting?: string, };
+
+/**
+ * A picker of the review, each a Rust popup.
+ */
+export type ReviewPicker = "secret" | "certificate" | "duration" | "delivery" | "existing" | "scope";
+
+/**
+ * A switch or disclosure of the review.
+ */
+export type ReviewToggle = "full" | "options" | "use" | "sharing" | "checked";

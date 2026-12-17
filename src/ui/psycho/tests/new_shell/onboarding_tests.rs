@@ -212,12 +212,14 @@ fn answering_the_agents_request_settles_read_access() {
         s.tick(60.0 + f64::from(t) * 5.0);
     }
     let key = s.approvals.rows().find(|r| r.key.id == "demo-onboarding-read").expect("the agent asked").key.clone();
+    let step = s.shell.page();
     s.review_approval_row(key);
     for t in 0..6 {
         s.tick(120.0 + f64::from(t) * 5.0);
     }
     s.answer_approval(false);
     s.close_approvals();
+    s.shell.set_page(step);
     for t in 0..8 {
         s.tick(160.0 + f64::from(t) * 5.0);
     }

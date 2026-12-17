@@ -71,7 +71,7 @@ pub enum Field {
 }
 
 impl Review {
-    /// Makes one change the person asked for in the sheet.
+    /// Makes one change the person asked for in the review.
     pub(super) fn apply(&mut self, edit: ReviewEdit) {
         match edit {
             ReviewEdit::ToggleFull => self.full = !self.full,
@@ -135,7 +135,7 @@ impl Review {
         ])
     }
 
-    /// A key suffix for the sheet's confirming buttons: the request, the context it was read in,
+    /// A key suffix for the review's confirming buttons: the request, the context it was read in,
     /// and what an answer would send now, so a press begun before any of them changed lands on
     /// nothing (sec4:N2).
     pub fn bound(&self) -> String {

@@ -51,10 +51,11 @@ fn the_bar_hides_and_shows_the_sidebar() {
 }
 
 #[test]
-fn the_approvals_count_opens_the_inbox() {
+fn the_approvals_count_opens_the_needs_you_page() {
     let mut rt = runtime(open_box("demo-ui"));
     press(&mut rt, "approval-inbox");
-    assert!(rt.state.approvals.open());
+    assert_eq!(rt.state.shell.page(), crate::features::shell::Page::NeedsYou);
+    assert!(rt.state.selection.selected().is_none());
 }
 
 #[test]

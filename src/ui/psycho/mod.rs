@@ -42,6 +42,7 @@ pub mod onboarding;
 pub mod panel;
 pub mod pool;
 pub mod rail;
+pub mod review;
 pub mod settings;
 pub mod shell;
 pub mod signin;

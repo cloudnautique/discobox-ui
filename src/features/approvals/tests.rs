@@ -123,7 +123,6 @@ fn reconnect_closes_an_approval_with_an_answer_in_flight() {
     for _ in 0..5 {
         state.tick(1.0);
     }
-    assert!(state.approvals.open);
     assert!(state.approvals.review.is_none());
     assert!(state.approvals.interruption.unwrap().contains("could be confirmed"));
     assert!(state.approvals.count() > 0);

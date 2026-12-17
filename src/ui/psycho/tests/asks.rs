@@ -40,8 +40,9 @@ fn scene_needs_you_page() {
     says(&a11y, &["terraform-manager", "web-manager", "Tasks without a manager", "Open chat"]);
     says(&a11y, &["Reproduce #409 wants to push a branch", "Framework bump wants to trust registry.acme.dev:443"]);
     says(&a11y, &["Investigate integration tests has a problem"]);
-    // The first is selected, and shown as Home's card.
-    says(&a11y, &["Allow once: Reproduce #409 wants to push a branch", "Deny: Reproduce #409 wants to push a branch"]);
+    // The first is selected, and reviewed on the right: two logins fit, so none is chosen.
+    says(&a11y, &["Reproduce #409 wants to push a branch", "Choose a credential", "Later", "Deny", "Approve use only"]);
+    never_says(&a11y, &["Allow once"]);
     never_says(&a11y, &["Nothing needs you."]);
 }
 
@@ -96,8 +97,8 @@ fn a_new_ask_joins_at_its_place_without_moving_the_selection() {
     let m = model(&s);
     assert_eq!(listed(&m)[0].1[0], "demo-ask-older", "the oldest leads its group");
     assert_eq!(s.needs_you.selected(), Some(&key("demo-ask-trust")));
-    let Some(Ask::Request { card }) = &m.selected else { panic!("the trust request is shown") };
-    assert_eq!(card.request.id, "demo-ask-trust");
+    let Some(Ask::Review { review }) = &m.selected else { panic!("the trust request is reviewed") };
+    assert_eq!(review.id, "demo-ask-trust");
 }
 
 #[test]
@@ -106,9 +107,11 @@ fn a_row_shows_its_request_and_only_a_listed_one_can_be_picked() {
     press(&mut rt, "needs-row-demo-trust-demo-ask-trust");
     assert_eq!(rt.state.needs_you.selected(), Some(&key("demo-ask-trust")));
     let a11y = rt.a11y_json();
-    // A certificate is answered in Review only.
-    says(&a11y, &["Framework bump wants to trust registry.acme.dev:443", "Review"]);
-    never_says(&a11y, &["Allow once: Framework bump"]);
+    says(
+        &a11y,
+        &["Framework bump wants to trust registry.acme.dev:443", "I reviewed the certificate and trust this host."],
+    );
+    assert_eq!(rt.state.approvals.review().as_ref().map(|r| r.item().key.clone()), Some(key("demo-ask-trust")));
     rt.state.select_need(key("nope"));
     assert_eq!(rt.state.needs_you.selected(), Some(&key("demo-ask-trust")));
     let text = r#"{"type":"asks","action":{"op":"select","host":"demo","kind":"credential","id":"nope"}}"#;
@@ -117,11 +120,10 @@ fn a_row_shows_its_request_and_only_a_listed_one_can_be_picked() {
 }
 
 #[test]
-fn review_opens_todays_sheet_on_that_request() {
-    let mut rt = runtime(page());
-    let review = key_starting(&rt, "home-card-review-demo-credential-demo-ask-push").expect("Review");
-    press(&mut rt, &review);
-    assert!(rt.state.approvals.open());
+fn the_selected_request_is_reviewed_on_the_right() {
+    let rt = runtime(page());
+    assert!(key_starting(&rt, "home-card-").is_none(), "the review, not Home's card");
+    assert!(key_starting(&rt, "review-approve~").is_some());
     assert_eq!(rt.state.approvals.review().as_ref().map(|r| r.item().key.clone()), Some(key("demo-ask-push")));
 }
 
@@ -129,7 +131,7 @@ fn review_opens_todays_sheet_on_that_request() {
 fn after_an_answer_it_says_so_and_waits_for_next_request() {
     let mut s = page();
     s.jobs.set_inline(true);
-    crate::scenes::act6_asks::approve_in_sheet(&mut s, key("demo-ask-push"));
+    crate::scenes::act6_asks::approve_in_review(&mut s, key("demo-ask-push"));
     let m = model(&s);
     assert_eq!(m.answered.as_deref(), Some("Request approved"));
     assert!(m.selected.is_none());
@@ -137,36 +139,28 @@ fn after_an_answer_it_says_so_and_waits_for_next_request() {
     assert!(!listed(&m).iter().any(|(_, ids)| ids.contains(&"demo-ask-push".to_owned())));
     let mut rt = runtime(s);
     says(&rt.a11y_json(), &["Request approved", "Next request"]);
-    // A second press where the card's buttons were lands on nothing.
-    assert!(key_starting(&rt, "home-card-").is_none());
+    // A second press where the review's buttons were lands on nothing.
+    assert!(key_starting(&rt, "review-approve~").is_none() && key_starting(&rt, "home-card-").is_none());
     press(&mut rt, "needs-next");
     let first = model(&rt.state).groups[0].rows[0].id.clone();
     assert_eq!(rt.state.needs_you.selected().map(|k| k.id.clone()), Some(first));
 }
 
-/// Deny on the page's card answers through the same path as Home's, and says so in its place.
+/// Deny in the review answers through the review's own path, and says so in its place.
 #[test]
-fn deny_on_the_card_says_request_denied() {
+fn deny_in_the_review_says_request_denied() {
     let mut s = page();
     s.jobs.set_inline(true);
     let mut rt = runtime(s);
-    let deny = key_starting(&rt, "home-card-deny-demo-credential-demo-ask-push").expect("Deny");
+    let deny = key_starting(&rt, "review-deny~").expect("Deny");
     press(&mut rt, &deny);
     for t in 0..4 {
         rt.state.tick(f64::from(t));
     }
     assert_eq!(model(&rt.state).answered.as_deref(), Some("Request denied"));
-    // Allow once with two logins that fit binds nothing: it says to use Review, and stays.
-    let mut rt = runtime(page());
-    rt.state.jobs.set_inline(true);
-    let allow = key_starting(&rt, "home-card-allow-demo-credential-demo-ask-push").expect("Allow once");
-    press(&mut rt, &allow);
-    for t in 0..4 {
-        rt.state.tick(f64::from(t));
-    }
-    let m = model(&rt.state);
-    assert!(m.answered.is_none() && matches!(m.selected, Some(Ask::Request { .. })));
-    assert!(rt.state.approvals.inline_error().as_ref().is_some_and(|(_, why)| why.contains("Open Review")));
+    rt.invalidate();
+    rt.frame(5.0);
+    says(&rt.a11y_json(), &["Request denied", "Next request"]);
 }
 
 /// SPEC §8: two windows answer one request: the second says it has already been answered.
@@ -181,7 +175,7 @@ fn a_request_answered_elsewhere_says_so() {
 
 /// SPEC §8: a kind this app doesn't know has no approve button.
 #[test]
-fn an_unknown_kind_has_only_review() {
+fn an_unknown_kind_has_no_approve_button() {
     let mut s = page();
     let mut items: Vec<Item> = s.approvals.host_items("demo").cloned().collect();
     for item in items.iter_mut().filter(|i| i.key.id == "demo-ask-push") {
@@ -191,8 +185,8 @@ fn an_unknown_kind_has_only_review() {
     let key = Key { host: "demo".into(), kind: "teleport".into(), id: "demo-ask-push".into() };
     s.select_need(key);
     let a11y = scene(s);
-    says(&a11y, &["Review"]);
-    never_says(&a11y, &["Allow once", "Deny:"]);
+    says(&a11y, &["Request needs a compatible client", "Later"]);
+    never_says(&a11y, &["Allow once", "Deny", "Approve"]);
 }
 
 #[test]
@@ -282,7 +276,7 @@ fn a_denial_is_drawn_without_a_tick() {
     let mut s = page();
     s.jobs.set_inline(true);
     let mut rt = runtime(s);
-    let deny = key_starting(&rt, "home-card-deny-demo-credential-demo-ask-push").expect("Deny");
+    let deny = key_starting(&rt, "review-deny~").expect("Deny");
     press(&mut rt, &deny);
     for t in 0..4 {
         rt.state.tick(f64::from(t));

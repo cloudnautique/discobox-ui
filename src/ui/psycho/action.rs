@@ -79,7 +79,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
     match action {
         Action::Activity { action } => activity::apply(s, action),
         Action::Approvals { action } => s.act_approvals(action),
-        Action::Asks { action } => asks_page::apply(s, action),
+        Action::Asks { action } => asks_page::apply(s, action, tx),
         Action::Boxes { action } => boxes::apply(s, action, tx),
         Action::Chat { action } => chat::apply(s, action),
         Action::Commands { action } => commands::apply(s, action, tx),

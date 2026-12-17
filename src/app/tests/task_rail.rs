@@ -67,8 +67,13 @@ fn worker_approval_rolls_up_to_its_lead_and_opens_the_task_review() {
     assert!(runtime.accessibility_action(key, rune::a11y::Action::Click, None));
     runtime.frame(0.0);
     let s = &runtime.state;
-    assert_eq!(s.approvals.box_scope().as_ref(), Some(&(worker.host, worker.id)));
-    assert_eq!(s.approvals.rows().next().unwrap().key.id, "demo-worker-consent");
+    // The Needs you page, reviewing the task's request.
+    assert_eq!(s.shell.page(), crate::features::shell::Page::NeedsYou);
+    assert_eq!(
+        s.needs_you.selected().map(|k| (k.host.clone(), k.id.clone())),
+        Some((worker.host, "demo-worker-consent".into()))
+    );
+    assert_eq!(s.approvals.review().as_ref().map(|r| r.item().key.id.clone()).as_deref(), Some("demo-worker-consent"));
 
     runtime.state.close_approvals();
     client.set_worker_approval_pending(false);
@@ -313,7 +318,7 @@ fn start_and_review_act_only_on_the_task_they_were_drawn_for() {
     s.open_task(r("demo-api"));
     s.start_task(&r("demo-tests"));
     s.review_task_approvals(&r("demo-tests"));
-    assert!(s.boxes.pending().is_empty() && !s.approvals.open());
+    assert!(s.boxes.pending().is_empty() && s.approvals.review().is_none());
     s.close_task_pane();
     s.start_task(&r("demo-api"));
     settle_terminal(&mut s);

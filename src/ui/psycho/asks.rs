@@ -17,7 +17,7 @@ pub struct RequestCard {
     /// *to acme/web with your GitHub*: what the request is for.
     pub text: String,
     /// Allow once and Deny answer here: a repository-scoped GitHub request. Anything else shows
-    /// only *Review*, which opens the sheet.
+    /// only *Review*, which opens its review on the Needs you page.
     pub inline: bool,
     /// What is shown (`RequestFacts::shown`): Allow once and Deny carry it back. Empty when they
     /// aren't offered.

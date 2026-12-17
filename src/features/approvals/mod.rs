@@ -27,7 +27,8 @@ pub use item::*;
 use queue::Queue;
 pub use review::*;
 
-/// What a person can do to the approval queue (from the views).
+/// What a person can do to the approval queue (from the views). `Inbox` and `ReviewBox` open the
+/// Needs you page, which `State` does (`act_approvals`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/approvals.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
@@ -77,11 +78,9 @@ pub enum Update {
 pub struct Approvals {
     queues: BTreeMap<String, Queue>,
     revision: u64,
-    open: bool,
-    selected: Option<Key>,
+    /// The request being reviewed: the Needs you page's right side.
     review: Option<Review>,
     interruption: Option<&'static str>,
-    box_scope: Option<(String, String)>,
     review_id: u64,
     /// A request being answered from Home's card, until the server replies.
     inline: Option<InlineAnswer>,
@@ -99,9 +98,7 @@ pub struct Approvals {
 
 impl Approvals {
     pub fn rows(&self) -> impl Iterator<Item = &Item> {
-        self.queues.values().flat_map(|q| q.items().iter()).filter(|row| {
-            self.box_scope.as_ref().is_none_or(|(host, box_id)| row.key.host == *host && row.sandbox() == box_id)
-        })
+        self.queues.values().flat_map(|q| q.items().iter())
     }
 
     /// Rewrites the queued requests, as a box could word them (tests).
@@ -162,49 +159,25 @@ impl Approvals {
         self.revision
     }
 
-    /// The inbox sheet is open.
-    pub fn open(&self) -> bool {
-        self.open
-    }
-
-    pub fn selected(&self) -> &Option<Key> {
-        &self.selected
-    }
-
     pub fn review(&self) -> &Option<Review> {
         &self.review
     }
 
-    /// Makes a change the person asked for in the review sheet; none if no sheet is open.
+    /// Makes a change the person asked for in the review; none if no review is open.
     pub fn edit(&mut self, edit: ReviewEdit) {
         if let Some(review) = &mut self.review {
             review.apply(edit);
         }
     }
 
-    /// The text box `field` of the open sheet, for the text input that edits it in place.
+    /// The text box `field` of the open review, for the text input that edits it in place.
     pub fn field(&mut self, field: Field) -> Option<&mut rune::TextEdit> {
         self.review.as_mut().map(|r| r.field(field))
-    }
-
-    /// The request the inbox has highlighted.
-    pub fn select(&mut self, key: Key) {
-        self.selected = Some(key);
-    }
-
-    /// Leaves the request being reviewed, back to the inbox.
-    pub fn leave_review(&mut self) {
-        self.review = None;
     }
 
     /// Why the review closed under the person: the connection changed.
     pub fn interruption(&self) -> Option<&'static str> {
         self.interruption
-    }
-
-    /// The box whose requests the inbox is limited to.
-    pub fn box_scope(&self) -> &Option<(String, String)> {
-        &self.box_scope
     }
 
     /// The request being answered from Home's card.
@@ -242,16 +215,10 @@ impl Approvals {
         self.revision = self.revision.wrapping_add(1);
     }
 
-    /// What a person asked for. `facts` is what the card showed for the request an inline answer
-    /// is about (see `Review::shown`).
-    pub fn act(&mut self, cx: &mut Cx, action: ApprovalsAction, facts: Option<RequestFacts>) {
-        match action {
-            ApprovalsAction::Inbox {} => self.open_inbox(cx),
-            ApprovalsAction::ReviewBox { host, id } => self.open_box_inbox(cx, host, id),
-            ApprovalsAction::AnswerInline { host, kind, id, deny, .. } => {
-                self.answer_inline(cx, Key { host, kind, id }, deny, facts)
-            }
-        }
+    /// *Allow once* or *Deny* on a card. `facts` is what the card showed for the request (see
+    /// `Review::shown`).
+    pub fn act_inline(&mut self, cx: &mut Cx, key: Key, deny: bool, facts: Option<RequestFacts>) {
+        self.answer_inline(cx, key, deny, facts)
     }
 
     /// What a job brought back. Whether the rows on screen changed.

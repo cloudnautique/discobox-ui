@@ -39,7 +39,7 @@ impl State {
         self.open_onboarding(crate::features::onboarding::Step::Harness);
     }
 
-    /// *Review* on a Needs you row: the approval sheet, on that request.
+    /// *Review* on a request's card: the Needs you page, reviewing that request.
     pub fn review_approval_row(&mut self, key: ApprovalKey) {
         // The agent's ready proposal is a *Needs you* item of its own, answered in its sheet.
         if key.kind == "proposal" {
@@ -47,8 +47,8 @@ impl State {
             return;
         }
         if self.approvals.rows().any(|row| row.key == key) {
-            self.open_approvals();
-            self.review_approval(key);
+            self.open_needs_you();
+            self.select_need(key);
         }
     }
 
@@ -341,13 +341,15 @@ mod tests {
     }
 
     #[test]
-    fn review_opens_the_approval_sheet_on_that_request_and_ignores_an_unknown_one() {
+    fn review_opens_the_needs_you_page_on_that_request_and_ignores_an_unknown_one() {
         let mut s = shell_state();
         let key = s.approvals.rows().next().expect("the demo has requests").key.clone();
         s.review_approval_row(ApprovalKey { host: "demo".into(), kind: "credential".into(), id: "nope".into() });
-        assert!(!s.approvals.open(), "a request that is gone opens nothing");
+        assert!(s.approvals.review().is_none(), "a request that is gone opens nothing");
+        assert_ne!(s.shell.page(), Page::NeedsYou);
         s.review_approval_row(key.clone());
-        assert!(s.approvals.open());
+        assert_eq!(s.shell.page(), Page::NeedsYou);
+        assert_eq!(s.needs_you.selected(), Some(&key));
         assert_eq!(s.approvals.review().as_ref().map(|r| r.item().key.clone()), Some(key));
     }
 }

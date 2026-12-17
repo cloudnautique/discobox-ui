@@ -17,19 +17,20 @@ impl State {
 
     /// What a person asked of the approval queue.
     pub fn act_approvals(&mut self, action: ApprovalsAction) {
-        let mut facts = None;
-        if let ApprovalsAction::AnswerInline { host, kind, id, shown, .. } = &action {
-            // The card was drawn for one request, one recipient and one credential: the answer
-            // goes only if what would be drawn now is the same (P1). It looks nothing up afresh.
-            let key = Key { host: host.clone(), kind: kind.clone(), id: id.clone() };
-            let item = self.approvals.rows().find(|row| row.key == key);
-            facts = item.map(|item| self.describe_request(item)).filter(|f| f.inline && f.shown == *shown);
-            if facts.is_none() {
-                self.approvals.refuse_inline(key);
-                return;
-            }
+        let (key, deny, shown) = match action {
+            ApprovalsAction::Inbox {} => return self.open_approvals(),
+            ApprovalsAction::ReviewBox { host, id } => return self.open_box_approvals(host, id),
+            ApprovalsAction::AnswerInline { host, kind, id, deny, shown } => (Key { host, kind, id }, deny, shown),
+        };
+        // The card was drawn for one request, one recipient and one credential: the answer goes
+        // only if what would be drawn now is the same (P1). It looks nothing up afresh.
+        let item = self.approvals.rows().find(|row| row.key == key);
+        let facts = item.map(|item| self.describe_request(item)).filter(|f| f.inline && f.shown == shown);
+        if facts.is_none() {
+            self.approvals.refuse_inline(key);
+            return;
         }
-        self.approving(|a, cx| a.act(cx, action, facts));
+        self.approving(|a, cx| a.act_inline(cx, key, deny, facts));
     }
 
     /// What a request says, from the computers and credentials as they are now.
@@ -47,14 +48,27 @@ impl State {
         self.approvals.wake(&self.view())
     }
 
+    /// ⌘! and the status bar's *Approvals*: the Needs you page, read again, on its first item.
     pub fn open_approvals(&mut self) {
-        self.approving(|a, cx| a.open_all(cx));
+        self.refresh_approvals();
+        self.open_needs_you();
     }
 
+    /// *Review approvals* on a task: the Needs you page, on the task's longest-waiting request.
     pub fn open_box_approvals(&mut self, host: String, box_id: String) {
-        self.act_approvals(ApprovalsAction::ReviewBox { host, id: box_id });
+        self.refresh_approvals();
+        self.open_needs_you();
+        let first = self
+            .needs_you_groups()
+            .into_iter()
+            .flat_map(|g| g.entries)
+            .find(|e| e.key.host == host && e.box_id == box_id && e.key.kind != crate::features::needs_you::BOX);
+        if let Some(entry) = first {
+            self.select_need(entry.key);
+        }
     }
 
+    /// Sets the request being reviewed aside, without answering it.
     pub fn close_approvals(&mut self) {
         self.approvals.close();
     }

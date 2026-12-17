@@ -1,10 +1,11 @@
 //! The asks lane's area (Act 6): the Needs you page (SPEC §4, board 26), drawn by
 //! `psycho/asks/page.tsx`. On the left, what waits on the person on every connected computer,
-//! grouped by manager (`State::needs_you_groups`); on the right, the selected one as Home's card,
-//! whose Review still opens the approval sheet.
+//! grouped by manager (`State::needs_you_groups`); on the right, the selected request's review
+//! (`review.rs`, SPEC §5), or a task that needs you.
 
 use super::boxes::{self, Avatar, BoxKey};
 use super::home::{NeedCard, request_card};
+use super::review::{self, ReviewModel, ReviewPicker, ReviewToggle};
 use crate::app::{Host, State};
 use crate::features::approvals::{Key, WHO_LIMIT, clip};
 use crate::features::needs_you::{BOX, BoxNeed, Entry, Group, box_need};
@@ -63,7 +64,10 @@ pub struct AskGroup {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/asks.ts"))]
 #[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Ask {
-    /// A request, or the agent's proposal: Home's card.
+    /// A request being reviewed.
+    Review { review: std::boxed::Box<ReviewModel> },
+    /// A request with no review open (its connection changed, or a card is answering it), or the
+    /// agent's proposal: Home's card.
     Request { card: std::boxed::Box<NeedCard> },
     /// A task with a problem or waiting for input: what it is, and *Open*.
     Box { key: BoxKey, avatar: Avatar, title: String, detail: String },
@@ -97,6 +101,10 @@ pub struct AsksModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub away: Option<String>,
+    /// Why the review closed under the person: the connection changed.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interruption: Option<String>,
 }
 
 /// What the right side says of a selected item that isn't listed now.
@@ -116,14 +124,112 @@ pub enum AsksAction {
     Select { host: String, kind: String, id: String },
     /// *Next request*: the first item still waiting.
     Next {},
+    /// *Later*, and Esc: the request stays waiting, and the page goes on to the next item.
+    Later {},
+    /// One of the review's pickers (a Rust popup).
+    Menu { picker: ReviewPicker },
+    /// One of the review's switches or disclosures.
+    Toggle { toggle: ReviewToggle },
+    /// *Deny* (or *Dismiss request*) or the approve button, drawn with `bound`
+    /// (`ReviewModel::bound`): refused unless that is still what an answer would send.
+    Answer { deny: bool, bound: String },
+    /// *Keep existing access and add requested use*, drawn with `bound`.
+    KeepExisting { bound: String },
+    /// *Create credential*, drawn with `bound` (`Review::secret_bound`).
+    CreateSecret { bound: String },
+    /// *Reload*: the request's context, read again.
+    Reload {},
+    /// *GitHub accounts…*: Settings ▸ Credentials.
+    GithubAccounts {},
 }
 
-pub fn apply(s: &mut State, action: AsksAction) {
+pub fn apply(s: &mut State, action: AsksAction, tx: Option<&mut rune::Tx>) {
     match action {
         AsksAction::Open {} => s.open_needs_you(),
         AsksAction::Select { host, kind, id } => s.select_need(Key { host, kind, id }),
         AsksAction::Next {} => s.next_need(),
+        AsksAction::Later {} => s.review_later(),
+        AsksAction::Menu { picker } => {
+            let Some(r) = s.approvals.review() else { return };
+            let Some(tx) = tx else { return };
+            if review::picker_disabled(r, picker) {
+                return;
+            }
+            let menu = review::choices(r, picker)
+                .iter()
+                .fold(rune::PopupMenu::new(), |m, (id, title)| m.item(rune::PopupItem::new(id, title)));
+            // The pick lands only on the review the menu was opened for.
+            let key = r.item().key.clone();
+            tx.popup_menu(menu, picker.key(), move |s: &mut State, picked, _| {
+                if let Some(id) = picked
+                    && s.approvals.review().as_ref().is_some_and(|r| r.item().key == key && !r.busy())
+                {
+                    s.approvals.edit(review::pick(picker, id.to_owned()));
+                }
+            });
+        }
+        AsksAction::Toggle { toggle } => review::toggle(s, toggle),
+        AsksAction::Answer { deny, bound } => {
+            let Some(r) = s.approvals.review() else { return };
+            let off = if deny { r.busy() || r.loading() } else { review::approve_off(r) };
+            if !off && r.bound() == bound {
+                s.answer_approval(deny);
+            }
+        }
+        AsksAction::KeepExisting { bound } => {
+            if s.approvals.review().as_ref().is_some_and(|r| !r.busy() && r.bound() == bound) {
+                s.approvals.edit(crate::features::approvals::ReviewEdit::KeepExisting);
+            }
+        }
+        AsksAction::CreateSecret { bound } => {
+            let ready = s.approvals.review().as_ref().is_some_and(|r| r.creating() && !r.busy());
+            if ready && s.approvals.review().as_ref().is_some_and(|r| r.secret_bound() == bound) {
+                s.create_approval_secret();
+            }
+        }
+        AsksAction::Reload {} => {
+            if s.approvals.review().as_ref().is_some_and(|r| r.item().scoped() && !r.loading() && !r.busy()) {
+                s.reload_approval();
+            }
+        }
+        AsksAction::GithubAccounts {} => {
+            if s.approvals.review().is_some() {
+                crate::settings::open(s, Some(crate::settings::Tab::Credentials));
+            }
+        }
     }
+}
+
+/// The review's text fields: Enter in one of them approves.
+const REVIEW_FIELDS: [&str; 3] = ["review-token", "review-seconds", "review-secret-name"];
+
+/// Enter and Esc with a review showing (SPEC §5). Enter approves only from the review's own text
+/// fields, never from a message box beside it; a focused button keeps Enter for itself. Esc is
+/// *Later*, unless another text field outside the review has the keyboard. Whether it was used.
+pub fn key(s: &mut State, key: &rune::Key, focused: Option<&str>, text_focused: bool) -> bool {
+    let Some(r) = reviewing(s) else { return false };
+    let inside = focused.is_some_and(|k| k.starts_with("review-"));
+    match key {
+        rune::Key::Enter if focused.is_some_and(|k| REVIEW_FIELDS.contains(&k)) => {
+            // Making a credential is its own button's: Enter in its fields approves nothing.
+            if !r.creating() && !review::approve_off(r) {
+                s.answer_approval(false);
+            }
+            true
+        }
+        rune::Key::Escape if inside || !text_focused => {
+            s.review_later();
+            true
+        }
+        _ => false,
+    }
+}
+
+/// The request being reviewed on the page, when the page shows it.
+pub fn reviewing(s: &State) -> Option<&crate::features::approvals::Review> {
+    let review = s.approvals.review().as_ref()?;
+    let shows = shown(s) && s.approvals.inline().is_none() && s.needs_you.selected() == Some(&review.item().key);
+    shows.then_some(review)
 }
 
 /// The page is showing.
@@ -233,6 +339,9 @@ fn selected(s: &State, groups: &[Group], wall: f64) -> (Option<Ask>, Option<Gone
         let ask = Ask::Box { key: BoxKey::of(h, b), avatar: boxes::item(s, h, b).avatar, title, detail };
         return (Some(ask), None);
     }
+    if let Some(r) = reviewing(s) {
+        return (Some(Ask::Review { review: review::model(s, r).into() }), None);
+    }
     let id = format!("request-{}-{}-{}", key.host, key.kind, key.id);
     let card = match key.kind.as_str() {
         "proposal" => {
@@ -251,6 +360,9 @@ fn gone(s: &State, key: &Key) -> Option<Gone> {
     if key.kind == BOX || key.kind == "proposal" {
         // A task that no longer needs you, or a proposal made or dismissed, was never answered
         // here: nothing to say about it.
+        return None;
+    }
+    if s.approvals.interruption().is_some() {
         return None;
     }
     if let Some((k, receipt)) = s.approvals.last_answer()
@@ -296,5 +408,6 @@ pub fn model(s: &State) -> AsksModel {
         denied: answered.as_deref() == Some("Request denied"),
         answered,
         away,
+        interruption: s.approvals.interruption().map(str::to_owned),
     }
 }
