@@ -31,6 +31,7 @@ pub mod boxes;
 pub mod bulk;
 pub mod chat;
 pub mod commands;
+pub mod composer;
 pub mod github;
 pub mod harness;
 pub mod harnesses;
@@ -112,7 +113,7 @@ const VIEWS: [&str; 29] = [
     "taskServices",
     // Act 6's lanes, empty until each fills its own.
     "chat",
-    "chatFooter",
+    "chatComposer",
     "managerPane",
     "paneActivity",
     "asksPage",

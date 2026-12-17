@@ -63,8 +63,9 @@ struct Inner {
     asks: Option<chrono::DateTime<chrono::Utc>>,
     /// web-manager asks for GitHub too, and its review chooses among board 28's logins and token.
     credential_choice: bool,
-    /// The manager's conversation, played from a recording (`chat`).
-    chat: Option<super::replay::ReplayClient>,
+    /// The manager's conversation, played from a recording, and its answers to what you send
+    /// (`chat`).
+    chat: Option<chat::DemoChat>,
 }
 
 const BOXES: &str = r#"{"sandboxes":[

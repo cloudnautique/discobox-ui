@@ -2,15 +2,32 @@
 import type { BoxItem, BoxKey } from "./boxes";
 
 /**
+ * A message's state, under its bubble.
+ */
+export type Arrival = "sending" | "sent" | "unconfirmed" | "starting" | "notSent";
+
+/**
  * What a script may ask of the chat (`Action::Chat`). Each acts on the manager whose chat is
  * open, and names what it was drawn for.
  */
-export type ChatAction = { "op": "toggle", key: string, } | { "op": "showEarlier", key: string, } | { "op": "older", } | { "op": "openTerminal", } | { "op": "openTask", key: BoxKey, } | { "op": "openReport", path: string, };
+export type ChatAction = { "op": "toggle", key: string, } | { "op": "showEarlier", key: string, } | { "op": "older", } | { "op": "openTerminal", } | { "op": "send", manager: BoxKey, } | { "op": "sendAgain", manager: BoxKey, id: number, } | { "op": "stop", manager: BoxKey, } | { "op": "leaveTaskOff", manager: BoxKey, } | { "op": "start", manager: BoxKey, } | { "op": "signIn", manager: BoxKey, } | { "op": "openTask", key: BoxKey, } | { "op": "openReport", path: string, };
 
 /**
  * One line of the chat (SPEC §6 `ChatItem`; *asked* comes with asks, slice 5).
  */
-export type ChatItem = { "is": "mine", key: string, text: string, when: string, } | { "is": "reply", key: string, live: boolean, when: string, 
+export type ChatItem = { "is": "mine", key: string, text: string, when: string, 
+/**
+ * *About {name}*: the task it was sent about (its first line, shown as a chip).
+ */
+about?: string, sent: Arrival, 
+/**
+ * The message this window sent, for *Send again*.
+ */
+send?: number, 
+/**
+ * *It'll read this at its next step*: sent while it worked, and not yet answered.
+ */
+next: boolean, } | { "is": "reply", key: string, live: boolean, when: string, 
 /**
  * Here so the script draws again when it changes.
  */
@@ -68,6 +85,32 @@ working: boolean,
  * The manager's box is stopped.
  */
 stopped: boolean, animate: boolean, };
+
+/**
+ * What the message box shows.
+ */
+export type ComposerModel = { 
+/**
+ * The manager it sends to: every press names it.
+ */
+manager: BoxKey, name: string, state: ComposerState, 
+/**
+ * *About {name}*: the task open beside the chat, which goes first in the message.
+ */
+about?: string, 
+/**
+ * There is text to send, and the box may send it.
+ */
+canSend: boolean, 
+/**
+ * *Handling an update from {name}*: the update being handled, while it is.
+ */
+handling?: string, animate: boolean, };
+
+/**
+ * SPEC §6 `Composer`.
+ */
+export type ComposerState = { "state": "ready", working: boolean, stopping: boolean, } | { "state": "unsent", } | { "state": "stopped", } | { "state": "terminalQuestion", } | { "state": "signIn", } | { "state": "terminal", text: string, } | { "state": "readOnly", } | { "state": "noChat", agent: string, };
 
 /**
  * A manager's sidebar line: what it last said to you, and when.

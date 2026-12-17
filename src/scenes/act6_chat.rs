@@ -8,9 +8,15 @@
 //! - `chat-task`: one of the manager's tasks open in the pane beside the chat, on its Activity
 //!   (board 21).
 //! - `chat-terminal`: the manager's own terminal in the pane beside the chat (board 20).
+//! - `chat-states`: a message that may not have arrived (*Not confirmed*), and text someone left
+//!   at the terminal's prompt over the message box (board 23).
+//! - `chat-working`: a message sent while the manager works, about the task open beside the
+//!   chat, with the next one written and *Stop* (boards 20 and 23).
+//! - `chat-stopped`: a stopped manager's chat: *Start*, and a box that sends nothing (board 23).
 
 use super::*;
 use crate::api::conversation::HookRecord;
+use crate::features::chat::SendState;
 use chrono::TimeZone;
 
 pub(super) const SCENES: Scenes<State> = &[
@@ -18,6 +24,9 @@ pub(super) const SCENES: Scenes<State> = &[
     ("chat-updates", chat_updates),
     ("chat-task", chat_task),
     ("chat-terminal", chat_terminal),
+    ("chat-states", chat_states),
+    ("chat-working", chat_working),
+    ("chat-stopped", chat_stopped),
 ];
 
 pub(crate) fn chat_manager(s: &mut State) {
@@ -33,6 +42,45 @@ pub(crate) fn chat_task(s: &mut State) {
 pub(crate) fn chat_terminal(s: &mut State) {
     chat_manager(s);
     s.show_manager_in_pane(crate::features::shell::ManagerPaneTab::Terminal);
+}
+
+fn manager() -> app::BoxRef {
+    app::BoxRef::new("demo", "demo-manager")
+}
+
+fn now() -> i64 {
+    crate::features::usage::unix_now()
+}
+
+pub(crate) fn chat_states(s: &mut State) {
+    chat_manager(s);
+    s.show_sent_for_scene(&manager(), "Open a branch for it", SendState::Unconfirmed, false, now() - 30);
+    let notice = Some(crate::features::chat::Notice::Unsent);
+    s.show_composer_for_scene(&manager(), "", notice);
+}
+
+pub(crate) fn chat_working(s: &mut State) {
+    chat_manager(s);
+    if let Some(mut host) = s.edit_host_inventory("demo")
+        && let Some(b) = host.boxes_mut().iter_mut().find(|b| b.id == "demo-manager")
+    {
+        b.runtime = serde_json::from_value(serde_json::json!({"state": "ready", "runtimeState": "running",
+            "agentStatus": {"sessions": [{"primary": true, "execStatus": "running",
+                "programStatus": {"state": "working", "msg": "Running the acceptance tests"}}]}}))
+        .unwrap_or_default();
+    }
+    s.open_task_in_pane(app::BoxRef::new("demo", "demo-worker-triage"));
+    s.show_sent_for_scene(&manager(), "Skip the Windows runner", SendState::Sent, true, now() - 20);
+    s.show_composer_for_scene(&manager(), "Does it also fail with one empty tag?", None);
+}
+
+pub(crate) fn chat_stopped(s: &mut State) {
+    chat_manager(s);
+    if let Some(mut host) = s.edit_host_inventory("demo")
+        && let Some(b) = host.boxes_mut().iter_mut().find(|b| b.id == "demo-manager")
+    {
+        b.runtime.runtime_state = Some("stopped".into());
+    }
 }
 
 /// A second in this computer's time, on a fixed day.

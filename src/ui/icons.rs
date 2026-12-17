@@ -59,6 +59,14 @@ lucide!(
     "alert",
     r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>"#
 );
+// Act 6's glyphs (the handoff's `icons/`): the message box's send and stop, and a question.
+lucide!(SEND, "send", r#"<path d="M12 19V5M6 11l6-6 6 6"/>"#);
+lucide!(STOP, "stop", r#"<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>"#);
+lucide!(
+    QUESTION,
+    "question",
+    r#"<circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.6c.2-1.3 1.1-2 2.4-2s2.3.8 2.3 2c0 1.6-2.3 1.8-2.3 3.4M12 16.3v.1"/>"#
+);
 lucide!(UPGRADE, "upgrade", r#"<circle cx="12" cy="12" r="9"/><path d="M12 16V8m-4 4 4-4 4 4"/>"#);
 lucide!(
     REPAIR,

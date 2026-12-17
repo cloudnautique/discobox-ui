@@ -15,6 +15,7 @@ mod chat_glue;
 mod chooser_glue;
 mod desktop_glue;
 mod details_glue;
+mod send_glue;
 
 mod extras_glue;
 mod github_setup_glue;
