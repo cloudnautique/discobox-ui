@@ -85,6 +85,34 @@ pub fn arrange(listed: Vec<(String, Option<String>, Entry)>) -> Vec<Group> {
 #[derive(Default)]
 pub struct NeedsYou {
     selected: Option<Key>,
+    /// Where the page was opened from to review one request, and that request: the page goes back
+    /// there once it is answered or set aside (*Later*), and offers *Back to …* until then.
+    origin: Option<(Origin, Option<Key>)>,
+    /// *Review approvals* found nothing from this task waiting: its name.
+    nothing_from: Option<String>,
+    /// The answer (`Review::bound`) Enter last sent: a held Enter repeats the key, and must not send
+    /// an answer the server refused again. The button is the way to try it again.
+    entered: Option<String>,
+}
+
+/// Where the person was when a request sent them to the page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// A step of onboarding (*Details…* on the agent's request).
+    Onboarding(crate::features::onboarding::Step),
+    /// A lead's workspace, with a task open in its rail when one was: `(host, id)` each, and the
+    /// task's name for *Back to {task}*.
+    Task { lead: (String, String), task: Option<(String, String)>, name: String },
+}
+
+impl Origin {
+    /// *Back to Getting started*, *Back to {task}*.
+    pub fn back(&self) -> String {
+        match self {
+            Origin::Onboarding(_) => "Back to Getting started".into(),
+            Origin::Task { name, .. } => format!("Back to {name}"),
+        }
+    }
 }
 
 impl NeedsYou {
@@ -94,5 +122,44 @@ impl NeedsYou {
 
     pub fn select(&mut self, key: Option<Key>) {
         self.selected = key;
+        self.nothing_from = None;
+    }
+
+    /// The page was opened from `origin` to review `key` (or, with `None`, a task's requests).
+    pub fn came_from(&mut self, origin: Option<Origin>, key: Option<Key>) {
+        self.origin = origin.map(|o| (o, key));
+    }
+
+    pub fn origin(&self) -> Option<&Origin> {
+        self.origin.as_ref().map(|(o, _)| o)
+    }
+
+    /// The origin, if the page was opened from it for `key`: an answer to, or *Later* on, that
+    /// request goes back there.
+    pub fn origin_for(&self, key: &Key) -> Option<&Origin> {
+        self.origin.as_ref().filter(|(_, k)| k.as_ref() == Some(key)).map(|(o, _)| o)
+    }
+
+    pub fn take_origin(&mut self) -> Option<Origin> {
+        self.origin.take().map(|(o, _)| o)
+    }
+
+    /// Nothing is selected because nothing from task `name` waits.
+    pub fn nothing_from(&mut self, name: String) {
+        self.selected = None;
+        self.nothing_from = Some(name);
+    }
+
+    /// Enter is to send the answer keyed `bound`: whether it hasn't already.
+    pub fn enter(&mut self, bound: String) -> bool {
+        if self.entered.as_ref() == Some(&bound) {
+            return false;
+        }
+        self.entered = Some(bound);
+        true
+    }
+
+    pub fn nothing_from_name(&self) -> Option<&str> {
+        self.nothing_from.as_deref()
     }
 }

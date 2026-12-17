@@ -40,6 +40,25 @@ fn skewed(edit: impl Fn(Operation, &mut serde_json::Value) + Send + Sync + 'stat
     s
 }
 
+/// A computer where `demo-ui`'s GH_TOKEN was delegated by another task (the review's clash).
+pub(super) fn delegated_by_another_task() -> State {
+    skewed(|op, v| {
+        if op == Operation::ApprovalContext {
+            v["bindings"] = serde_json::json!([{"secretId":"demo-token","targetId":"demo-ui","parentId":"demo-manager",
+                "use":true,"envVar":"GH_TOKEN"}]);
+        }
+    })
+}
+
+/// A computer whose request contexts are read with a fingerprint the server no longer has.
+pub(super) fn read_in_an_older_context() -> State {
+    skewed(|op, v| {
+        if op == Operation::ApprovalContext {
+            v["fingerprint"] = "an older context".into();
+        }
+    })
+}
+
 fn settle(s: &mut State) {
     for t in 6..14 {
         s.tick(f64::from(t));
@@ -398,7 +417,7 @@ fn a_scoped_deny_from_review_reaches_the_real_client_and_is_posted_only_when_unc
         let inner = s.hosts[0].transport().clone();
         *s.hosts[0].client_mut() =
             Arc::new(Wire { inner, real: crate::client::ApiClient::new(endpoint, Default::default()) });
-        s.review_approval(item.key.clone());
+        s.review_approval_row(item.key.clone());
         settle(&mut s);
         s.answer_approval(true);
         settle(&mut s);
@@ -407,20 +426,20 @@ fn a_scoped_deny_from_review_reaches_the_real_client_and_is_posted_only_when_unc
     }
 }
 
-/// sec4:N2. The Review sheet's Deny and Allow keys follow the request, its context and what an
+/// sec4:N2. The review's Deny and approve keys follow the request, its context and what an
 /// answer would send, so a press begun on one lands on nothing once any of them changes.
 #[test]
-fn the_review_sheets_buttons_change_key_with_what_they_would_send() {
+fn the_reviews_buttons_change_key_with_what_they_would_send() {
     use crate::features::approvals::ReviewEdit;
     let mut s = inline_state();
     s.open_approvals();
     let key = key_of(&s, "demo-request");
-    s.review_approval(key);
+    s.select_need(key);
     settle(&mut s);
     let mut rt = runtime(s);
     rt.frame(20.0);
     let keys = |rt: &Runtime<State>| {
-        ["approval-deny", "approval-apply"]
+        ["review-deny", "review-approve"]
             .map(|k| key_starting(rt, &format!("{k}~")).unwrap_or_else(|| panic!("{k} is drawn")))
     };
     let before = keys(&rt);
@@ -441,14 +460,14 @@ fn create_credential_changes_key_with_the_draft_and_never_holds_the_token() {
     let mut s = inline_state();
     s.open_approvals();
     let key = key_of(&s, "demo-request");
-    s.review_approval(key);
+    s.select_need(key);
     settle(&mut s);
     s.approvals.edit(ReviewEdit::PickSecret("+".into()));
     s.approvals.field(Field::Name).unwrap().replace_text("github-new");
     s.approvals.field(Field::Token).unwrap().replace_text("ghp_first_secret_value");
     let mut rt = runtime(s);
     rt.frame(20.0);
-    let before = key_starting(&rt, "approval-create-secret~").expect("Create credential is drawn");
+    let before = key_starting(&rt, "review-create-secret~").expect("Create credential is drawn");
     assert!(!before.contains("ghp_"), "{before}");
     let (x, y) = rt.find(&before).unwrap();
     rt.pointer_down(x, y);
@@ -458,10 +477,10 @@ fn create_credential_changes_key_with_the_draft_and_never_holds_the_token() {
     rt.pointer_up(x, y);
     rt.frame(22.0);
     assert!(!rt.state.approvals.review().as_ref().is_some_and(|r| r.busy()), "the held press created nothing");
-    let after = key_starting(&rt, "approval-create-secret~").expect("drawn again");
+    let after = key_starting(&rt, "review-create-secret~").expect("drawn again");
     assert_ne!(before, after);
     rt.state.approvals.field(Field::Name).unwrap().replace_text("another-name");
     rt.invalidate();
     rt.frame(23.0);
-    assert_ne!(after, key_starting(&rt, "approval-create-secret~").unwrap(), "the name is part of it too");
+    assert_ne!(after, key_starting(&rt, "review-create-secret~").unwrap(), "the name is part of it too");
 }

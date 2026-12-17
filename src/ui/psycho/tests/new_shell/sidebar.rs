@@ -85,35 +85,42 @@ fn nothing_needing_you_no_manager_and_no_harness_say_so() {
 }
 
 #[test]
-fn pressing_a_row_opens_it_and_review_opens_the_sheet() {
+fn pressing_a_row_opens_it_and_a_request_opens_its_review() {
     let mut rt = runtime(shell());
     press(&mut rt, "side-box-demo-demo-manager");
     assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-manager"), "a manager opens its task");
     review_from_needs_you(&mut rt, "credential-demo-request");
-    assert!(rt.state.approvals.open());
     assert_eq!(rt.state.approvals.review().as_ref().map(|r| r.item().key.id.clone()).as_deref(), Some("demo-request"));
 }
 
-/// Needs you, the request's row, then its Review: the approval sheet on it.
+/// Needs you, then the request's row: its review, on the right.
 fn review_from_needs_you(rt: &mut Runtime<State>, request: &str) {
     press(rt, "nav-needs-you");
     press(rt, &format!("needs-row-demo-{request}"));
-    let review = key_starting(rt, &format!("home-card-review-demo-{request}")).expect("Review");
-    press(rt, &review);
 }
 
-/// The approval sheet names the box the way the sidebar does, not by its id.
+/// The review names the box the way the sidebar does, not by its id.
 #[test]
-fn the_approval_sheet_names_the_box_not_its_id() {
+fn the_review_names_the_box_not_its_id() {
     let mut rt = runtime(shell());
     review_from_needs_you(&mut rt, "credential-demo-request");
     rt.frame(0.5);
     let a11y = rt.a11y_json();
     says(&a11y, &["Native macOS workspace"]);
-    never_says(&a11y, &["demo-ui"]);
+    // The review's words (the sidebar's keys carry ids, which nobody reads).
+    let nodes: serde_json::Value = serde_json::from_str(&a11y).unwrap();
+    let review: Vec<&str> = nodes
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["p"].as_str().is_some_and(|p| p.contains("needs-review")))
+        .filter_map(|n| n["t"].as_str())
+        .collect();
+    assert!(review.contains(&"Native macOS workspace"), "{review:?}");
+    assert!(!review.iter().any(|t| t.contains("demo-ui")), "{review:?}");
     // A request for GitHub links to where GitHub logins are kept.
     says(&a11y, &["GitHub accounts…"]);
-    press(&mut rt, "approval-github-accounts"); // opens the Settings window, which a test has none of
+    press(&mut rt, "review-github-accounts"); // opens the Settings window, which a test has none of
 }
 
 /// A notice belongs to the page it appeared on.
@@ -152,7 +159,7 @@ fn home_needs_you_and_plus_do_what_the_sidebar_says() {
     let mut rt = runtime(shell());
     press(&mut rt, "nav-needs-you");
     assert_eq!(rt.state.shell.page(), crate::features::shell::Page::NeedsYou);
-    assert!(!rt.state.approvals.open(), "a page, not the sheet");
+    assert_eq!(rt.state.needs_you.selected().map(|k| k.id.as_str()), Some("demo-request"), "on its first item");
     assert!(shell::model(&rt.state, false).needs_you && !shell::model(&rt.state, false).home);
 }
 

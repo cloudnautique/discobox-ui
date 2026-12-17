@@ -13,7 +13,7 @@ import { Fact, Header, ProgressRow } from "../kit/rows";
 const MAY = "Read what you let it read, ask you questions, and propose. It can’t grant access or create tasks: Discobox creates what you confirm, as you, and only you turn on Discobox API access.";
 const MAY_CREATE = "Read what you let it read, ask you questions, and draft. It can create tasks for you: the manager, once you say yes in the chat, then hand it over to you. Only you can approve access: that stays with you in Needs you.";
 
-/** An access request the agent raised. Answered in the approval sheet, with Details…. */
+/** An access request the agent raised. Answered in its review on the Needs you page, with Details…. */
 function AccessRequest({ n }: { n: Need }) {
   return (
     <Card variant="callout" key={`onboarding-need-${n.id}`}>

@@ -259,13 +259,13 @@ fn the_terminal_is_the_same_node_tucked_floating_and_docked() {
 }
 
 /// P3: a press held on one request's *Review* opens that request, even when a request listed
-/// above it goes while the button is down: in the panel, on a manager's Overview and in the
-/// approvals sheet. A request is (host, kind, id): ids are only unique within a kind, so three
+/// above it goes while the button is down: in the panel, on a manager's Overview and on the
+/// Needs you page. A request is (host, kind, id): ids are only unique within a kind, so three
 /// requests of different kinds share one here.
 #[test]
 fn a_held_review_opens_the_request_it_was_pressed_on() {
     use crate::features::approvals::Key;
-    for surface in ["panel", "manager", "sheet"] {
+    for surface in ["panel", "manager", "page"] {
         let mut s = open_box(if surface == "manager" { "demo-manager" } else { "demo-ui" });
         match surface {
             "panel" => s.open_panel(PanelTab::Overview),
@@ -289,13 +289,18 @@ fn a_held_review_opens_the_request_it_was_pressed_on() {
         let review = |k: &str| match surface {
             "panel" => k.starts_with("panel-review-"),
             "manager" => k.starts_with("banner-review-"),
-            _ => k == "approval-review",
+            _ => k.starts_with("needs-row-demo-"),
         };
         let buttons: Vec<_> =
             rt.elements().into_iter().filter(|e| e.key.as_deref().is_some_and(review) && !e.exiting).collect();
         assert!(buttons.len() >= 4, "{surface}: {:?}", buttons.iter().map(|e| e.key.clone()).collect::<Vec<_>>());
-        // The trust request's button: the second of the three sharing an id.
-        let pressed = &buttons[2];
+        // The trust request's button: the second of the three sharing an id. The page's rows are
+        // keyed by kind too.
+        let pressed = if surface == "page" {
+            buttons.iter().find(|e| e.key.as_deref() == Some("needs-row-demo-trust-shared")).expect("the trust row")
+        } else {
+            &buttons[2]
+        };
         let (x, y) = (pressed.rect[0] + pressed.rect[2] / 2.0, pressed.rect[1] + pressed.rect[3] / 2.0);
         rt.pointer_down(x, y);
         rt.frame(0.2);
@@ -306,6 +311,10 @@ fn a_held_review_opens_the_request_it_was_pressed_on() {
         rt.pointer_up(x, y);
         rt.frame(0.4);
         let opened = rt.state.approvals.review().as_ref().map(|r| r.item().key.clone());
-        assert!(opened.is_none() || opened == Some(key("trust")), "{surface}: the press opened {opened:?}");
+        if surface == "page" {
+            assert_eq!(opened, Some(key("trust")), "the page reviews the row pressed");
+        } else {
+            assert!(opened.is_none() || opened == Some(key("trust")), "{surface}: the press opened {opened:?}");
+        }
     }
 }

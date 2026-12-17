@@ -404,14 +404,19 @@ fn review_approvals_is_keyed_by_the_task_and_the_count_it_shows() {
     show(&mut rt, &other);
     rt.pointer_up(x, y);
     rt.frame(rt.state.now + 0.02);
-    assert!(!rt.state.approvals.open());
+    assert_ne!(rt.state.shell.page(), crate::features::shell::Page::NeedsYou);
 
-    // The button on screen opens its own task's requests.
+    // The button on screen opens its own task's requests, on the Needs you page.
     let key = show(&mut rt, &one);
+    let family = rt.state.selection.selected().cloned().expect("the manager");
     press(&mut rt, &key);
-    assert!(rt.state.approvals.open());
-    assert_eq!(rt.state.approvals.box_scope().as_ref(), Some(&(one.host.clone(), one.id.clone())));
+    assert_eq!(rt.state.shell.page(), crate::features::shell::Page::NeedsYou);
+    let reviewed =
+        rt.state.approvals.review().as_ref().map(|r| (r.item().key.host.clone(), r.item().sandbox().to_owned()));
+    assert_eq!(reviewed, Some((one.host.clone(), one.id.clone())), "its own task's request");
     rt.state.close_approvals();
+    rt.state.select(family);
+    rt.state.open_task(one.clone());
 
     let bind = |s: &State| tasks::header(s, s.task_rail.pane().unwrap()).review.map(|r| (r.count, r.bind));
     let before = bind(&rt.state).unwrap();

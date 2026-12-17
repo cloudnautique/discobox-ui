@@ -1,6 +1,6 @@
 // The Needs you page (Act 6 SPEC §4, board 26), from src/ui/psycho/asks_page.rs: on the left, what
 // waits on every connected computer, grouped by manager with *Open chat*; on the right, the selected
-// one as Home's card, whose Review still opens the approval sheet. After an answer it says what
+// request's review (./review.tsx), or a task that needs you. After an answer it says what
 // happened and offers *Next request*: it never moves on by itself, so a second press can't land on
 // another request.
 import { send } from "../send";
@@ -13,9 +13,13 @@ import { Empty } from "../kit/empty";
 import { Hairline, SelectableRow } from "../kit/rows";
 import { Avatar } from "../kit/avatar";
 import { NeedCardView } from "./request";
+import { ReviewView } from "./review";
 
 /** The left side's width (SPEC §4). */
 const LIST_WIDTH = 430;
+/** In a narrow window the list gives way, down to this, before the review does. */
+const LIST_MIN = 280;
+const REVIEW_MIN = 340;
 
 const ICONS: Record<string, IconName> = {
   branch: "branch", key: "key", globe: "globe", code: "code", layers: "layers", refresh: "refresh",
@@ -112,25 +116,46 @@ function Selected({ m }: { m: AsksModel }) {
     );
   }
   const a = m.selected;
-  if (a === undefined) return <col key="needs-nothing" />;
-  return a.is === "request" ? <NeedCardView c={a.card} /> : <BoxAsk a={a} />;
+  const interrupted = m.interruption !== undefined && <text key="needs-interruption" size={13} color="warning" wrap>{m.interruption}</text>;
+  if (a === undefined) {
+    return (
+      <col key="needs-nothing" w="full" gap={12}>
+        {interrupted}
+        {m.nothing !== undefined && <text size={14} color="text-secondary" role="status" label={m.nothing} wrap>{m.nothing}</text>}
+      </col>
+    );
+  }
+  if (a.is === "review") return <ReviewView r={a.review} />;
+  return (
+    <col w="full" gap={12}>
+      {interrupted}
+      {a.is === "request" ? <NeedCardView c={a.card} /> : <BoxAsk a={a} />}
+    </col>
+  );
 }
 
 export function asksPage(_view: unknown, m: AsksModel) {
   const empty = m.total === 0;
   return (
     <row key="asks-page" w="full" grow={1} minH={0} fill="canvas">
-      <col key="needs-list" w={LIST_WIDTH} h="full" px={28} pt={28} pb={20} gap={18} scrollY>
+      <col key="needs-list" w={LIST_WIDTH} shrink minW={LIST_MIN} h="full" px={28} pt={28} pb={20} gap={18} scrollY>
         <col w="full" gap={6}>
           <text size={22} weight={600} color="text" role="heading" label="Needs you">Needs you</text>
           {!empty && <text size={13} color="text-secondary" wrap>{waiting(m.total)}</text>}
+          {m.back !== undefined && <Link k="needs-back" onPress={() => send.asks({ op: "back" })}>{m.back}</Link>}
         </col>
-        {empty && m.unreadable && <Empty variant="inline">Couldn’t read requests.</Empty>}
+        {m.unreadable && (
+          <row w="full" gap={10} align="center">
+            {/* One computer refusing while another lists requests is said too, not only when none are listed. */}
+            {empty ? <Empty variant="inline">Couldn’t read requests.</Empty> : <text size={13} color="warning" grow={1} wrap>Some requests couldn’t be read.</text>}
+            <Button key="needs-refresh" variant="ghost" title="Refresh" onPress={() => send.asks({ op: "refresh" })} />
+          </row>
+        )}
         {empty && !m.unreadable && m.loaded && <Empty variant="inline">Nothing needs you.</Empty>}
         {m.groups.map((g) => <Group g={g} />)}
       </col>
       <box w={1} h="full" fill="border" />
-      <col key="needs-review" grow={1} minW={0} h="full" px={32} pt={28} pb={20} gap={14} fill="surface" scrollY>
+      <col key="needs-review" grow={1} minW={REVIEW_MIN} h="full" px={32} pt={28} pb={20} gap={14} fill="surface">
         <Selected m={m} />
       </col>
     </row>

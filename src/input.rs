@@ -115,6 +115,9 @@ pub(crate) fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if route_app_key(s, ev, tx) {
         return true;
     }
+    if !s.chooser.is_open() && !s.commands_open && ui::psycho::asks_page::key(s, ev, tx.focused(), tx.text_focused()) {
+        return true;
+    }
     if tx.text_focused() {
         return false;
     }

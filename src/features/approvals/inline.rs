@@ -1,4 +1,4 @@
-//! *Allow once* and *Deny* on Home's card: the sheet's own review and answer, without the sheet.
+//! *Allow once* and *Deny* on Home's card: the review's own answer, without showing the review.
 
 use super::*;
 
@@ -25,13 +25,15 @@ pub struct Answered {
 pub const ANSWERED_FOR: f64 = 2.0;
 
 impl Approvals {
-    /// *Allow once* or *Deny* on Home's card, for a repository-scoped GitHub request: the sheet's
+    /// *Allow once* or *Deny* on Home's card, for a repository-scoped GitHub request: the review's
     /// own review and answer, with its defaults (the requested routes, an automatic duration and
-    /// the one credential that fits), without opening the sheet. A request that needs a choice
+    /// the one credential that fits), without showing the review. A request that needs a choice
     /// leaves a note on the card to use Review. `facts` is what the card said: its title, and
     /// the credential it named, when it named one.
     pub(super) fn answer_inline(&mut self, cx: &mut Cx, key: Key, deny: bool, facts: Option<RequestFacts>) {
-        if self.open || self.review.is_some() || self.inline.is_some() {
+        // A review being answered is left to finish; one only being looked at is set aside, as
+        // *Later* would (the person has left the page it was on).
+        if self.review.as_ref().is_some_and(|r| r.busy) || self.inline.is_some() {
             return;
         }
         let Some(item) = self.rows().find(|row| row.key == key && row.answerable_inline()).cloned() else {

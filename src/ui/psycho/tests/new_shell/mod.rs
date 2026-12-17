@@ -101,12 +101,15 @@ fn proposed_step() -> State {
         s.tick(60.0 + f64::from(t) * 5.0);
     }
     let key = s.approvals.rows().find(|r| r.key.id == "demo-onboarding-read").expect("asked").key.clone();
+    // Reviewed on the Needs you page, then back to the step it was asked from.
+    let step = s.shell.page();
     s.review_approval_row(key);
     for t in 0..6 {
         s.tick(120.0 + f64::from(t) * 5.0);
     }
     s.answer_approval(false);
     s.close_approvals();
+    s.shell.set_page(step);
     for t in 0..12 {
         s.tick(160.0 + f64::from(t) * 6.0);
     }
@@ -309,6 +312,9 @@ mod panel_tests;
 mod purge;
 mod rail;
 mod recognise;
+mod review;
+mod review_checklist;
+mod review_safety;
 mod sidebar;
 mod sidebar_build;
 mod sidebar_resize;

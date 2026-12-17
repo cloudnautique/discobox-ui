@@ -43,7 +43,7 @@ impl Item {
     /// `owner/repo`, when this is a request for GitHub that reaches exactly one repository: a
     /// policy that resolves to one, or routes that all name the same one on `github.com` or
     /// `api.github.com`. Anything wider (GraphQL, other hosts, wildcards in the repository) is
-    /// `None`: those are answered in the sheet.
+    /// `None`: those are answered in the review.
     pub fn github_repo(&self) -> Option<String> {
         if self.kind() != "credential" || self.consent() {
             return None;
@@ -86,7 +86,7 @@ impl Item {
     ///
     /// Only when the card can say all of it: nothing to share on (no delegation), and the access
     /// is one kind of action, not a mix such as *open a pull request* with a *push* beside it.
-    /// Anything else is answered in the sheet, which shows use and sharing apart.
+    /// Anything else is answered in the review, which shows use and sharing apart.
     pub fn answerable_inline(&self) -> bool {
         self.supported()
             && self.github_repo().is_some()
@@ -145,6 +145,20 @@ impl Item {
             _ => return None,
         };
         Some((verb, noun))
+    }
+
+    /// Everything the review shows of the request and an answer grants, as one string to compare:
+    /// the server's shape of it (`request_shape`) and what each kind adds (its justification,
+    /// host, certificates, duration). A request listed again under the same id with another is
+    /// another request, and the review of the old one may not answer it.
+    pub fn review_shape(&self) -> String {
+        let mut shape = crate::client::approval_contract::request_shape(&self.data);
+        for key in ["justification", "host", "certificates", "grantTTLSeconds", "name", "refresh"] {
+            if !self.data[key].is_null() {
+                shape[key] = self.data[key].clone();
+            }
+        }
+        format!("{}|{shape}", self.key.kind)
     }
 
     /// The parts of a request a person approves on the card, as one string to compare: what it
@@ -243,7 +257,7 @@ impl Item {
 
 /// What a GitHub route lets its holder do, for the few things Home can say in full. Everything
 /// else (any other method, a wildcard path, a bare all-method route, merges) is `None` and is
-/// answered in the sheet.
+/// answered in the review.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RouteKind {
     /// `GET` / `HEAD` only, on `api.github.com` or on `github.com` itself.

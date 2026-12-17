@@ -283,14 +283,15 @@ fn a_policy_is_answered_inline_only_when_it_is_exactly_one_plain_statement() {
 }
 
 #[test]
-fn allow_once_answers_a_scoped_request_without_opening_the_sheet_and_the_result_shows_for_two_seconds() {
+fn allow_once_answers_a_scoped_request_without_opening_a_review_and_the_result_shows_for_two_seconds() {
     let mut s = inline_state();
     let key = key_of(&s, "demo-request");
     s.answer_inline(key.clone(), false);
     for t in 6..12 {
         s.tick(f64::from(t));
     }
-    assert!(!s.approvals.open() && s.approvals.review().is_none(), "the sheet never opened");
+    assert!(s.approvals.review().is_none(), "no review opened");
+    assert_ne!(s.shell.page(), crate::features::shell::Page::NeedsYou);
     assert!(s.approvals.rows().all(|r| r.key != key), "the request is answered");
     let answered = s.approvals.answered().clone().expect("the result shows in place");
     assert_eq!(answered.result, "Allowed once");

@@ -1,6 +1,6 @@
 // What answers a request, wherever it is drawn (src/ui/psycho/asks.rs): Allow once, Deny and
-// Review. A request that isn't a repository-scoped GitHub one has Review only, which opens the
-// sheet.
+// Review. A request that isn't a repository-scoped GitHub one has Review only, which reviews it on
+// the Needs you page.
 import { send } from "../send";
 import type { NeedCard, RequestCard } from "../model";
 import { T } from "../kit/text";

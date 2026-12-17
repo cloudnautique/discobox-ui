@@ -9,6 +9,9 @@ pub struct Review {
     pub(super) loading: bool,
     pub(super) busy: bool,
     pub(super) resolved: bool,
+    /// The request was listed again under its id with another shape: this review shows the old one,
+    /// so it may not approve until it is reopened (*Reload*).
+    pub(super) changed: bool,
     pub(super) receipt: Option<String>,
     pub(super) error: Option<String>,
     pub(super) secret_id: String,
@@ -35,6 +38,15 @@ pub struct Review {
     /// the id and name of the credential it said it would use, when it named one. The answer is
     /// made only if the request as read again, and the credential chosen, are still exactly these.
     pub(super) shown: Option<(String, Option<(String, String)>)>,
+}
+
+/// A token typed into a review is wiped from memory with it: a review set aside, answered, or left
+/// behind never keeps one.
+impl Drop for Review {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.token.text.zeroize();
+    }
 }
 
 /// One change the person makes in the review sheet.
@@ -71,7 +83,7 @@ pub enum Field {
 }
 
 impl Review {
-    /// Makes one change the person asked for in the sheet.
+    /// Makes one change the person asked for in the review.
     pub(super) fn apply(&mut self, edit: ReviewEdit) {
         match edit {
             ReviewEdit::ToggleFull => self.full = !self.full,
@@ -135,7 +147,7 @@ impl Review {
         ])
     }
 
-    /// A key suffix for the sheet's confirming buttons: the request, the context it was read in,
+    /// A key suffix for the review's confirming buttons: the request, the context it was read in,
     /// and what an answer would send now, so a press begun before any of them changed lands on
     /// nothing (sec4:N2).
     pub fn bound(&self) -> String {
@@ -150,7 +162,15 @@ impl Review {
             Err(e) => e.message,
         };
         let fingerprint = self.context["fingerprint"].as_str().unwrap_or_default();
-        crate::ui::bound::suffix(&[&self.item.key.host, &self.item.key.kind, &self.item.key.id, fingerprint, &answer])
+        let shape = self.item.review_shape();
+        crate::ui::bound::suffix(&[
+            &self.item.key.host,
+            &self.item.key.kind,
+            &self.item.key.id,
+            &shape,
+            fingerprint,
+            &answer,
+        ])
     }
     pub fn loading(&self) -> bool {
         self.loading
@@ -160,6 +180,10 @@ impl Review {
     }
     pub fn resolved(&self) -> bool {
         self.resolved
+    }
+    /// The request changed under its id: see [`Review::changed`](field@Review::changed).
+    pub fn changed(&self) -> bool {
+        self.changed
     }
     pub fn receipt(&self) -> &Option<String> {
         &self.receipt
@@ -230,6 +254,7 @@ impl Review {
             loading: false,
             busy: false,
             resolved: false,
+            changed: false,
             receipt: None,
             error: None,
             context: Value::Null,

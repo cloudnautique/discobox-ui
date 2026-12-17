@@ -1,7 +1,6 @@
 //! Views. Each takes the state and the palette and returns elements; handlers change `State`.
 
 pub mod actions;
-mod approvals;
 pub mod audit_tools;
 pub mod bound;
 mod chooser;
@@ -18,6 +17,7 @@ pub(crate) mod parity;
 mod pool_network;
 mod proposal_sheet;
 pub(crate) mod psycho;
+mod review;
 mod services;
 pub mod settings;
 mod shell_sidebar;
@@ -103,9 +103,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if s.onboarding.sheet() {
         root = root.child(proposal_sheet::view(s, &p));
-    }
-    if s.approvals.open() {
-        root = root.child(approvals::sheet(s, &p));
     }
     if let Some(preview) = &s.files.preview {
         root = root.child(file_preview::view(s, preview, cx.window_size(), &p));

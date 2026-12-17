@@ -207,7 +207,7 @@ pub(crate) fn home_card_scene(s: &mut State) {
         s.review_approval(key);
         s.answer_approval(true);
         hold(s, 1.0, 4);
-        s.approvals.leave_review();
+        s.close_approvals();
     }
     s.jobs.set_inline(false);
 }
@@ -324,7 +324,7 @@ pub(crate) fn approval_scene(s: &mut State, id: Option<&str>) {
     s.tick(0.0);
     let key = s.approvals.rows().find(|item| Some(item.key.id.as_str()) == id).map(|item| item.key.clone());
     if let Some(key) = key {
-        s.review_approval(key);
+        s.select_need(key);
         s.tick(0.0);
     }
     s.jobs.set_inline(false);

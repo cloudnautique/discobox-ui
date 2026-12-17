@@ -242,7 +242,7 @@ fn home_is_what_the_window_opens_on_and_its_buttons_lead_where_the_sidebars_do()
         rt.state.shell.page(),
         crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Harness)
     );
-    // A request's Review opens the approval sheet on it.
+    // A request's Review opens the Needs you page, reviewing it.
     let mut rt = runtime(shell());
     let newest = rt.state.approvals.rows().last().unwrap().key.clone();
     let rid = format!("{}-{}-{}", newest.host, newest.kind, newest.id);
@@ -252,7 +252,7 @@ fn home_is_what_the_window_opens_on_and_its_buttons_lead_where_the_sidebars_do()
     let review = key_starting(&rt, &format!("home-card-review-{rid}~")).expect("the card's Review");
     assert!(rt.find(&format!("home-card-review-{}-other", rid)).is_none());
     press(&mut rt, &review);
-    assert!(rt.state.approvals.open());
+    assert_eq!(rt.state.shell.page(), crate::features::shell::Page::NeedsYou);
     assert_eq!(rt.state.approvals.review().as_ref().map(|r| r.item().key.clone()), Some(newest));
     // The box in error opens.
     let mut rt = runtime(shell());

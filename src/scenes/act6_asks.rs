@@ -3,8 +3,36 @@
 use super::*;
 use crate::ledger::Purpose;
 
-pub(super) const SCENES: Scenes<State> =
-    &[("needs-you-managers", |s| needs_you_scene(s, false)), ("needs-you-answered", |s| needs_you_scene(s, true))];
+pub(super) const SCENES: Scenes<State> = &[
+    ("needs-you-managers", |s| needs_you_scene(s, false)),
+    ("needs-you-answered", |s| needs_you_scene(s, true)),
+    ("review-options", review_options),
+    ("review-narrow", review_narrow),
+];
+
+/// A request scoped to routes reviewed on the Needs you page (SPEC §5, board 31): a credential
+/// chosen and *More options* open.
+pub(crate) fn review_options(s: &mut State) {
+    demo_scene(s);
+    s.jobs.set_inline(true);
+    s.open_approvals();
+    hold(s, 0.0, 2);
+    let key = s.approvals.rows().find(|r| r.key.id == "demo-scoped").map(|r| r.key.clone());
+    if let Some(key) = key {
+        s.select_need(key);
+        hold(s, 0.0, 2);
+        s.approvals.edit(crate::features::approvals::ReviewEdit::PickSecret("demo-token".into()));
+        s.approvals.edit(crate::features::approvals::ReviewEdit::ToggleAdvanced);
+    }
+    s.jobs.set_inline(false);
+}
+
+/// [`review_options`] with the sidebar as wide as it goes, so the review has little room.
+fn review_narrow(s: &mut State) {
+    review_options(s);
+    s.set_shell_sidebar_width(Some(600.0), 1320.0, false);
+    s.tick(1.0);
+}
 
 /// The demo with terraform-manager's and web-manager's tasks asking (`DemoClient::with_asks`),
 /// both managers made on this desktop.
@@ -27,20 +55,19 @@ pub(crate) fn needs_you_scene(s: &mut State, answered: bool) {
     s.open_needs_you();
     hold(s, 0.0, 2);
     if answered && let Some(key) = s.needs_you.selected().cloned() {
-        approve_in_sheet(s, key);
+        approve_in_review(s, key);
     }
     s.jobs.set_inline(false);
 }
 
-/// *Review* on `key`, the demo's token picked (the demo's review offers only that one), *Approve*,
-/// and the sheet closed: the page is left to say what happened.
-pub(crate) fn approve_in_sheet(s: &mut State, key: crate::features::approvals::Key) {
+/// `key` reviewed on the page, the demo's token picked (the demo's review offers only that one),
+/// and approved: the page is left to say what happened.
+pub(crate) fn approve_in_review(s: &mut State, key: crate::features::approvals::Key) {
     s.review_approval_row(key);
     hold(s, 0.0, 2);
     s.approvals.edit(crate::features::approvals::ReviewEdit::PickSecret("demo-token".into()));
     s.answer_approval(false);
     hold(s, 0.0, 4);
-    s.close_approvals();
 }
 
 /// A second computer, `Lab`, with the same managers and asks, terraform-manager made here.
