@@ -82,6 +82,11 @@ pub struct TaskboardModel {
     pub scoped: bool,
     /// Status lights may spin.
     pub animate: bool,
+    /// What the search field shows (text, caret, composition, focus), so typing renders again: the
+    /// field is a Rust slot, and the script draws only when its model changes.
+    #[cfg_attr(test, ts(skip))]
+    #[serde(skip)]
+    pub field: u64,
 }
 
 /// The Tasks page is open, and no box over it.
@@ -186,6 +191,11 @@ pub fn model(s: &State, animate: bool) -> TaskboardModel {
         show_computer: s.prefs.scope.is_none() && s.hosts.iter().filter(|h| h.connection().is_connected()).count() > 1,
         scoped: s.prefs.scope.is_some() && s.hosts.len() > 1,
         animate,
+        field: {
+            let mut field = std::hash::DefaultHasher::new();
+            std::hash::Hash::hash(s.taskboard.search(), &mut field);
+            std::hash::Hasher::finish(&field)
+        },
     }
 }
 

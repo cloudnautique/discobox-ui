@@ -265,3 +265,24 @@ fn an_empty_page_says_where_tasks_come_from() {
     says(&a11y, &["Tasks you start yourself show up here.", "Tasks: 0"]);
     never_says(&a11y, &["0 tasks.", "Open chat"]);
 }
+
+/// Typing in *Search tasks* narrows the page as it goes: the memoised page takes each key, and Esc
+/// empties it.
+#[test]
+fn typing_in_the_search_narrows_the_page_and_escape_clears_it() {
+    use rune::{Ime, Key, KeyEvent, Mods};
+    let mut rt = runtime(page());
+    press(&mut rt, "taskboard-search");
+    for c in "bisect".chars() {
+        rt.ime(Ime::Commit(c.to_string()));
+        rt.frame(0.5);
+    }
+    rt.frame(1.0);
+    assert_eq!(rt.state.taskboard.search().text, "bisect");
+    assert!(rt.find("taskboard-task-demo-demo-tf-bisect").is_some());
+    assert!(rt.find("taskboard-task-demo-demo-web-shell").is_none());
+    rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+    rt.frame(1.1);
+    assert!(!rt.state.taskboard.narrowed());
+    assert!(rt.find("taskboard-task-demo-demo-web-shell").is_some());
+}
