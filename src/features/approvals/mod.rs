@@ -111,6 +111,14 @@ impl Approvals {
 
     /// Drops queued requests, as another surface answering them would (tests).
     /// The server refused the answer out for the review, with `message`, as its reply would.
+    /// Changes the review's context as if it had been read so.
+    #[cfg(test)]
+    pub(crate) fn review_context_for_test(&mut self, change: impl FnOnce(&mut Value)) {
+        if let Some(review) = self.review.as_mut() {
+            change(&mut review.context);
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn refuse_answer_for_test(&mut self, message: &str) {
         if let Some(review) = self.review.as_mut() {

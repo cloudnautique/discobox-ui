@@ -140,7 +140,9 @@ impl DemoClient {
     /// A scoped request's context as the demo's server has it now, with the fingerprint the real
     /// client computes: it changes when the demo's credential does.
     fn context(inner: &Inner, request: Value) -> Value {
-        let secrets = if inner.deleted_demo_secret {
+        let secrets = if inner.credential_choice {
+            super::asks::choice_secrets()
+        } else if inner.deleted_demo_secret {
             Vec::new()
         } else {
             vec![inner.demo_secret.clone().unwrap_or_else(demo_secret)]

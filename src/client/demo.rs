@@ -61,6 +61,8 @@ struct Inner {
     tasks: bool,
     /// Two managers' tasks ask instead of the usual requests (`asks`), timed from this moment.
     asks: Option<chrono::DateTime<chrono::Utc>>,
+    /// web-manager asks for GitHub too, and its review chooses among board 28's logins and token.
+    credential_choice: bool,
     /// The manager's conversation, played from a recording (`chat`).
     chat: Option<super::replay::ReplayClient>,
 }
@@ -205,7 +207,11 @@ fn approval_fixtures(inner: &Inner) -> Vec<Value> {
             json!({"kind":"apiAccess","apiAccess":{"id":"demo-consent","sandboxId":"demo-ui","status":"pending","reason":"Read project state from the command line.","justification":"Check whether the required test pool has available capacity."}}),
         ]
     } else if let Some(at) = inner.asks {
-        asks::requests(at)
+        let mut rows = asks::requests(at);
+        if inner.credential_choice {
+            rows.insert(0, asks::github_request(at));
+        }
+        rows
     } else {
         Vec::new()
     };

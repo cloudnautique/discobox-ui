@@ -6,8 +6,8 @@
 // request, its context or the choices changed lands on nothing; Rust checks the same again.
 import { send } from "../send";
 import type { Child } from "@rune/ui";
-import type { ReviewBody, ReviewMenu, ReviewModel, ReviewOptions, ReviewPicker, ReviewToggle } from "../model";
-import { T } from "../kit/text";
+import type { CredentialList, CredentialRow, ReviewBody, ReviewMenu, ReviewModel, ReviewOptions, ReviewPicker, ReviewToggle } from "../model";
+import { CALLOUT_SEMIBOLD, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Avatar } from "../kit/avatar";
 import { Disclosure, Toggle } from "../kit/form";
@@ -22,7 +22,7 @@ const toggle = (t: ReviewToggle) => () => send.asks({ op: "toggle", toggle: t })
 
 function Picker({ picker, menu }: { picker: ReviewPicker; menu: ReviewMenu }) {
   const keys: Record<ReviewPicker, string> = {
-    secret: "review-secret", certificate: "review-certificate", duration: "review-duration",
+    certificate: "review-certificate", duration: "review-duration",
     delivery: "review-delivery", existing: "review-existing", scope: "review-scope",
   };
   return (
@@ -38,6 +38,85 @@ function Line({ label, children }: { label: string; children: Child }) {
       <col w={LABEL_WIDTH} pt={3}><text size={13} color="text-secondary" wrap>{label}</text></col>
       <col grow={1} minW={VALUE_MIN} gap={6}>{children}</col>
     </row>
+  );
+}
+
+const settings = () => send.asks({ op: "githubAccounts" });
+
+/** One credential: who it is, what it reaches, whether it still signs in. A dimmed one says what
+ * it misses and can still be chosen. The row is keyed by what it says (`bind`), so a press begun
+ * before its fit changed lands on nothing. */
+function Credential({ c }: { c: CredentialRow }) {
+  return (
+    <semantics role="option" checked={c.chosen}>
+      <row key={`review-credential-${c.id}${c.bind}`} w="full" px={14} py={10} gap={12} align="center"
+        fill={c.chosen ? "selection" : "surface"} hover={c.chosen ? "selection" : "hover"} cursor="pointer" focusable
+        label={[c.name, c.detail, c.fits ? c.status : c.misses, c.also].filter((s) => s !== "").join(", ")}
+        onPress={() => send.asks({ op: "choose", id: c.id, bound: c.bind })}>
+        <row opacity={c.fits ? 1 : 0.55} gap={12} align="center" grow={1} minW={0}>
+          {c.initials !== ""
+            ? <Avatar initials={c.initials} size={28} />
+            : <row w={28} h={28} center radius={8} fill="chrome"><icon size={15} color="text-secondary">{"key" as const}</icon></row>}
+          <col grow={1} minW={0} gap={2}>
+            <text {...CALLOUT_SEMIBOLD} noWrap truncate>{c.name}</text>
+            {c.detail !== "" && <text {...T.caption} noWrap truncate>{c.detail}</text>}
+            {c.also !== "" && <text size={12} color="warning" noWrap truncate>{c.also}</text>}
+          </col>
+        </row>
+        {c.fits
+          ? c.status !== "" && <text size={13} color={c.tone === "ok" ? "success" : "warning"} noWrap>{c.status}</text>
+          : <text {...T.caption} noWrap>{c.misses}</text>}
+        {c.reconnect && <Button key={`review-reconnect-${c.id}`} variant="secondary" title="Reconnect" onPress={settings} />}
+      </row>
+    </semantics>
+  );
+}
+
+/** The credential list (board 28): what is chosen on top, every credential under it, and ways to
+ * add one at the bottom. */
+function Credentials({ list, bound }: { list: CredentialList; bound: string }) {
+  const choose = (id: string) => () => send.asks({ op: "choose", id, bound });
+  return (
+    <col w="full" radius={10} border="border" borderWidth={1} fill="surface" clip>
+      <row key="review-credentials" w="full" px={14} py={10} gap={8} align="center" cursor="pointer" hover="hover"
+        role="button" label={list.title} focusable={!list.disabled} disabled={list.disabled}
+        opacity={list.disabled ? 0.5 : 1} onPress={toggle("credentials")}>
+        <text size={14} grow={1} noWrap truncate>{list.title}</text>
+        <icon size={12} color="text-secondary">{"chevron-down" as const}</icon>
+      </row>
+      {list.open && (
+        <col w="full">
+          {list.server !== undefined && (
+            <>
+              <Hairline />
+              <semantics role="option" checked={list.server}>
+                <row key="review-credential-server-configured" w="full" px={14} py={10} align="center" cursor="pointer" focusable
+                  fill={list.server ? "selection" : "surface"} hover={list.server ? "selection" : "hover"}
+                  label="Use the server-configured credential" onPress={choose("")}>
+                  <text size={14}>Use the server-configured credential</text>
+                </row>
+              </semantics>
+            </>
+          )}
+          {list.rows.map((c) => <col w="full"><Hairline /><Credential c={c} /></col>)}
+          {(list.github || list.new) && (
+            <>
+              <Hairline />
+              <row w="full" px={14} py={10} gap={8} align="center" fill="chrome" wrap>
+                {list.github
+                  ? [
+                      <Button key="review-connect-github" variant="secondary" title="Connect GitHub" onPress={settings} />,
+                      <Button key="review-connect-bot" variant="secondary" title="Connect a bot login" onPress={settings} />,
+                      <Button key="review-add-token" variant="secondary" title="Add a token"
+                        onPress={list.new ? choose("+") : settings} />,
+                    ]
+                  : <Button key="review-new-credential" variant="secondary" title="New credential…" onPress={choose("+")} />}
+              </row>
+            </>
+          )}
+        </col>
+      )}
+    </col>
   );
 }
 
@@ -98,12 +177,13 @@ function Body({ b, bound }: { b: ReviewBody; bound: string }) {
       <Line label={b.heading}>
         <wrapAnywhere font="mono-caption" color="text-secondary" selectable>{b.access}</wrapAnywhere>
       </Line>
-      <Line label="Credential">
+      <col w="full" gap={8} py={6}>
         <row w="full" gap={12} align="center">
-          <Picker picker="secret" menu={b.secret} />
+          <text {...CALLOUT_SEMIBOLD}>Credential</text>
           <box grow={1} />
           {b.github && <Link k="review-github-accounts" onPress={() => send.asks({ op: "githubAccounts" })}>GitHub accounts…</Link>}
         </row>
+        <Credentials list={b.credentials} bound={bound} />
         {b.policy && (
           <text {...T.caption} wrap>
             Only the requested policy is sent. This answer creates no future auto-approval rule and changes no stored credential limits.
@@ -119,7 +199,7 @@ function Body({ b, bound }: { b: ReviewBody; bound: string }) {
             </row>
           </col>
         )}
-      </Line>
+      </col>
       {b.options !== undefined && <Options o={b.options} bound={bound} />}
     </col>
   );

@@ -43,6 +43,7 @@ pub mod panel;
 pub mod pool;
 pub mod rail;
 pub mod review;
+pub mod review_credentials;
 pub mod settings;
 pub mod shell;
 pub mod signin;

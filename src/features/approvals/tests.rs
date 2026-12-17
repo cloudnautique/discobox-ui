@@ -139,6 +139,7 @@ fn demo_approval_records_a_receipt_and_keeps_other_requests() {
     state.review_approval(key);
     state.tick(0.0);
     let review = state.approvals.review.as_mut().unwrap();
+    // The one GitHub credential, sent only to GitHub, is chosen for the person.
     assert_eq!(review.secret_id, "demo-token");
     assert_eq!(review.payload().unwrap().1["secretId"], "demo-token");
     review.secret_id = "already-deleted".into();
@@ -237,7 +238,7 @@ mod preselect {
     const ROUTES: [&str; 2] = ["github.com/acme/web.git/**,/acme/web/**", "GET api.github.com/repos/acme/web/**"];
 
     fn picked(review: &Review) -> Option<&str> {
-        review.matching_secret().and_then(|s| s["id"].as_str())
+        review.matching_secret(&crate::prefs::Prefs::default()).and_then(|s| s["id"].as_str())
     }
 
     #[test]
@@ -274,11 +275,62 @@ mod preselect {
 
     #[test]
     fn a_different_kind_of_credential_covering_the_routes_is_not_preselected() {
+        // One alone, so nothing else keeps it from being the only match.
         let mut other = secret("a", &["acme/web"]);
         other["wellKnownId"] = json!("stripe");
+        assert_eq!(picked(&review(&ROUTES, vec![other])), None, "another kind");
         let mut unnamed = secret("b", &["acme/web"]);
         unnamed["wellKnownId"] = Value::Null;
-        assert_eq!(picked(&review(&ROUTES, vec![other, unnamed])), None);
+        assert_eq!(picked(&review(&ROUTES, vec![unnamed])), None, "no kind");
+        // A request of no kind preselects nothing: the server-configured credential stays.
+        let mut plain = review(&ROUTES, vec![secret("c", &["acme/web"])]);
+        plain.item.data["wellKnownId"] = Value::Null;
+        assert_eq!(picked(&plain), None);
+    }
+
+    /// sec:t57, L6: a GitHub credential that also goes elsewhere is listed, never chosen for the
+    /// person.
+    #[test]
+    fn a_github_credential_also_sent_elsewhere_is_not_preselected() {
+        let mut wide = secret("a", &["acme/web"]);
+        wide["routes"].as_array_mut().unwrap().push(json!({"hosts": ["evil.example.com"], "paths": ["/**"]}));
+        let r = review(&ROUTES, vec![wide]);
+        assert!(r.item.secret_covers(&r.context["secrets"][0]), "it is listed as reaching the request");
+        assert_eq!(picked(&r), None);
+    }
+
+    /// A login whose App is gone from GitHub can't refresh: never chosen for the person.
+    #[test]
+    fn a_login_whose_app_is_gone_is_not_preselected() {
+        let mut login = secret("bill", &["acme/web"]);
+        login["name"] = json!("github-bill");
+        login["type"] = json!("oauth");
+        login["oauth"] = json!({"refreshable": true, "clientId": "Iv23old"});
+        let r = review(&ROUTES, vec![login]);
+        assert_eq!(picked(&r), Some("bill"));
+        let mut prefs = crate::prefs::Prefs::default();
+        prefs.github_apps = vec![crate::prefs::GithubApp {
+            client_id: "Iv23old".into(),
+            stage: "ready".into(),
+            missing: true,
+            logins: vec!["github-bill".into()],
+            ..Default::default()
+        }];
+        assert_eq!(r.matching_secret(&prefs).and_then(|s| s["id"].as_str()), None);
+    }
+
+    #[test]
+    fn a_login_the_server_refused_is_not_preselected() {
+        let mut login = secret("bill", &["acme/web"]);
+        login["type"] = json!("oauth");
+        login["oauth"] = json!({"refreshable": true});
+        let mut r = review(&ROUTES, vec![login.clone()]);
+        assert_eq!(picked(&r), Some("bill"));
+        assert!(!r.refused(&login));
+        // Still `refreshable`, but the server has refused it since (S1).
+        r.context["rejections"] = json!([{"secretId": "bill", "host": "api.github.com"}]);
+        assert!(r.refused(&login));
+        assert_eq!(picked(&r), None);
     }
 
     #[test]

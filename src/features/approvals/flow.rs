@@ -144,7 +144,16 @@ impl Approvals {
         self.job(
             cx,
             true,
-            move |api| api.approvals().context(scoped, &subject),
+            move |api| {
+                let mut context = api.approvals().context(scoped, &subject)?;
+                // The logins the server refused or couldn't refresh, so the review never calls one
+                // of them working or chooses it (S1). Kept beside the context, outside its
+                // fingerprint; a computer that can't say has refused none the review can tell.
+                if let Ok(rejections) = api.secrets().rejections() {
+                    context["rejections"] = Value::Array(rejections);
+                }
+                Ok(context)
+            },
             |id, result| Update::Context { id, result },
         );
     }
@@ -346,9 +355,10 @@ impl Approvals {
                         review.context = context;
                         if initial_load
                             && review.secret_id.is_empty()
-                            && let Some(id) = review.matching_secret().and_then(|s| s["id"].as_str())
+                            && let Some(id) = review.matching_secret(cx.prefs()).and_then(|s| s["id"].as_str())
                         {
                             review.secret_id = id.to_string();
+                            review.list_open = false;
                         }
                     }
                     Err(error) => review.error = Some(error.message),

@@ -16,6 +16,15 @@ impl super::DemoClient {
         }
         self
     }
+
+    /// [`with_asks`](Self::with_asks), and web-manager asks for GitHub in acme/web, acme/ui and
+    /// acme/docs: its review chooses among two logins that reach acme, one whose sign-in ended and
+    /// a token for acme/web only (board 28).
+    pub fn with_credential_choice(self) -> super::DemoClient {
+        let client = self.with_asks();
+        client.inner.lock().expect("demo fixture").credential_choice = true;
+        client
+    }
 }
 
 /// web-manager, its task, and a task of terraform-manager's.
@@ -53,5 +62,32 @@ pub(super) fn requests(now: chrono::DateTime<chrono::Utc>) -> Vec<Value> {
                       "resolved":{"primary.repo":"acme/terraform-provider-acme"}}}}),
         json!({"kind":"apiAccess","apiAccess":{"id":"demo-ask-api","sandboxId":"demo-ui","status":"pending","createdAt":at(3),
             "reason":"Read project state from the command line.","justification":"Check whether the test pool has room."}}),
+    ]
+}
+
+/// web-manager's own request: GitHub for its three repositories, for it and the tasks it starts.
+pub(super) fn github_request(now: chrono::DateTime<chrono::Utc>) -> Value {
+    let routes: Vec<String> =
+        ["web", "ui", "docs"].iter().map(|r| format!("api.github.com/repos/acme/{r}/**")).collect();
+    json!({"kind":"credential","credential":{"id":"demo-ask-github","sandboxId":"demo-web-manager","status":"pending",
+        "name":"GitHub","envName":"GH_TOKEN","createdAt":(now - chrono::Duration::minutes(31)).to_rfc3339(),
+        "justification":"I open pull requests in all three, and so do my tasks.",
+        "use":{"routes":routes},"delegate":{"routes":routes}}})
+}
+
+/// The credentials board 28 lists: `bill` and `acme-bot` reach acme, `bill-oss`'s sign-in ended,
+/// and a pasted token reaches acme/web only.
+pub(super) fn choice_secrets() -> Vec<Value> {
+    let owner = |o: &str| {
+        json!([{"hosts":["github.com"],"paths":[format!("/{o}/**")]},
+               {"hosts":["api.github.com"],"paths":[format!("/repos/{o}/**"), format!("/orgs/{o}/**")]}])
+    };
+    let oauth = |refreshable: bool| json!({"refreshable":refreshable,"clientId":"Iv23demo"});
+    vec![
+        json!({"id":"demo-choice-bill","type":"oauth","name":"github-bill","routes":owner("acme"),"oauth":oauth(true)}),
+        json!({"id":"demo-choice-bot","type":"oauth","name":"github-bot-acme-bot","routes":owner("acme"),"oauth":oauth(true)}),
+        json!({"id":"demo-choice-oss","type":"oauth","name":"github-bill-oss","routes":owner("discobox-ai"),"oauth":oauth(false)}),
+        json!({"id":"demo-choice-web","type":"token","name":"github-acme-web",
+            "routes":[{"hosts":["github.com"],"paths":["/acme/web/**"]},{"hosts":["api.github.com"],"paths":["/repos/acme/web/**"]}]}),
     ]
 }

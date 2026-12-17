@@ -79,7 +79,8 @@ pub enum ReviewBody {
         /// *Requested access* or *Requested permissions*.
         heading: String,
         access: String,
-        secret: ReviewMenu,
+        /// Which credential answers it (board 28).
+        credentials: super::review_credentials::CredentialList,
         /// *GitHub accounts…*.
         github: bool,
         /// Only the requested policy is sent.
@@ -181,7 +182,6 @@ fn fields(review: &Review) -> u64 {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/asks.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum ReviewPicker {
-    Secret,
     Certificate,
     Duration,
     Delivery,
@@ -193,7 +193,6 @@ impl ReviewPicker {
     /// The button's key, which is also the popup's anchor.
     pub fn key(self) -> &'static str {
         match self {
-            Self::Secret => "review-secret",
             Self::Certificate => "review-certificate",
             Self::Duration => "review-duration",
             Self::Delivery => "review-delivery",
@@ -213,6 +212,8 @@ pub enum ReviewToggle {
     Use,
     Sharing,
     Checked,
+    /// *Change*: the credential list, opened or closed.
+    Credentials,
 }
 
 /// The approve button is off: an answer or read is on its way, a credential is being made, or the
@@ -224,7 +225,7 @@ pub(crate) fn approve_off(review: &Review) -> bool {
 /// What a press in the review asks for (inside `AsksAction`).
 pub(crate) fn toggle(s: &mut State, which: ReviewToggle) {
     let Some(review) = s.approvals.review() else { return };
-    if review.busy() {
+    if review.busy() || (which == ReviewToggle::Credentials && review.loading()) {
         return;
     }
     s.approvals.edit(match which {
@@ -233,27 +234,14 @@ pub(crate) fn toggle(s: &mut State, which: ReviewToggle) {
         ReviewToggle::Use => ReviewEdit::ToggleUse,
         ReviewToggle::Sharing => ReviewEdit::ToggleShare,
         ReviewToggle::Checked => ReviewEdit::ToggleChecked,
+        ReviewToggle::Credentials => ReviewEdit::ToggleCredentials,
     });
 }
 
 /// The choices of a picker: id and words.
 pub(crate) fn choices(review: &Review, picker: ReviewPicker) -> Vec<(String, String)> {
-    let item = review.item();
     let pairs = |list: &[(&str, &str)]| list.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
     match picker {
-        ReviewPicker::Secret => {
-            let mut secrets: Vec<(String, String)> = review
-                .secrets()
-                .filter_map(|secret| {
-                    Some((secret["id"].as_str()?.to_string(), string(secret, "name", "Credential").to_string()))
-                })
-                .collect();
-            if !item.scoped() {
-                secrets.insert(0, (String::new(), "Use the server-configured credential".into()));
-                secrets.push(("+".into(), "+ New credential…".into()));
-            }
-            secrets
-        }
         ReviewPicker::Certificate => review
             .certificates()
             .iter()
@@ -278,7 +266,6 @@ pub(crate) fn choices(review: &Review, picker: ReviewPicker) -> Vec<(String, Str
 /// What picking `id` changes.
 pub(crate) fn pick(picker: ReviewPicker, id: String) -> ReviewEdit {
     match picker {
-        ReviewPicker::Secret => ReviewEdit::PickSecret(id),
         ReviewPicker::Certificate => ReviewEdit::PickCertificate(id),
         ReviewPicker::Duration => ReviewEdit::Duration(id),
         ReviewPicker::Delivery => ReviewEdit::Delivery(id),
@@ -288,11 +275,28 @@ pub(crate) fn pick(picker: ReviewPicker, id: String) -> ReviewEdit {
 }
 
 /// Whether a picker can be pressed now.
-pub(crate) fn picker_disabled(review: &Review, picker: ReviewPicker) -> bool {
-    match picker {
-        ReviewPicker::Secret => review.busy() || review.loading(),
-        _ => review.busy(),
+pub(crate) fn picker_disabled(review: &Review, _picker: ReviewPicker) -> bool {
+    review.busy()
+}
+
+/// A row of the credential list: `""` is the server-configured credential and `"+"` a new one,
+/// both only on a plain request; anything else must be listed. Whether it was chosen.
+pub(crate) fn choose(s: &mut State, id: String, bound: &str) -> bool {
+    let Some(review) = s.approvals.review() else { return false };
+    if review.busy() || review.loading() {
+        return false;
     }
+    // The server-configured credential and *New credential…* are drawn with the review's bound; a
+    // row with its own, which also says what the row showed.
+    let listed = if id.is_empty() || id == "+" {
+        !review.item().scoped() && review.bound() == bound
+    } else {
+        super::review_credentials::list(s, review).rows.iter().any(|r| r.id == id && r.bind == bound)
+    };
+    if listed {
+        s.approvals.edit(ReviewEdit::PickSecret(id));
+    }
+    listed
 }
 
 /// *Automatic* (not for trust), 15 min to 24 h, *Custom…* and *No expiry* (not for trust). A trust
@@ -348,19 +352,8 @@ pub(crate) fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_default()
 }
 
-fn credential(review: &Review) -> ReviewBody {
+fn credential(s: &State, review: &Review) -> ReviewBody {
     let item = review.item();
-    let selected = if review.creating() {
-        "+ New credential…"
-    } else {
-        review.selected_secret().map(|s| string(s, "name", "Credential")).unwrap_or(if !review.secret_id().is_empty() {
-            "Selected credential unavailable"
-        } else if item.scoped() {
-            "Choose a credential"
-        } else {
-            "Use the server-configured credential"
-        })
-    };
     // GitHub logins and tokens are kept in Settings ▸ Credentials; a request for GitHub links there.
     let github = item.data["wellKnownId"] == "github"
         || item.data["name"].as_str().is_some_and(|n| n.to_ascii_lowercase().contains("github"));
@@ -387,7 +380,7 @@ fn credential(review: &Review) -> ReviewBody {
     ReviewBody::Credential {
         heading: if item.scoped() { "Requested access" } else { "Requested permissions" }.into(),
         access: requested_access(item),
-        secret: ReviewMenu { title: selected.into(), disabled: picker_disabled(review, ReviewPicker::Secret) },
+        credentials: super::review_credentials::list(s, review),
         github,
         policy: !item.scoped() && !item.data["policy"].is_null(),
         creating: review.creating().then(|| review.secret_bound()),
@@ -433,7 +426,7 @@ pub fn model(s: &State, review: &Review) -> ReviewModel {
     } else if item.kind() == "trust" {
         trust(review)
     } else {
-        credential(review)
+        credential(s, review)
     };
     let payload_error = review.payload().err().map(|e| e.message);
     let blocked = approve_off(review);
