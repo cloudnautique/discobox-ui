@@ -37,6 +37,12 @@ pub(crate) fn hooks_query(payload: &serde_json::Value) -> HooksQuery<'_> {
     HooksQuery { limit, order, since, until: payload["until"].as_str() }
 }
 
+/// A wait's `timeoutSeconds`: whole seconds, a fraction rounded up, 15 when not given, at most
+/// [`WAIT_LIMIT`].
+pub(crate) fn wait_seconds(payload: &serde_json::Value) -> u64 {
+    payload["timeoutSeconds"].as_f64().map_or(15, |s| s.ceil() as u64).min(WAIT_LIMIT)
+}
+
 /// The call for a conversation operation on the box at `base` (`/projects/…/sandboxes/…`).
 pub(super) fn route(req: &Request, base: &str) -> Result<Call> {
     let empty = serde_json::json!({});
@@ -53,7 +59,7 @@ pub(super) fn route(req: &Request, base: &str) -> Result<Call> {
         // `payload`: `{until: {after, hookEvents, programStates}, timeoutSeconds}`, as the server takes it.
         Operation::HookWait => {
             let exec = valid_id(req.exec_id.as_deref(), "terminal")?;
-            let seconds = payload["timeoutSeconds"].as_u64().unwrap_or(15).min(WAIT_LIMIT);
+            let seconds = wait_seconds(payload);
             let mut body = payload.clone();
             body["timeoutSeconds"] = seconds.into();
             let body = serde_json::to_vec(&body).expect("JSON");

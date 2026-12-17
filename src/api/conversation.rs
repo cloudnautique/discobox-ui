@@ -95,7 +95,9 @@ impl Api {
     }
 
     /// Waits up to `seconds` (at most 60) on terminal `exec` for the next hook record named in
-    /// `hooks`, or program state named in `states`, after `after`.
+    /// `hooks`, or program state named in `states`, after `after`. States go on the wire as
+    /// `{state}` objects, as the recordings sent them. An empty `hooks` with `states` was never
+    /// recorded: whether the server reads it as "no hooks" is unverified.
     pub fn wait(
         &self,
         box_id: &str,
@@ -108,7 +110,7 @@ impl Api {
         let mut request = self.request(Operation::HookWait).sandbox(box_id).exec(exec);
         let mut until = json!({ "hookEvents": hooks });
         if !states.is_empty() {
-            until["programStates"] = json!(states);
+            until["programStates"] = states.iter().map(|state| json!({ "state": state })).collect();
         }
         if let Some(after) = after {
             until["after"] = json!(after);

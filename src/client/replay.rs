@@ -158,7 +158,7 @@ impl Recording {
                         named("hookEvents", &answer["hook"]["canonicalEvent"])
                             || named("hookEvents", &answer["hook"]["event"])
                     }
-                    Some("program") => named("programStates", &answer["programStatus"]["state"]),
+                    Some("program") => named("programStates", &json!({"state": answer["programStatus"]["state"]})),
                     _ => false,
                 },
             );

@@ -44,6 +44,11 @@ and written up by hand with the same requests and answers: `claude/sending.json`
 In a request, `"*"` stands for the file's whole `hookEvents` or `programStates` list, which is what was sent.
 Short lists (one event) are written out.
 
+Every `/wait` named 1 or 29 hook events, sent program states as `{ "state": … }` objects, and asked for at
+most 20 seconds. Two things the client can send were never recorded, so how the server reads them is
+unverified: an empty `hookEvents` together with `programStates`, and a `timeoutSeconds` above 20 (the client
+caps it at 60).
+
 There is no stored `harness-hooks` page. The hook records are the ones the `/wait` answers carried, in the
 order the server recorded them (from each `/wait`'s nanosecond `resumeAfter`). The replay (`src/client/replay.rs`)
 derives them, and serves them as a page. `createdAt` has whole seconds only and hook ids are random, so a reader

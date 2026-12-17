@@ -5,7 +5,7 @@
 use super::*;
 use crate::api::Api;
 use crate::api::conversation::{HookQuery, Input};
-use crate::client::loopback::{serve, serve_stream};
+use crate::client::loopback::{serve, serve_stream, serve_with_bodies};
 use crate::client::watch::{Frame, frames};
 use crate::client::{ApiClient, DemoClient};
 use std::sync::Arc;
@@ -75,8 +75,9 @@ fn a_wait_after_a_send_returns_its_prompt() {
     assert_eq!(answer["hook"]["event"], "UserPromptSubmit");
     assert!(answer["hook"]["payload"]["prompt"].as_str().unwrap().starts_with("Reply with exactly: pong."));
     let stop = recording("claude", "stop");
-    let idle =
-        stop.wait(&json!({"after": "1999-12-31T00:00:00Z", "hookEvents": [], "programStates": ["idle"]})).unwrap();
+    let idle = stop
+        .wait(&json!({"after": "1999-12-31T00:00:00Z", "hookEvents": [], "programStates": [{"state": "idle"}]}))
+        .unwrap();
     assert_eq!((idle["reason"].as_str(), idle["programStatus"]["state"].as_str()), (Some("program"), Some("idle")));
 }
 
@@ -127,10 +128,13 @@ fn the_real_client_routes_each_operation() {
     let api = Api::new(Arc::new(ApiClient::new(endpoint, Default::default())), "p");
     let query = HookQuery { terminal: Some("exec-1".into()), limit: Some(500), ..HookQuery::default() };
     api.hooks("b", &query).unwrap();
-    let (endpoint, waits) = serve(json!({"reason": "timeout", "resumeAfter": "t"}));
+    let (endpoint, waits, bodies) = serve_with_bodies(json!({}));
     let api_wait = Api::new(Arc::new(ApiClient::new(endpoint, Default::default())), "p");
-    // Loopback answers a POST with `{}`: only the route is checked here.
-    let _ = api_wait.wait("b", "exec-1", Some("t"), &["UserPromptSubmit"], &[], 15);
+    // Loopback answers a POST with `{}`, which isn't a wait's answer: the request is what's checked.
+    let _ = api_wait.wait("b", "exec-1", Some("t"), &["UserPromptSubmit"], &["idle"], 15);
+    let body: Value = serde_json::from_slice(&bodies.lock().unwrap()[0]).unwrap();
+    let until = json!({"after": "t", "hookEvents": ["UserPromptSubmit"], "programStates": [{"state": "idle"}]});
+    assert_eq!(body, json!({"until": until, "timeoutSeconds": 15}));
     let (endpoint, typed) = serve(json!({"resumeAfter": "t"}));
     let api_input = Api::new(Arc::new(ApiClient::new(endpoint, Default::default())), "p");
     let _ = api_input.input("b", "exec-1", &[Input::Text("hi".into()), Input::Key("Enter".into())]);
@@ -141,6 +145,62 @@ fn the_real_client_routes_each_operation() {
     );
     assert_eq!(waits.lock().unwrap().as_slice(), ["POST /projects/p/sandboxes/b/agent/execs/exec-1/wait"]);
     assert_eq!(typed.lock().unwrap().as_slice(), ["POST /projects/p/sandboxes/b/agent/execs/exec-1/input"]);
+}
+
+/// A `/wait` of each shape the recordings sent is what [`Api::wait`] puts on the wire for the same
+/// arguments, byte for byte once parsed: `until.after` only when given, `programStates` as
+/// `{state}` objects only when asked for, whole `timeoutSeconds`.
+#[test]
+fn the_wait_body_is_the_one_the_recordings_sent() {
+    let (endpoint, _, bodies) = serve_with_bodies(json!({}));
+    let api = Api::new(Arc::new(ApiClient::new(endpoint, Default::default())), "p");
+    let (mut recorded, mut shapes) = (Vec::new(), Vec::new());
+    for agent in AGENTS {
+        for scenario in SCENARIOS {
+            for request in recording(agent, scenario).wait_requests() {
+                let mut shape = request.clone();
+                shape["until"]["after"] = json!(request["until"]["after"].is_string());
+                if shapes.contains(&shape) {
+                    continue;
+                }
+                shapes.push(shape);
+                let until = &request["until"];
+                let names = |list: &str| -> Vec<String> {
+                    let items = until[list].as_array().into_iter().flatten();
+                    items.map(|n| n.as_str().or(n["state"].as_str()).unwrap().to_owned()).collect()
+                };
+                let (hooks, states) = (names("hookEvents"), names("programStates"));
+                let hooks: Vec<&str> = hooks.iter().map(String::as_str).collect();
+                let states: Vec<&str> = states.iter().map(String::as_str).collect();
+                let seconds = request["timeoutSeconds"].as_u64().unwrap();
+                let _ = api.wait("b", "primary", until["after"].as_str(), &hooks, &states, seconds);
+                recorded.push(request.clone());
+            }
+        }
+    }
+    let sent: Vec<Value> = bodies.lock().unwrap().iter().map(|b| serde_json::from_slice(b).unwrap()).collect();
+    assert!(recorded.len() >= 4, "a wait of each shape: {}", recorded.len());
+    assert_eq!(sent.len(), recorded.len());
+    for (sent, recorded) in sent.iter().zip(&recorded) {
+        assert_eq!(sent, recorded);
+    }
+}
+
+/// A wait's `timeoutSeconds`: a fraction rounds up, at most 60, 15 when not given.
+#[test]
+fn a_wait_asks_for_whole_seconds() {
+    use crate::client::api::conversation::wait_seconds;
+    for (asked, sent) in [(json!(2.5), 3), (json!(0), 0), (json!(0.1), 1), (json!(20), 20), (json!(500), 60)] {
+        assert_eq!(wait_seconds(&json!({ "timeoutSeconds": asked })), sent, "{asked}");
+    }
+    assert_eq!(wait_seconds(&json!({})), 15);
+    let (endpoint, _, bodies) = serve_with_bodies(json!({}));
+    let client = ApiClient::new(endpoint, Default::default());
+    let mut wait = Request::new(Operation::HookWait).project("p").sandbox("b").exec("primary");
+    wait.payload = Some(json!({"until": {"hookEvents": ["Stop"]}, "timeoutSeconds": 2.5}));
+    let _ = client.perform(&wait);
+    let body: Value = serde_json::from_slice(&bodies.lock().unwrap()[0]).unwrap();
+    assert_eq!(body["timeoutSeconds"], 3);
 }
 
 /// The `watch` stream through the real client against a loopback fake that plays the recording's
