@@ -1,13 +1,28 @@
-//! The sidebar's bulk bar: two or more picked boxes, Select All and Actions….
+//! The sidebar's bulk bar: two or more picked managers, Select All and Actions…. (Since Act 6
+//! the sidebar's rows are managers; tasks are on the Tasks page.)
 
 use super::*;
 use rune::Mods;
 
-/// The demo with its plain Boxes picked (⌘/Ctrl-click), on Home.
+/// The demo with both its managers picked (⌘/Ctrl-click), on Home.
 fn picked() -> State {
-    let mut s = shell();
-    s.click_box_row(BoxRef::new("demo", "demo-api"), Mods::default());
-    s.click_box_row(BoxRef::new("demo", "demo-tests"), Mods { cmd: true, ..Mods::default() });
+    let mut s = tasks_shell();
+    s.click_box_row(BoxRef::new("demo", "demo-manager"), Mods::default());
+    s.click_box_row(BoxRef::new("demo", "demo-web-manager"), Mods { cmd: true, ..Mods::default() });
+    s
+}
+
+/// [`picked`], with demo-ui made a manager too: a third row.
+fn three_managers() -> State {
+    let mut s = picked();
+    if let Some(b) = s.edit_host_inventory("demo").expect("the demo").boxes_mut().iter_mut().find(|b| b.id == "demo-ui")
+    {
+        b.meta
+            .get_or_insert_with(Default::default)
+            .tags
+            .get_or_insert_with(Default::default)
+            .insert("manager".into(), String::new());
+    }
     s
 }
 
@@ -24,19 +39,19 @@ fn scene_bulk_bar() {
         ],
     );
     // One picked box is a selection, not a bulk one.
-    let mut s = shell();
-    s.click_box_row(BoxRef::new("demo", "demo-api"), Mods::default());
+    let mut s = tasks_shell();
+    s.click_box_row(BoxRef::new("demo", "demo-manager"), Mods::default());
     never_says(&scene(s), &["selected", "Actions…"]);
 }
 
 #[test]
 fn select_all_picks_every_row_the_sidebar_draws() {
-    let mut rt = runtime(picked());
+    let mut rt = runtime(three_managers());
     press(&mut rt, "select-all-boxes");
     rt.frame(rt.state.now + 0.3);
     let all = rt.state.visible_box_selection();
-    assert!(all.len() > 2, "{all:?}");
-    assert!(all.contains(&BoxRef::new("demo", "demo-manager")));
+    assert_eq!(all.len(), 3, "every manager, and no task: {all:?}");
+    assert!(all.contains(&BoxRef::new("demo", "demo-web-manager")));
     let m = crate::ui::psycho::bulk::model(&rt.state).expect("the bar");
     assert_eq!(m.count as usize, all.len());
 }
@@ -47,8 +62,8 @@ fn actions_lists_what_every_picked_box_allows_and_opens_one_sheet_for_them_all()
     press(&mut rt, "bulk-actions");
     rt.frame(rt.state.now + 0.1);
     let menu = rt.popup_menu().expect("the Actions… menu");
-    assert!(menu.find("archive").is_some(), "a stopped task and a failed one can both be archived");
-    assert!(menu.find("start").is_none(), "the failed task can't start, so Start isn't offered for both");
+    assert!(menu.find("archive").is_some(), "both managers can be archived");
+    assert!(menu.find("start").is_none(), "both are running, so Start isn't offered");
     assert!(menu.find("purge").is_none(), "neither is archived, so neither can be purged");
     rt.resolve_popup(Some("archive")).unwrap();
     rt.frame(rt.state.now + 0.1);
@@ -59,11 +74,8 @@ fn actions_lists_what_every_picked_box_allows_and_opens_one_sheet_for_them_all()
 
 #[test]
 fn the_box_menu_on_a_picked_row_names_the_selected_boxes() {
-    // The manager's row: at the top, so the bar at the foot never covers it.
-    let mut s = shell();
-    s.click_box_row(BoxRef::new("demo", "demo-manager"), Mods::default());
-    s.click_box_row(BoxRef::new("demo", "demo-api"), Mods { cmd: true, ..Mods::default() });
-    let mut rt = runtime(s);
+    // The first manager's row: at the top, so the bar at the foot never covers it.
+    let mut rt = runtime(picked());
     rt.frame(0.01);
     let (x, y) = rt.find("side-box-demo-demo-manager").expect("row");
     rt.secondary_down(x, y);
@@ -80,8 +92,8 @@ fn the_box_menu_on_a_picked_row_names_the_selected_boxes() {
 #[test]
 fn the_bar_is_keyed_by_what_it_shows() {
     let a = crate::ui::psycho::bulk::model(&picked()).unwrap().bind;
-    let mut s = picked();
-    s.click_box_row(BoxRef::new("demo", "demo-manager"), Mods { cmd: true, ..Mods::default() });
+    let mut s = three_managers();
+    s.click_box_row(BoxRef::new("demo", "demo-ui"), Mods { cmd: true, ..Mods::default() });
     let b = crate::ui::psycho::bulk::model(&s).unwrap().bind;
     assert_ne!(a, b);
     assert_eq!(a, crate::ui::psycho::bulk::model(&picked()).unwrap().bind);

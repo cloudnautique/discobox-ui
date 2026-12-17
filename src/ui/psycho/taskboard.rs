@@ -71,7 +71,7 @@ pub struct TaskboardModel {
     pub waiting: u32,
     pub groups: Vec<TaskGroup>,
     /// Folded at the foot of the page: restore, purge, and picking several to purge.
-    pub archived: super::shell::ArchivedSection,
+    pub archived: super::archived::ArchivedSection,
     /// More than one computer is known: *All computers*, or the one in scope, opens the switcher.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -92,11 +92,6 @@ pub struct TaskboardModel {
 /// The Tasks page is open, and no box over it.
 pub fn shown(s: &State) -> bool {
     s.taskboard_showing()
-}
-
-/// A request waits on this box (it asked, or a task it leads asked for it).
-fn waiting(s: &State, h: &Host, b: &Sandbox) -> bool {
-    s.approvals.host_items(h.id()).any(|n| n.sandbox() == b.id)
 }
 
 fn when(b: &Sandbox, now: f64) -> String {
@@ -150,16 +145,9 @@ fn next(s: &State, h: &Host, m: &Sandbox, now: f64) -> Option<String> {
     })
 }
 
-/// The archived boxes the page lists now. Ticks, *Select all* and *Purge* act on these only.
-pub fn listed_archived(s: &State) -> Vec<BoxRef> {
-    let v = s.view();
-    s.taskboard.board(&v, |h, b| waiting(s, h, b)).archived.iter().map(|(h, b)| BoxRef::new(h.id(), &b.id)).collect()
-}
-
 /// The Tasks page's model.
 pub fn model(s: &State, animate: bool) -> TaskboardModel {
-    let v = s.view();
-    let board = s.taskboard.board(&v, |h, b| waiting(s, h, b));
+    let board = s.taskboard_listing();
     let rows = boxes::Rows::new(s);
     let now = crate::features::usage::unix_now() as f64;
     let groups = board
@@ -180,7 +168,7 @@ pub fn model(s: &State, animate: bool) -> TaskboardModel {
         running: board.running as u32,
         waiting: board.waiting as u32,
         groups,
-        archived: super::shell::archived(&rows, s, board.archived, narrowed),
+        archived: super::archived::archived(&rows, s, board.archived, narrowed),
         computer: (s.hosts.len() > 1).then(|| {
             s.prefs
                 .scope
@@ -200,8 +188,8 @@ pub fn model(s: &State, animate: bool) -> TaskboardModel {
 }
 
 /// What a script may ask of the Tasks page (`Action::Taskboard`). Each names its box by key,
-/// which must still resolve. Restoring and purging one box, ticking one and folding Archived are
-/// the `boxes` area's.
+/// which must still resolve. Archived (folding it, restore, purge, ticks, *Select all* and *Purge
+/// N*) is the `boxes` area's, which acts on what this page lists (`State::listed_archived`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/taskboard.ts"))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
@@ -216,10 +204,6 @@ pub enum TaskboardAction {
     ComputerMenu {},
     /// *Clear filters*: the search, emptied.
     ClearFilters {},
-    /// Archived's *Select all*: every archived box the page lists.
-    PickAllArchived {},
-    /// Archived's *Purge N*: the ticked ones the page lists, through the confirmation sheet.
-    PurgePicked {},
 }
 
 pub fn apply(s: &mut State, action: TaskboardAction, tx: Option<&mut Tx>) {
@@ -242,10 +226,5 @@ pub fn apply(s: &mut State, action: TaskboardAction, tx: Option<&mut Tx>) {
             }
         }
         TaskboardAction::ClearFilters {} => s.taskboard.clear(),
-        TaskboardAction::PickAllArchived {} => {
-            let shown = listed_archived(s);
-            s.boxes.pick_all(shown);
-        }
-        TaskboardAction::PurgePicked {} => boxes::purge_listed(s, listed_archived),
     }
 }

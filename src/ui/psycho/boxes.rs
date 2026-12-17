@@ -3,7 +3,6 @@
 
 use super::bulk;
 use crate::app::{BoxRef, Host, State};
-use crate::features::sidebar::ActivityFilter;
 use crate::model::{IndicatorState, Lifecycle, Sandbox};
 use rune::Tx;
 use serde::{Deserialize, Serialize};
@@ -225,7 +224,8 @@ fn row(s: &State, h: &Host, b: &Sandbox, hue: Option<(&'static str, bool)>) -> B
     }
 }
 
-/// What a script may ask of the boxes and the sidebar's list of them (`Action::Boxes`). Each names
+/// What a script may ask of the boxes, the sidebar's managers and the Tasks page's Archived
+/// (`Action::Boxes`). Each names
 /// its box by key, which must still resolve.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/boxes.ts"))]
@@ -250,21 +250,8 @@ pub enum BoxesAction {
     },
     PickAllArchived {},
     PurgePicked {},
-    /// The filter and grouping menu beside the search field (Rust popup).
-    FilterMenu {},
-    /// A filter chip's ×: the tag it names, or the state filter with none.
-    RemoveFilter {
-        #[cfg_attr(test, ts(optional))]
-        tag: Option<String>,
-    },
-    /// Search, state and tags: every box again.
-    ClearFilters {},
-    /// *Show all computers*, when the one in scope has no match.
+    /// *Show all computers*, when the one in scope has no matching task.
     ShowAllComputers {},
-    /// Folds a group shut, or opens it.
-    ToggleGroup {
-        name: String,
-    },
     /// Picks every box the sidebar draws on one computer (the bulk bar's *Select All*).
     SelectAll {},
     /// Opens the bulk bar's *Actions…* menu; an item opens that action's confirmation sheet.
@@ -294,21 +281,7 @@ pub fn apply(s: &mut State, action: BoxesAction, tx: Option<&mut Tx>) {
         BoxesAction::PickArchived { key } => s.pick_archived(key.as_ref()),
         BoxesAction::PickAllArchived {} => s.pick_all_archived(),
         BoxesAction::PurgePicked {} => purge_picked(s),
-        BoxesAction::FilterMenu {} => {
-            if let Some(tx) = tx {
-                crate::ui::sidebar::filter_menu(s, "side-filter", tx);
-            }
-        }
-        BoxesAction::RemoveFilter { tag: None } => s.sidebar.set_filter(ActivityFilter::All),
-        // Only a tag that is on: a second press must not put it back.
-        BoxesAction::RemoveFilter { tag: Some(tag) } => {
-            if s.sidebar.tag_filters().contains(&tag) {
-                s.sidebar.toggle_tag_filter(&tag);
-            }
-        }
-        BoxesAction::ClearFilters {} => s.sidebar.clear_filters(),
         BoxesAction::ShowAllComputers {} => s.set_scope(None),
-        BoxesAction::ToggleGroup { name } => s.toggle_group(&name),
         BoxesAction::SelectAll {} => s.select_all_boxes(),
         BoxesAction::BulkMenu {} => bulk::menu(s, tx),
         BoxesAction::Start { key } => {
@@ -321,8 +294,8 @@ pub fn apply(s: &mut State, action: BoxesAction, tx: Option<&mut Tx>) {
     }
 }
 
-/// The ticked archived boxes the person can see: those on the computers in scope that the search
-/// and filters leave. The Purge link and the purge itself both start from these, so they never act
+/// The ticked archived boxes the person can see: those on the computers in scope that the Tasks
+/// page's search leaves. The Purge link and the purge itself both start from these, so they never act
 /// on a tick that is out of view.
 pub(crate) fn visible_picks(s: &State) -> Vec<BoxRef> {
     // Nothing ticked: nothing to list again.
@@ -355,17 +328,11 @@ pub(crate) fn next_purge(s: &State, picks: &[BoxRef]) -> Option<(String, Vec<Box
 /// something purgeable. It never does nothing silently: what can't go now, and what waits for the
 /// next round, is said in a notice, and stays ticked.
 pub(crate) fn purge_picked(s: &mut State) {
-    purge_listed(s, State::listed_archived);
-}
-
-/// [`purge_picked`], over the ticks among the archived boxes `listed` says a list shows now (the
-/// sidebar's, or the Tasks page's).
-pub(crate) fn purge_listed(s: &mut State, listed: impl Fn(&State) -> Vec<BoxRef>) {
     // Ticks of boxes no longer archived are forgotten; ticks of another computer than the one in
     // scope, or that a filter hides, are kept for when they show again, but never acted on here.
     let v = crate::view!(s);
     s.boxes.forget_unarchived(&v);
-    let picks = if s.boxes.picks().is_empty() { Vec::new() } else { s.boxes.visible_picks(&listed(s)) };
+    let picks = visible_picks(s);
     if picks.is_empty() {
         return;
     }

@@ -5,7 +5,6 @@ use crate::model::{Exec, ExecList, Lifecycle};
 use rune::TextEdit;
 use std::sync::Arc;
 
-mod box_filters;
 mod boxes;
 mod connect;
 mod creates;

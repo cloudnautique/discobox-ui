@@ -1,32 +1,24 @@
-//! `State`'s side of the sidebar feature (`features/sidebar`): what the views ask of it, with the
-//! computers and the selection lent to it read-only.
+//! `State`'s side of the sidebar feature (`features/sidebar`) and of the Tasks page's listing
+//! (`features/taskboard`): what the views ask of them, with the computers lent read-only.
 
 use super::{BoxRef, State};
-use crate::features::sidebar::{Listing, Sidebar};
-use crate::prefs::Grouping;
+use crate::features::sidebar::Listing;
 
 impl State {
-    /// The boxes the sidebar lists now: searched, filtered and grouped.
+    /// The managers the sidebar lists now.
     pub fn sidebar_listing(&self) -> Listing<'_> {
         self.sidebar.listing(&self.view())
     }
 
-    /// The archived boxes the sidebar lists now. Ticks and *Purge* act on these only.
+    /// The Tasks page's listing now: its groups, archived boxes and counts. A task waits on you
+    /// while a request it made, or one made for it, is pending.
+    pub fn taskboard_listing(&self) -> crate::features::taskboard::Board<'_> {
+        self.taskboard.board(&self.view(), |h, b| self.approvals.host_items(h.id()).any(|n| n.sandbox() == b.id))
+    }
+
+    /// The archived boxes the Tasks page lists now. Ticks, *Select all* and *Purge* act on these
+    /// only.
     pub fn listed_archived(&self) -> Vec<BoxRef> {
-        self.sidebar_listing().archived.iter().map(|(h, b)| BoxRef::new(h.id(), &b.id)).collect()
-    }
-
-    /// Groups the list; `tag_key` is the tag to group by, for `Grouping::Tag`.
-    pub fn set_grouping(&mut self, grouping: Grouping, tag_key: Option<String>) {
-        let mut cx = crate::cx!(self);
-        Sidebar::set_grouping(&mut cx, grouping, tag_key);
-        self.settle();
-    }
-
-    /// Folds a group of the list shut, or opens it again.
-    pub fn toggle_group(&mut self, name: &str) {
-        let mut cx = crate::cx!(self);
-        Sidebar::toggle_group(&mut cx, name);
-        self.settle();
+        self.taskboard_listing().archived.iter().map(|(h, b)| BoxRef::new(h.id(), &b.id)).collect()
     }
 }

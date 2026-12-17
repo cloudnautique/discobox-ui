@@ -1,12 +1,11 @@
-// The new shell's sidebar (nav B, docs/design/new-shell/SPEC.md §1): Home and Work on top; a tree of what
-// needs you (approvals as rows you review), your managers with the workers under each, and every
-// other box; then Setup as three icons at the bottom: Harnesses (with where harnesses stand),
-// Credentials and Settings. Selection, the box menu and approvals go through Rust (`ShellSidebarModel`
+// The new shell's sidebar (nav B, docs/design/new-shell/SPEC.md §1): Home and Work on top; what
+// needs you (approvals as rows you review) and your managers; then Tasks (every task, on its own
+// page since Act 6), Harnesses (with where harnesses stand), Credentials and Settings at the bottom. Selection, the box menu and approvals go through Rust (`ShellSidebarModel`
 // in src/ui/psycho/shell.rs).
 import { send } from "../send";
 import type { UiEvent } from "@rune/ui";
 import type { Child } from "@rune/ui";
-import type { BoxItem, BulkBar, ManagerRow, Need, ShellSidebarModel, TreeBox, UsageCard } from "../model";
+import type { BoxItem, BulkBar, Need, ShellSidebarModel, UsageCard } from "../model";
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { SelectionBar } from "../kit/cards";
@@ -15,8 +14,6 @@ import { Empty } from "../kit/empty";
 import { Hairline, NavRow, SectionHeader, SelectableRow } from "../kit/rows";
 import { Avatar } from "../kit/avatar";
 import { UsageAgentRow, UsageRestLine } from "../kit/usage";
-import { Find, Group, NoMatch } from "./find";
-import { Archived } from "../taskboard/archived";
 
 /** The line under a row's title: what needs doing, else where it is. */
 function sub(b: BoxItem, computer: boolean): string {
@@ -31,8 +28,8 @@ function Home(p: { selected: boolean }) {
   return <NavRow k="nav-home" icon="home" label="Home" selected={p.selected} onPress={() => send.shell({ op: "home" })} />;
 }
 
-/** One row of the trees. A manager has its avatar and a status line; a worker or a box has its
- * 7 px light, its name and the line under it. */
+/** A manager's row: its avatar, its name and a status line. (A box that isn't a manager, which
+ * a pool's computer may still list, has its 7 px light instead.) */
 function SidebarBox(p: { box: BoxItem; depth: number; animate: boolean; computer: boolean; k?: string }) {
   const b = p.box;
   const manager = b.avatar.kind === "manager";
@@ -53,58 +50,17 @@ function SidebarBox(p: { box: BoxItem; depth: number; animate: boolean; computer
 }
 
 /** A section whose header collapses it: a chevron, the title, and, collapsed, the count and a dot
- *  when something inside needs you. The header is a button, so the keyboard reaches it. `fixed`
- *  (while a search or filter narrows the list) keeps it open, with a plain header. */
-function Fold(p: { k: string; title: string; count: number; open: boolean; needs: boolean; fixed: boolean; action?: Child; children?: Child }) {
-  if (p.fixed) {
-    return (
-      <col gap={2} w="full">
-        <SectionHeader title={`${p.title} · ${p.count}`}>{p.action}</SectionHeader>
-        {p.children}
-      </col>
-    );
-  }
+ *  when something inside needs you. The header is a button, so the keyboard reaches it. */
+function Fold(p: { k: string; title: string; count: number; open: boolean; needs: boolean; action?: Child; children?: Child }) {
   const state = p.open ? "expanded" : "collapsed";
   const label = `${p.title}, ${p.count}, ${state}${!p.open && p.needs ? ", needs you" : ""}`;
   return (
     <col gap={2} w="full">
-      <SectionHeader title={p.open && p.k !== "boxes" ? p.title : `${p.title} · ${p.count}`}
+      <SectionHeader title={p.open ? p.title : `${p.title} · ${p.count}`}
         fold={{ k: `side-section-${p.k}`, label, open: p.open, needs: !p.open && p.needs, onPress: () => send.shell({ op: "foldSection", key: p.k }) }}>
         {p.action}
       </SectionHeader>
       {p.open && p.children}
-    </col>
-  );
-}
-
-/** A manager and its workers; the chevron on its row folds the workers away. */
-function ManagerGroup(p: { g: ManagerRow; fixed: boolean; animate: boolean; computer: boolean }) {
-  const g = p.g;
-  const k = `${g.item.key.host}/${g.item.key.box}`;
-  const n = g.workers.length;
-  const words = `${n} ${n === 1 ? "task" : "tasks"}`;
-  const toggle = () => send.shell({ op: "foldSection", key: `workers:${k}` });
-  return (
-    <col key={`side-manager-${g.item.key.host}-${g.item.key.box}`} gap={2} w="full">
-      <row w="full" align="center">
-        {n > 0 && !p.fixed
-          ? (
-            <row key={`side-workers-${k}`} w={16} h={28} center role="button"
-              label={`${g.item.name}: ${words}, ${g.workersOpen ? "expanded" : "collapsed"}`} cursor="pointer" focusable onPress={toggle}>
-              <icon size={10} color="text-tertiary">{g.workersOpen ? ("chevron-down" as const) : ("chevron-right" as const)}</icon>
-            </row>
-          )
-          : <box w={16} />}
-        <col grow={1} minW={0}><SidebarBox box={g.item} depth={0} animate={p.animate} computer={p.computer} /></col>
-      </row>
-      {g.workersOpen && g.workers.map((w: TreeBox) => <SidebarBox box={w.item} depth={Math.max(1, w.depth)} animate={p.animate} computer={p.computer} />)}
-      {!g.workersOpen && n > 0 && (
-        <row key={`side-workers-folded-${k}`} w="full" pl={40} pr={8} py={2} gap={6} align="center" role="button"
-          label={`${words}, collapsed${g.workersNeeds ? ", needs you" : ""}`} cursor="pointer" focusable onPress={toggle}>
-          <text {...T.caption}>{words}</text>
-          {g.workersNeeds && <Dot color="accent" size={6} />}
-        </row>
-      )}
     </col>
   );
 }
@@ -166,9 +122,6 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
   const ready = m.harness === "ready";
   const badge = m.harness === "none" ? "Set up" : undefined;
   const anyManager = m.managers.length > 0;
-  const narrowed = m.find.narrowed;
-  // On Managers, or on Boxes while groups stand in for it: that section stays, even with no match
-  // under it, so "+" is always there.
   const addManager = <Add k="side-manager-add" label="New manager" onPress={() => send.shell({ op: "newManager" })} />;
   return (
     <col key="shell-sidebar" w={m.width} h="full" fill="sidebar" px={10} pt={12} pb={10} gap={10}>
@@ -196,7 +149,6 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
         <Home selected={m.home} />
         <NavRow k="nav-work" icon="inbox" label="Work" selected={m.work} onPress={() => send.shell({ op: "work" })} />
       </col>
-      <Find f={m.find} />
       <col grow={1} minH={0} gap={4} scrollY>
         <col gap={2} w="full">
           <row px={8} pt={10} pb={2} gap={6} align="center">
@@ -209,37 +161,15 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
           {m.needs.length === 0 && m.needsUnreadable && <Empty variant="inline">Couldn’t read requests.</Empty>}
           {m.needs.map((n) => <NeedRow n={n} />)}
         </col>
-        {m.current !== undefined && (
-          <col key="side-current" gap={2} w="full">
-            <SectionHeader title="Current task" />
-            {/* One height for a manager's row and a box's: what is below stays put when it changes. */}
-            <col w="full" minH={45}>
-              <SidebarBox k="side-current-box" box={m.current} depth={0} animate={m.animate} computer={m.showComputer} />
-            </col>
-          </col>
-        )}
-        {!m.grouped && <Fold k="managers" fixed={narrowed} title="Managers" count={m.managers.length} open={m.managersOpen} needs={m.managersNeeds}
+        <Fold k="managers" title="Managers" count={m.managers.length} open={m.managersOpen} needs={m.managersNeeds}
           action={addManager}>
-          {m.loaded && !anyManager && !narrowed && (
+          {m.loaded && !anyManager && (
             <Empty variant="inline">{ready
               ? "A manager follows a factory repo and runs tasks for it. Ask your harness for one with +."
               : "A manager runs on a harness. Set one up first, then ask it for a manager with +."}</Empty>
           )}
-          {m.managers.map((g) => <ManagerGroup g={g} fixed={narrowed} animate={m.animate} computer={m.showComputer} />)}
-        </Fold>}
-        {(!narrowed || m.grouped || m.boxCount > 0) && <Fold k="boxes" fixed={narrowed} title="Tasks" count={m.boxCount} open={m.boxesOpen} needs={m.boxesNeeds}
-          action={m.grouped && addManager}>
-          {m.loaded && m.boxCount === 0 && !narrowed && <Empty variant="inline">Tasks you start yourself show up here.</Empty>}
-          {m.boxes.map((b: TreeBox) => <SidebarBox box={b.item} depth={b.depth} animate={m.animate} computer={m.showComputer} />)}
-          {m.groups.map((g) => (
-            <Group g={g} fixed={narrowed}>
-              {g.items.map((b) => <SidebarBox box={b} depth={0} animate={m.animate} computer={m.showComputer} />)}
-            </Group>
-          ))}
-        </Fold>}
-        {m.find.empty && <NoMatch f={m.find} />}
-        <Archived k="side" on="sidebar" a={m.archived} fixed={narrowed}
-          pickAll={() => send.boxes({ op: "pickAllArchived" })} purge={() => send.boxes({ op: "purgePicked" })} />
+          {m.managers.map((b) => <SidebarBox box={b} depth={0} animate={m.animate} computer={m.showComputer} />)}
+        </Fold>
       </col>
       {m.bulk !== undefined && <Bulk b={m.bulk} />}
       <Hairline />
