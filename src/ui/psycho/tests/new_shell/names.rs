@@ -67,18 +67,18 @@ fn rename_keeps_the_full_stored_name() {
     assert_eq!(item.name, "Triage 4 new issues");
 }
 
-/// The sidebar draws the name, not the stored name: a drawn line that differs from the row's
-/// name is its own label, so a stored name drawn would show here.
+/// The sidebar and the Tasks page draw the name, not the stored name: a drawn line that differs
+/// from the row's name is its own label, so a stored name drawn would show here.
 #[test]
-fn the_sidebar_draws_the_name_not_the_stored_one() {
-    let mut rt = Runtime::new(busy_names(), crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+fn the_sidebar_and_the_tasks_page_draw_the_name_not_the_stored_one() {
+    let mut s = busy_names();
+    s.open_taskboard();
+    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
     rt.frame(0.0);
     rt.frame(0.25);
     let all = rt.accessibility_json().to_string();
-    assert!(
-        all.contains("\"key\":\"side-box-demo-demo-worker-triage\",\"name\":\"Triage 4 new issues, Running\""),
-        "{all}"
-    );
+    assert!(all.contains("\"key\":\"side-box-demo-demo-manager\",\"name\":\"terraform-manager, Running\""), "{all}");
+    assert!(all.contains("Triage 4 new issues"), "the task's row on the page: {all}");
     for stored in ["Triage 4 new issues: Running tests", "\u{280B}", "terraform-manager: 3 monitors"] {
         assert!(!all.contains(stored), "{stored} is drawn");
     }

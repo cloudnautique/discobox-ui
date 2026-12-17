@@ -8,12 +8,6 @@ use rune::Mods;
 
 impl State {
     pub(super) fn selecting<R>(&mut self, f: impl FnOnce(&mut Selection, &mut Cx) -> R) -> R {
-        let pinned = self.sidebar.narrowed() && self.sidebar_listing().current.is_some();
-        if pinned {
-            self.sidebar.hold_pin();
-        } else {
-            self.sidebar.release_pin();
-        }
         let mut cx = crate::cx!(self, without_selection);
         let r = f(&mut self.selection, &mut cx);
         self.settle();
@@ -77,9 +71,7 @@ impl State {
     /// one computer at a time. That is the computer of the picks the bar was drawn for, else the
     /// active one, else the first shown.
     pub fn select_all_boxes(&mut self) {
-        // Without the pinned *Current box*: the search or filters left it out, and it may be
-        // archived (#103 review, t7).
-        let shown = self.sidebar_listing().matching();
+        let shown = self.shell_rows();
         let host = self
             .visible_box_selection()
             .first()
@@ -90,14 +82,13 @@ impl State {
         self.selecting(|s, cx| s.pick_all(cx, targets));
     }
 
-    /// The boxes of one computer the sidebar draws, top to bottom, for a ⇧-click range. Like
-    /// Select All, a range leaves out the pinned *Current box*.
+    /// The boxes of one computer the sidebar draws, top to bottom, for a ⇧-click range.
     fn box_rows_for(&self, host: &str) -> Vec<BoxRef> {
-        self.sidebar_listing().matching().into_iter().filter(|r| r.host == host).collect()
+        self.shell_rows().into_iter().filter(|r| r.host == host).collect()
     }
 
-    /// The boxes the sidebar draws right now, top to bottom: a collapsed section, a collapsed
-    /// manager or a filter hides rows, and a range or a bulk action must not reach them (cx:t69).
+    /// The managers the sidebar draws right now, top to bottom: a folded section hides its rows,
+    /// and a range or a bulk action must not reach them (cx:t69).
     pub(super) fn shell_rows(&self) -> Vec<BoxRef> {
         self.sidebar_listing().drawn()
     }

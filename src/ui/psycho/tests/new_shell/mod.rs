@@ -10,6 +10,14 @@ pub(super) fn shell() -> State {
     s
 }
 
+/// The demo with the Tasks page's boxes: two managers in the sidebar, demo-manager and
+/// demo-web-manager, and tasks under each.
+pub(super) fn tasks_shell() -> State {
+    let mut s = State::new(vec![crate::hosts::demo_with_tasks()], Prefs::default());
+    connect_demo(&mut s, 8);
+    s
+}
+
 fn harness_step() -> State {
     let mut s = shell();
     s.open_onboarding(crate::features::onboarding::Step::Harness);
@@ -281,7 +289,6 @@ mod approvals;
 mod approvals_bound;
 mod bulk;
 mod editor;
-mod find_tests;
 mod harnesses_tests;
 mod header;
 mod header_guard_tests;

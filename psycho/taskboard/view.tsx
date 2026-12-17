@@ -97,7 +97,7 @@ export function taskboard(_view: unknown, m: TaskboardModel) {
           {nothing && <Nothing m={m} />}
           {m.groups.map((g) => <Group g={g} m={m} />)}
           <Archived k="taskboard" on="canvas" a={m.archived} fixed={m.narrowed}
-            pickAll={() => send.taskboard({ op: "pickAllArchived" })} purge={() => send.taskboard({ op: "purgePicked" })} />
+            pickAll={() => send.boxes({ op: "pickAllArchived" })} purge={() => send.boxes({ op: "purgePicked" })} />
         </col>
       </col>
     </col>

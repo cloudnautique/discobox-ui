@@ -5,14 +5,13 @@ use super::*;
 use crate::features::boxes::LOOKUPS;
 use crate::features::managers::{DERIVED, ORDERED};
 use crate::features::sidebar::LISTED;
-use crate::prefs::Grouping;
 use crate::scenes::fixtures::multiply_boxes;
 use crate::ui::psycho::shell;
 
 /// How often a build did each thing.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Counts {
-    /// Listings (searched, filtered and grouped).
+    /// Listings of the managers.
     listed: usize,
     /// Manager trees.
     derived: usize,
@@ -37,7 +36,7 @@ fn counts(f: impl FnOnce()) -> Counts {
 }
 
 /// The demo, its boxes copied until it lists about `n`, with one box in twenty archived (never a
-/// manager) so the Archived section has rows too.
+/// manager).
 pub(super) fn demo_with(n: usize) -> State {
     let mut s = shell();
     multiply_boxes(&mut s, n);
@@ -53,10 +52,7 @@ pub(super) fn demo_with(n: usize) -> State {
 }
 
 fn rows(m: &shell::ShellSidebarModel) -> usize {
-    m.managers.iter().map(|m| 1 + m.workers.len()).sum::<usize>()
-        + m.boxes.len()
-        + m.groups.iter().map(|g| g.count as usize).sum::<usize>()
-        + m.archived.rows.len()
+    m.managers.len()
 }
 
 #[test]
@@ -65,43 +61,21 @@ fn one_sidebar_build_at_200_boxes_works_out_each_thing_once() {
     let mut model = None;
     let c = counts(|| model = Some(shell::model(&s, false)));
     let model = model.unwrap();
-    assert!(rows(&model) >= 190, "about 200 rows: {}", rows(&model));
-    assert!(!model.managers.is_empty() && !model.archived.rows.is_empty(), "managers and archived boxes too");
+    assert!(rows(&model) >= 10, "a manager row for each manager: {}", rows(&model));
     // The manager order is asked for only by a manager without a hue tag, as the demo's are.
     assert_eq!(c, Counts { listed: 1, derived: 1, ordered: 1, lookups: 0 });
 }
 
-/// Ticks in the Archived section and picks in the list ask only about the boxes ticked or
-/// picked, and still list once.
+/// Picks in the list ask only about the boxes picked.
 #[test]
-fn ticks_and_picks_ask_about_those_boxes_only() {
+fn picks_ask_about_those_boxes_only() {
     let mut s = demo_with(200);
-    let archived: Vec<BoxRef> =
-        s.sidebar_listing().archived.iter().take(3).map(|(h, b)| BoxRef::new(h.id(), &b.id)).collect();
-    assert_eq!(archived.len(), 3);
-    s.boxes.set_picks(archived.clone());
-    let c = counts(|| drop(shell::model(&s, false)));
-    assert_eq!((c.listed, c.derived, c.ordered), (1, 1, 1));
-    assert!(c.lookups <= archived.len(), "a lookup for each tick at most: {c:?}");
-
     let picked: Vec<BoxRef> = s.sidebar_listing().drawn().into_iter().take(4).collect();
     s.selection.set_picks(picked.clone());
     let c = counts(|| assert!(shell::model(&s, false).bulk.is_some()));
     // The bulk bar asks what the drawn picks allow, against a listing of its own.
-    assert_eq!((c.derived, c.ordered), (2, 1), "{c:?}");
-    assert!(c.lookups <= archived.len() + picked.len() * crate::features::boxes::Action::BULK.len(), "{c:?}");
-}
-
-/// Every grouping builds its rows the same way: one listing, and no lookups.
-#[test]
-fn every_grouping_lists_once() {
-    for grouping in [Grouping::Repository, Grouping::Harness, Grouping::State, Grouping::None, Grouping::Parent] {
-        let mut s = demo_with(200);
-        s.set_grouping(grouping, None);
-        let c = counts(|| drop(shell::model(&s, false)));
-        assert_eq!((c.listed, c.lookups), (1, 0), "{grouping:?}: {c:?}");
-        assert!(c.derived <= 1 && c.ordered <= 1, "{grouping:?}: {c:?}");
-    }
+    assert_eq!((c.listed, c.derived), (2, 2), "{c:?}");
+    assert!(c.lookups <= picked.len() * crate::features::boxes::Action::BULK.len(), "{c:?}");
 }
 
 /// How long a build of the sidebar's model takes at 50, 200 and 1,000 boxes. A measurement,
@@ -140,20 +114,9 @@ fn sidebar_model_dump() {
     for n in [0, 200] {
         let mut s = demo_with(n);
         out.push((format!("{n} plain"), shell::model(&s, false)));
-        let archived: Vec<BoxRef> =
-            s.sidebar_listing().archived.iter().take(2).map(|(h, b)| BoxRef::new(h.id(), &b.id)).collect();
-        s.boxes.set_picks(archived);
-        s.toggle_archived();
         let picked: Vec<BoxRef> = s.sidebar_listing().drawn().into_iter().take(3).collect();
         s.selection.set_picks(picked);
-        out.push((format!("{n} ticked"), shell::model(&s, true)));
-        for grouping in [Grouping::Repository, Grouping::Harness, Grouping::State, Grouping::None] {
-            s.set_grouping(grouping, None);
-            out.push((format!("{n} {grouping:?}"), shell::model(&s, false)));
-        }
-        s.set_grouping(Grouping::Parent, None);
-        s.sidebar.search_mut().replace_text("triage");
-        out.push((format!("{n} searched"), shell::model(&s, false)));
+        out.push((format!("{n} picked"), shell::model(&s, true)));
     }
     let text: Vec<String> =
         out.iter().map(|(name, m)| format!("== {name}\n{}", serde_json::to_string_pretty(m).unwrap())).collect();
