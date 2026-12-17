@@ -304,7 +304,7 @@ pub struct HomeModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answered: Option<AnsweredCard>,
-    /// Requests besides the card: *N more need you*.
+    /// Everything the Needs you page lists besides the card: *N more need you*.
     pub more: usize,
     pub managers: Vec<HomeManager>,
     /// Every folded row, newest first, the roll-up last.

@@ -14,6 +14,10 @@ pub struct ApprovalCount {
     pub title: String,
     /// Some request waits for an answer.
     pub waiting: bool,
+    /// Why the count is narrower than Needs you's, when it is: it counts requests only.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
 }
 
 /// *New shell*, or *Shells · N* once the box has some.
@@ -98,6 +102,7 @@ pub fn model(s: &State) -> StatusBarModel {
                 format!("Approvals ({count})")
             },
             waiting: count > 0,
+            help: approvals_help(count, s.needs_you_count()),
         },
         hint: s.leader.hint(&s.bindings),
         refresh_override: refresh_override.map(str::to_owned),
@@ -190,4 +195,14 @@ pub fn apply(s: &mut State, action: StatusBarAction) {
             }
         }
     }
+}
+
+/// *Approvals (N)* counts requests only, on purpose: it is the inbox of answers. When Needs you
+/// lists more (tasks that need you, the agent's proposal), the pill says why the two differ.
+fn approvals_help(requests: usize, needs_you: usize) -> Option<String> {
+    (needs_you > requests).then(|| {
+        let things = if needs_you == 1 { "1 thing".to_owned() } else { format!("{needs_you} things") };
+        let asks = if requests == 1 { "1 request".to_owned() } else { format!("{requests} requests") };
+        format!("{asks} to answer. Needs you lists {things}: it counts tasks that need you too.")
+    })
 }

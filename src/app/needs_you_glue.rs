@@ -59,9 +59,19 @@ impl State {
         needs_you::arrange(listed)
     }
 
-    /// The sidebar's count: every item the page lists.
+    /// The one count of what needs you, wherever it is shown (the sidebar, Home's briefing and
+    /// *N more need you*, the page): every item the page lists.
     pub fn needs_you_count(&self) -> usize {
         self.needs_you_groups().iter().map(|g| g.entries.len()).sum()
+    }
+
+    /// How many of those are requests (the agent's proposal among them), and how many are tasks
+    /// with a problem or waiting for input.
+    pub fn needs_you_parts(&self) -> (usize, usize) {
+        let groups = self.needs_you_groups();
+        let entries = groups.iter().flat_map(|g| &g.entries);
+        let tasks = entries.clone().filter(|e| e.key.kind == needs_you::BOX).count();
+        (entries.count() - tasks, tasks)
     }
 
     /// The Needs you page, on its first item.

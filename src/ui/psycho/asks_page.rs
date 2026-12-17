@@ -84,8 +84,11 @@ pub struct AsksModel {
     pub loaded: bool,
     /// A computer refused to list requests.
     pub unreadable: bool,
-    /// How many items wait, over every group.
+    /// How many items wait, over every group: the one count of what needs you.
     pub total: u32,
+    /// How many of them are requests; the rest are tasks. Said beside the total when it has both,
+    /// so it reads against *Approvals (N)*, which counts requests only.
+    pub requests: u32,
     pub groups: Vec<AskGroup>,
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -458,6 +461,7 @@ pub fn model(s: &State) -> AsksModel {
         loaded: !s.approvals.unread(),
         unreadable: s.approvals.error().is_some(),
         total: groups.iter().map(|g| g.rows.len() as u32).sum(),
+        requests: groups.iter().flat_map(|g| &g.rows).filter(|r| r.kind != BOX).count() as u32,
         groups,
         selected,
         denied: answered.as_deref() == Some("Request denied"),

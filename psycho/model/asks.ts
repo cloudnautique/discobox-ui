@@ -76,9 +76,14 @@ loaded: boolean,
  */
 unreadable: boolean, 
 /**
- * How many items wait, over every group.
+ * How many items wait, over every group: the one count of what needs you.
  */
-total: number, groups: Array<AskGroup>, selected?: Ask, 
+total: number, 
+/**
+ * How many of them are requests; the rest are tasks. Said beside the total when it has both,
+ * so it reads against *Approvals (N)*, which counts requests only.
+ */
+requests: number, groups: Array<AskGroup>, selected?: Ask, 
 /**
  * The selected request is no longer waiting: *Request approved* when this window answered it,
  * else *This request has already been answered.* The page stays on it until *Next request*.

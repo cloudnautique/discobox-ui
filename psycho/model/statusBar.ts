@@ -9,7 +9,11 @@ title: string,
 /**
  * Some request waits for an answer.
  */
-waiting: boolean, };
+waiting: boolean, 
+/**
+ * Why the count is narrower than Needs you's, when it is: it counts requests only.
+ */
+help?: string, };
 
 /**
  * The active computer, while it isn't connected.

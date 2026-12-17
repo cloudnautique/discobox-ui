@@ -36,7 +36,7 @@ fn requests_now(s: &mut State, items: Vec<Item>) {
 #[test]
 fn scene_needs_you_page() {
     let a11y = scene(page());
-    says(&a11y, &["Needs you", "things are waiting. The longest wait comes first."]);
+    says(&a11y, &["Needs you", "things are waiting: 4 requests and 1 task. The longest wait comes first."]);
     says(&a11y, &["terraform-manager", "web-manager", "Tasks without a manager", "Open chat"]);
     says(&a11y, &["Reproduce #409 wants to push a branch", "Framework bump wants to trust registry.acme.dev:443"]);
     says(&a11y, &["Investigate integration tests has a problem"]);
@@ -285,4 +285,29 @@ fn a_denial_is_drawn_without_a_tick() {
     rt.invalidate();
     rt.frame(5.0);
     never_says(&rt.a11y_json(), &["✓"]);
+}
+
+/// One count of what needs you: the sidebar, Home's briefing and *N more need you*, and the page
+/// say the same number. *Approvals (N)* counts requests only, on purpose, and says so when Needs
+/// you lists more; the page says how its total splits.
+#[test]
+fn needs_you_is_one_count_and_the_narrower_one_says_why() {
+    let s = page();
+    let total = s.needs_you_count();
+    let (requests, tasks) = s.needs_you_parts();
+    assert!(requests > 0 && tasks > 0, "{requests} requests and {tasks} tasks");
+    assert_eq!(shell::model(&s, false).needs_count as usize, total);
+    assert_eq!(model(&s).total as usize, total);
+    assert_eq!(model(&s).requests as usize, requests);
+    let home = crate::ui::psycho::home::model(&s, 1200.0, false);
+    let briefing: String = home.briefing.iter().map(|r| r.text.as_str()).collect();
+    assert!(briefing.contains(&format!("{total} things are waiting on you.")), "{briefing}");
+    assert!(home.card.is_some());
+    assert_eq!(home.more, total - 1, "the card and the rest of the page");
+    let bar = crate::ui::psycho::statusbar::model(&s).approvals;
+    assert_eq!(bar.title, format!("Approvals ({})", s.approvals.count()));
+    let help = bar.help.expect("the narrower count says why");
+    assert!(help.contains(&format!("Needs you lists {total} things")), "{help}");
+    let a11y = scene(s);
+    says(&a11y, &[&format!("{total} things are waiting: {requests} requests and {tasks} task")]);
 }
