@@ -48,8 +48,12 @@ call's duration.
 ## Scrubbing
 
 - Ids are replaced with stable fakes per file: `box-N`, `exec-N`, `evt-N`, `harness-N`, `tool-N`, `task-N`,
-  and `id-N` for every UUID (session, turn, prompt, message ids).
-- Every ISO timestamp is rebased so that `2000-01-01T00:00:00Z` is the first time in the file. Fractional
+  and `id-N` for every UUID (session, turn, prompt, message ids). Claude Code's background task id is
+  `task-N` everywhere it appears: `backgroundTaskId`, `background_tasks[].id`, and `tasks/<id>.output` inside
+  paths and prompts.
+- Every ISO timestamp is rebased so that `2000-01-01T00:00:00Z` is the file's first hook or step. Earlier
+  times can appear: a screen's `outputAt` from before the first step, and `until.after` values that predate
+  the box. Fractional
   digits are kept, so `resumeAfter` keeps its nanosecond form. Clock times on screens read `00:00`.
 - Home paths are `/home/user`.
 - The Codex background memory agent's prompt, tool input and output, and replies are replaced with
