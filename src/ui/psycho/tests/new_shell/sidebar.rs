@@ -187,11 +187,11 @@ fn sidebar_sections_collapse_and_are_remembered() {
     let mut s = shell();
     let a11y = scene(open_box("demo-ui"));
     says(&a11y, &["Review API pagination", "Triage 4 new issues"]);
-    apply(&mut s, Action::ToggleSidebar { key: "boxes".into() }, None);
+    apply(&mut s, Action::Shell { action: ShellAction::FoldSection { key: "boxes".into() } }, None);
     assert!(s.prefs.sidebar_collapsed.contains(&"boxes".to_owned()), "kept in prefs");
     let a11y = scene({
         let mut s = open_box("demo-ui");
-        apply(&mut s, Action::ToggleSidebar { key: "boxes".into() }, None);
+        apply(&mut s, Action::Shell { action: ShellAction::FoldSection { key: "boxes".into() } }, None);
         s
     });
     never_says(&a11y, &["Review API pagination"]);
@@ -201,20 +201,24 @@ fn sidebar_sections_collapse_and_are_remembered() {
     // Managers collapse on their own, and the workers of one manager apart from the rest.
     let a11y = scene({
         let mut s = open_box("demo-ui");
-        apply(&mut s, Action::ToggleSidebar { key: "managers".into() }, None);
+        apply(&mut s, Action::Shell { action: ShellAction::FoldSection { key: "managers".into() } }, None);
         s
     });
     never_says(&a11y, &["terraform-manager", "Triage 4 new issues"]);
     says(&a11y, &["Managers, 1, collapsed", "Review API pagination"]);
     let a11y = scene({
         let mut s = open_box("demo-ui");
-        apply(&mut s, Action::ToggleSidebar { key: "workers:demo/demo-manager".into() }, None);
+        apply(
+            &mut s,
+            Action::Shell { action: ShellAction::FoldSection { key: "workers:demo/demo-manager".into() } },
+            None,
+        );
         s
     });
     says(&a11y, &["terraform-manager", "Review API pagination", "2 tasks, collapsed"]);
     never_says(&a11y, &["Triage 4 new issues"]);
     // Expanding again forgets it.
-    apply(&mut s, Action::ToggleSidebar { key: "boxes".into() }, None);
+    apply(&mut s, Action::Shell { action: ShellAction::FoldSection { key: "boxes".into() } }, None);
     assert!(s.prefs.sidebar_collapsed.is_empty());
     // Archived is remembered too.
     assert!(!s.prefs.shell_archived_open);
@@ -243,7 +247,7 @@ fn pool_resources_has_entry_points_in_the_new_shell() {
     let mut rt = runtime(home_ready());
     press(&mut rt, "home-pool-demo");
     assert!(rt.state.pool_resources.is_some(), "the sheet opened");
-    apply(&mut s, Action::OpenPoolResources { host: "demo".into() }, None);
+    apply(&mut s, Action::Pool { action: PoolAction::Open { host: "demo".into() } }, None);
     assert!(s.pool_resources.is_some(), "the sheet opened");
     // One computer: the brand row offers it directly; the menu lists it; so does View.
     let s = shell();
@@ -265,7 +269,7 @@ fn what_the_sidebar_shows_is_what_its_memo_is_keyed_by() {
     let mut s = shell();
     let before = key(&s);
     assert_eq!(before, key(&s), "unchanged inputs, unchanged key");
-    apply(&mut s, Action::ToggleSidebar { key: "boxes".into() }, None);
+    apply(&mut s, Action::Shell { action: ShellAction::FoldSection { key: "boxes".into() } }, None);
     let collapsed = key(&s);
     assert_ne!(before, collapsed, "a collapsed section");
     apply(&mut s, Action::Boxes { action: BoxesAction::ToggleArchived {} }, None);

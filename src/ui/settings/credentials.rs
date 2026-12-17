@@ -9,8 +9,7 @@ use rune::{El, ScrollSpec, el, row};
 /// footer's buttons in Rust.
 pub(super) fn modal(w: &Settings, e: &Editor, p: &Palette) -> El {
     let model = crate::ui::psycho::settings::credential_sheet(e);
-    let body =
-        crate::ui::psycho::with_slots(fields(e, p), || w.psycho.render_in::<Settings, _>("settingsSheet", &model, p));
+    let body = crate::ui::psycho::with_slots(fields(e, p), || w.psycho.render("settingsSheet", &model, p));
     let content = widgets::confirmation(
         title(e.mode),
         &icons::KEY,

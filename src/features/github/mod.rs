@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 /// What a person can do to the GitHub choice (from the views).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum GithubAction {
     /// Pick `none`, `paste`, or a listed secret's id.
     Choose { choice: String },

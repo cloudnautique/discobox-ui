@@ -3,80 +3,222 @@
 use super::build::reads_paused;
 use super::*;
 
-/// Runs a `settings` action in the Settings window.
-pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
+/// What a script may ask of the Settings pages with no area of their own (`SettingsAction::Page`):
+/// the tab bar, Appearance, Notifications and Diagnostics.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum PageAction {
+    Tab {
+        tab: crate::settings::Tab,
+    },
+    SetTheme {
+        theme: Theme,
+    },
+    SetPref {
+        pref: Pref,
+        on: bool,
+    },
+    /// *When inspector is collapsed*: the services rail, or nothing (a Rust popup).
+    CompactRailMenu {},
+    TestNotification {},
+    RestoreNormalRefresh {},
+    CopyDiagnostics {},
+    /// *Reveal diagnostics log*.
+    RevealDiagnosticsLog {},
+}
+
+pub fn apply_page(w: &mut Settings, action: PageAction, tx: Option<&mut Tx>) {
     match action {
-        Action::SetSettingsTab { tab } => w.set_tab(tab),
-        Action::IdentityConnect { .. }
-        | Action::IdentityReconnect { .. }
-        | Action::IdentityOpenDevice {}
-        | Action::IdentityApprove {}
-        | Action::IdentityCancel {}
-        | Action::IdentityAddToken {}
-        | Action::IdentitySaveToken {}
-        | Action::IdentityBreak {}
-        | Action::IdentityAddApp {}
-        | Action::IdentityUseExisting {}
-        | Action::IdentityAddExisting {}
-        | Action::IdentityToggleExistingOrg {}
-        | Action::IdentityCloseCard {}
-        | Action::IdentityTogglePublic {}
-        | Action::IdentityToggleAdmin {}
-        | Action::IdentityContinueApp { .. }
-        | Action::IdentityRemoveApp { .. }
-        | Action::IdentitySetUpAgain { .. }
-        | Action::IdentityCheckAgain { .. }
-        | Action::IdentityConnectWith { .. }
-        | Action::IdentityAppStep {}
-        | Action::IdentityAppReset {}
-        | Action::IdentityOpenSettings {}
-        | Action::IdentityOpenInstall {}
-        | Action::IdentityRemove { .. } => crate::ui::psycho::github::apply(w, action),
-        Action::SetTheme { theme } => w.patch(move |p| p.app_appearance = theme.into()),
-        Action::SetPref { pref, on } => set(w, pref, on),
-        Action::TestNotification {} => w.test_notification(),
-        Action::RestoreNormalRefresh {} => w.restore_normal_refresh(),
-        Action::CompactRailMenu {} => {
+        PageAction::Tab { tab } => w.set_tab(tab),
+        PageAction::SetTheme { theme } => w.patch(move |p| p.app_appearance = theme.into()),
+        PageAction::SetPref { pref, on } => set(w, pref, on),
+        PageAction::TestNotification {} => w.test_notification(),
+        PageAction::RestoreNormalRefresh {} => w.restore_normal_refresh(),
+        PageAction::CompactRailMenu {} => {
             if let Some(tx) = tx {
                 compact_rail_menu(w.prefs.inspector_compact_rail, tx);
             }
         }
+        PageAction::CopyDiagnostics {} => {
+            if let Some(tx) = tx {
+                tx.copy(crate::settings::diagnostics_text(w));
+            }
+        }
+        PageAction::RevealDiagnosticsLog {} => crate::diag::reveal(),
+    }
+}
+
+/// What a script may ask of Keybindings (`SettingsAction::Keybindings`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum KeybindingsAction {
+    Save {},
+    Restore {},
+    /// Opens the leader key menu.
+    LeaderMenu {},
+}
+
+pub fn apply_keybindings(w: &mut Settings, action: KeybindingsAction, tx: Option<&mut Tx>) {
+    match action {
         // `save_keybindings` refuses drafts that are invalid or unchanged.
-        Action::SaveKeybindings {} => w.save_keybindings(),
-        Action::RestoreKeybindings {} => w.restore_default_keybindings(),
-        Action::SelectConnection { id } if w.hosts.iter().any(|h| h.id == id) => w.selected = Some(id),
-        Action::AddConnection {} => w.edit(None),
-        Action::EditConnection {} => {
+        KeybindingsAction::Save {} => w.save_keybindings(),
+        KeybindingsAction::Restore {} => w.restore_default_keybindings(),
+        KeybindingsAction::LeaderMenu {} => {
+            if let Some(tx) = tx {
+                leader_menu(w.leader, tx);
+            }
+        }
+    }
+}
+
+/// What a script may ask of Connections and the connection editor (`SettingsAction::Connections`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum ConnectionsAction {
+    /// Selects a computer, by id.
+    Select {
+        id: String,
+    },
+    Add {},
+    /// Opens the editor for the selected saved connection.
+    Edit {},
+    /// Asks to remove the selected saved connection (the Rust confirmation).
+    Remove {},
+    /// Show Boxes, Connect or Retry now, whichever the computer offers.
+    Connect {
+        id: String,
+    },
+    Disconnect {
+        id: String,
+    },
+    // The editor sheet.
+    KindMenu {},
+    ToggleEnrollment {},
+    ToggleAdvanced {},
+    SetDirectOnly {
+        on: bool,
+    },
+    ShowPeerId {},
+    CopyPeerId {},
+    CopyEnrollment {},
+}
+
+pub fn apply_connections(w: &mut Settings, action: ConnectionsAction, tx: Option<&mut Tx>) {
+    match action {
+        ConnectionsAction::Select { id } => {
+            if w.hosts.iter().any(|h| h.id == id) {
+                w.selected = Some(id);
+            }
+        }
+        ConnectionsAction::Add {} => w.edit(None),
+        ConnectionsAction::Edit {} => {
             if let Some(i) = w.selected_row().and_then(|h| h.saved) {
                 w.edit(Some(i));
             }
         }
         // Opens the "Remove saved computer?" confirmation; nothing is removed until it's confirmed.
-        Action::RemoveConnection {} => {
+        ConnectionsAction::Remove {} => {
             if let Some(i) = w.selected_row().and_then(|h| h.saved) {
                 w.removing = Some(i);
             }
         }
-        Action::ConnectComputer { id } => {
+        ConnectionsAction::Connect { id } => {
             let action = w.hosts.iter().find(|h| h.id == id).map(|h| h.connection_action());
             if let Some((action, true)) = action {
                 w.connect(&id, action);
             }
         }
-        Action::DisconnectComputer { id } => {
+        ConnectionsAction::Disconnect { id } => {
             if w.hosts.iter().any(|h| h.id == id && h.live) {
                 w.disconnect(&id);
             }
         }
-        Action::CatalogComputerMenu {} => {
+        ConnectionsAction::KindMenu {} => {
+            if let (Some(e), Some(tx)) = (&w.editor, tx) {
+                kind_menu(e.kind, tx);
+            }
+        }
+        ConnectionsAction::ToggleEnrollment {} => {
+            if let Some(e) = &mut w.editor {
+                e.enrollment = !e.enrollment;
+            }
+        }
+        ConnectionsAction::ToggleAdvanced {} => {
+            if let Some(e) = &mut w.editor {
+                e.advanced = !e.advanced;
+            }
+        }
+        ConnectionsAction::SetDirectOnly { on } => {
+            if let Some(e) = &mut w.editor {
+                e.direct_only = on;
+            }
+        }
+        ConnectionsAction::ShowPeerId {} => {
+            if w.editor.as_ref().is_some_and(|e| !e.loading_identity) {
+                w.load_identity();
+            }
+        }
+        // These copy only what the editor shows: the peer ID once loaded, and its enrollment command.
+        ConnectionsAction::CopyPeerId {} => {
+            if let (Some(peer), Some(tx)) = (shown_peer(w), tx) {
+                tx.copy(peer);
+            }
+        }
+        ConnectionsAction::CopyEnrollment {} => {
+            if let (Some(peer), Some(tx)) = (shown_peer(w), tx) {
+                tx.copy(crate::settings::enrollment_command(&peer, &w.resolved_name()));
+            }
+        }
+    }
+}
+
+fn shown_peer(w: &Settings) -> Option<String> {
+    w.editor.as_ref().and_then(|e| e.peer_id.clone())
+}
+
+/// What a script may ask of Harnesses, Credentials and the credential sheet
+/// (`SettingsAction::Catalog`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum CatalogAction {
+    ComputerMenu {},
+    MakeDefaultHarness {
+        id: String,
+    },
+    /// Opens the harness window for a harness on the selected computer.
+    ManageHarness {
+        id: String,
+    },
+    /// Opens the credential sheet in a mode; nothing is deleted or rotated until it's confirmed.
+    OpenCredential {
+        id: String,
+        mode: CredentialMode,
+    },
+    Refresh {},
+    // The credential sheet.
+    EditRoutes {},
+    ToggleExpiry {},
+}
+
+pub fn apply_catalog(w: &mut Settings, action: CatalogAction, tx: Option<&mut Tx>) {
+    match action {
+        CatalogAction::ComputerMenu {} => {
             if let Some(tx) = tx {
                 catalog_computer_menu(w, tx);
             }
         }
         // `make_default_harness` refuses a harness that is already the default, unknown, or
         // needs setup, and the request waits while the catalog is busy.
-        Action::MakeDefaultHarness { id } if !w.catalog.busy => w.make_default_harness(id),
-        Action::ManageHarness { id } => {
+        CatalogAction::MakeDefaultHarness { id } => {
+            if !w.catalog.busy {
+                w.make_default_harness(id);
+            }
+        }
+        CatalogAction::ManageHarness { id } => {
             let name = match &w.catalog.data {
                 crate::settings_catalog::Catalog::Harnesses { rows, .. } => {
                     rows.iter().find(|h| h.id == id).map(|h| h.name.clone())
@@ -88,7 +230,10 @@ pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
             }
         }
         // Opens the credential sheet; deleting and rotating are confirmed there.
-        Action::OpenCredential { id, mode } if !w.catalog.busy => {
+        CatalogAction::OpenCredential { id, mode } => {
+            if w.catalog.busy {
+                return;
+            }
             let found = match &w.catalog.data {
                 crate::settings_catalog::Catalog::Credentials(rows) => {
                     rows.iter().find(|c| c.id == id).map(|c| (c.name.clone(), c.kind == "token"))
@@ -106,77 +251,24 @@ pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
                 w.open_credential(id, name, mode);
             }
         }
-        Action::RefreshCatalog {} if !w.catalog.busy => w.refresh_catalog(),
-        Action::KindMenu {} => {
-            if let (Some(e), Some(tx)) = (&w.editor, tx) {
-                kind_menu(e.kind, tx);
-            }
-        }
-        Action::ToggleEnrollment {} => {
-            if let Some(e) = &mut w.editor {
-                e.enrollment = !e.enrollment;
-            }
-        }
-        Action::ToggleAdvanced {} => {
-            if let Some(e) = &mut w.editor {
-                e.advanced = !e.advanced;
-            }
-        }
-        Action::SetDirectOnly { on } => {
-            if let Some(e) = &mut w.editor {
-                e.direct_only = on;
-            }
-        }
-        Action::ShowPeerId {} => {
-            if w.editor.as_ref().is_some_and(|e| !e.loading_identity) {
-                w.load_identity();
-            }
-        }
-        // Copies only what the editor shows: the peer ID once loaded, and its enrollment command.
-        Action::CopyDiagnostics {} => {
-            if let Some(tx) = tx {
-                tx.copy(crate::settings::diagnostics_text(w));
-            }
-        }
-        Action::RevealDiagnosticsLog {} => crate::diag::reveal(),
-        Action::CopyPeerId {} | Action::CopyEnrollment {} => {
-            let peer = w.editor.as_ref().and_then(|e| e.peer_id.clone());
-            if let (Some(peer), Some(tx)) = (peer, tx) {
-                let text = if action == (Action::CopyPeerId {}) {
-                    peer
-                } else {
-                    crate::settings::enrollment_command(&peer, &w.resolved_name())
-                };
-                tx.copy(text);
+        CatalogAction::Refresh {} => {
+            if !w.catalog.busy {
+                w.refresh_catalog();
             }
         }
         // `edit_credential_routes` also refuses routes it can't edit, and a busy sheet.
-        Action::EditCredentialRoutes {} => {
+        CatalogAction::EditRoutes {} => {
             if w.credentials.editor.as_ref().is_some_and(|e| e.mode == crate::credentials::Mode::Details) {
                 w.edit_credential_routes();
             }
         }
-        Action::ToggleHarnessSection { .. }
-        | Action::ToggleHarnessManagerDefault {}
-        | Action::MakeHarnessDefault {}
-        | Action::HarnessSourceMenu {}
-        | Action::OpenHarnessSource {}
-        | Action::ReviewHarness {}
-        | Action::NewBoxForHarness {}
-        | Action::ToggleHarnessReviewed {} => crate::ui::psycho::harness::apply(w, action, tx),
-        Action::ToggleCredentialExpiry {} => {
+        CatalogAction::ToggleExpiry {} => {
             if let Some(e) =
                 w.credentials.editor.as_mut().filter(|e| e.mode == crate::credentials::Mode::Rotate && !e.busy)
             {
                 e.expires = !e.expires;
             }
         }
-        Action::LeaderMenu {} => {
-            if let Some(tx) = tx {
-                leader_menu(w.leader, tx);
-            }
-        }
-        _ => {}
     }
 }
 

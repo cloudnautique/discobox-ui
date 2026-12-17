@@ -3,7 +3,7 @@
 // blocks Create (src/ui/psycho/new_box.rs), the modal frame, the text fields and the Create button
 // (the sheet's default button); the script places those by name (`slot`). The five menus are Rust
 // popups that `newBoxMenu` opens. Copy is verbatim from the Rust view this replaced.
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { Child, IconName } from "@rune/ui";
 import type { NewBoxModel, NewBoxPicker } from "../model";
 import { CALLOUT_MEDIUM, CAPTION, Caption, Label } from "../kit/text";
@@ -18,7 +18,7 @@ const CACHE_NOTE =
 function Picker(p: { name: string; picker: NewBoxPicker; title: string; disabled: boolean }) {
   return (
     <Button variant="menu" key={p.name} title={p.title} disabled={p.disabled} opacity={p.disabled ? 0.5 : 1}
-      onPress={() => dispatch({ type: "newBoxMenu", picker: p.picker })} />
+      onPress={() => send.newBox({ op: "menu", picker: p.picker })} />
   );
 }
 
@@ -101,7 +101,7 @@ function SecretCard({ id, creating }: { id: number; creating: boolean }) {
         <Label variant="caption">Task secret</Label>
         <box grow={1} />
         <Button key={`new-box-remove-secret-${id}`} title="Remove secret" disabled={creating}
-          onPress={() => dispatch({ type: "removeNewBoxSecret", id })} />
+          onPress={() => send.newBox({ op: "removeSecret", id })} />
       </row>
       <col gap={4}><Label variant="caption">Environment variable</Label><slot name={`environment-${id}`} /></col>
       <col gap={4}><Label variant="caption">Allowed host</Label><slot name={`host-${id}`} /></col>
@@ -117,7 +117,7 @@ function Secrets({ m }: { m: NewBoxModel }) {
     <col gap={10} pad={12} radius={8} fill="chrome" border="border" borderWidth={1}>
       <row align="center" gap={8}>
         <Button key="new-box-secrets" title="Task secrets" disabled={m.creating}
-          onPress={() => dispatch({ type: "toggleNewBoxSecrets" })} />
+          onPress={() => send.newBox({ op: "toggleSecrets" })} />
         <box grow={1} />
         <Caption text={count} />
       </row>
@@ -127,7 +127,7 @@ function Secrets({ m }: { m: NewBoxModel }) {
         s.canAdd && (
           <row>
             <Button key="new-box-add-secret" title={s.ids.length === 0 ? "Add secret" : "Add another secret"}
-              disabled={m.creating} onPress={() => dispatch({ type: "addNewBoxSecret" })} />
+              disabled={m.creating} onPress={() => send.newBox({ op: "addSecret" })} />
           </row>
         ),
         <Caption text={"Use ${VARIABLE} in your MCP headers. Discobox supplies a placeholder and inserts the token for requests to its destination host. Older servers may ask you to approve its first use."} />,
@@ -145,7 +145,7 @@ function Resources({ m }: { m: NewBoxModel }) {
         {r.messages.length === 0 ? <Caption text={r.title} /> : <Warning>{r.title}</Warning>}
         <box grow={1} />
         <Button key="new-box-resources" title={r.open ? "Hide Details" : "Details"} disabled={m.creating}
-          onPress={() => dispatch({ type: "toggleNewBoxResources" })} />
+          onPress={() => send.newBox({ op: "toggleResources" })} />
       </row>
       {r.messages.map((message) => <Warning>{message}</Warning>)}
       {r.poolError !== undefined && <Caption text={r.poolError} />}
@@ -154,7 +154,7 @@ function Resources({ m }: { m: NewBoxModel }) {
           <Caption text={`Memory available ${r.readings.memory} · CPU ${r.readings.cpu} of ${r.readings.cpuCapacity}`} />,
         <Caption text={CACHE_NOTE} />,
         <Button key="new-box-manage-resources" title="Manage Resources…" disabled={r.manageDisabled}
-          onPress={() => dispatch({ type: "manageNewBoxResources" })} />,
+          onPress={() => send.newBox({ op: "manageResources" })} />,
       ]}
     </col>
   );
@@ -206,7 +206,7 @@ export function newBox(_view: unknown, m: NewBoxModel) {
           : <Caption text={m.status.reason} />)}
         <row align="center" gap={12}>
           <Button key="new-box-cancel" title="Cancel" disabled={m.creating}
-            onPress={() => dispatch({ type: "closeNewBox" })} />
+            onPress={() => send.newBox({ op: "close" })} />
           <box grow={1} />
           <slot name="create" />
         </row>

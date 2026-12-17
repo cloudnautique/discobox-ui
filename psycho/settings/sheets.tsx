@@ -1,6 +1,6 @@
 // The words and controls of the Settings window's sheets. Their frames and footers (with the
 // default button) stay Rust (src/ui/settings.rs), so nothing irreversible runs from here.
-import { dispatch } from "@app";
+import { sendSettings } from "../send";
 import type { Child } from "@rune/ui";
 import type { EditorModel, SettingsSheet } from "../model";
 import { Disclosure, Line } from "../kit/form";
@@ -20,15 +20,15 @@ function Enrollment({ e }: { e: EditorModel }) {
       {e.peerId === undefined ? (
         <row>
           <Button key="show-peer-id" title="Show My Peer ID" disabled={e.loadingIdentity}
-            {...(e.loadingIdentity ? { opacity: 0.45 } : {})} onPress={() => dispatch({ type: "showPeerId" })} />
+            {...(e.loadingIdentity ? { opacity: 0.45 } : {})} onPress={() => sendSettings.connections({ op: "showPeerId" })} />
         </row>
       ) : (
         [
           <text {...MONO_CAPTION} selectable>{e.peerId}</text>,
           <row gap={8}>
-            <Button key="copy-peer-id" title="Copy Peer ID" onPress={() => dispatch({ type: "copyPeerId" })} />
+            <Button key="copy-peer-id" title="Copy Peer ID" onPress={() => sendSettings.connections({ op: "copyPeerId" })} />
             <Button key="copy-enrollment" title="Copy Enrollment Command"
-              onPress={() => dispatch({ type: "copyEnrollment" })} />
+              onPress={() => sendSettings.connections({ op: "copyEnrollment" })} />
           </row>,
         ]
       )}
@@ -43,7 +43,7 @@ function Advanced({ e }: { e: EditorModel }) {
         <row w="full" align="center">
           <text size={13} color="text" noWrap grow={1}>Direct connections only</text>
           <switch name="direct-only" label="Direct connections only" on={e.directOnly}
-            onToggle={() => dispatch({ type: "setDirectOnly", on: !e.directOnly })} />
+            onToggle={() => sendSettings.connections({ op: "setDirectOnly", on: !e.directOnly })} />
         </row>,
         <Caption fullWidth text="Requires an ?addr=IP:port hint. Relays and discovery are disabled." />,
         <row w="full" gap={10} align="center" opacity={e.directOnly ? 0.45 : 1}>
@@ -62,7 +62,7 @@ function editor(e: EditorModel) {
   const rows: Child[] = [
     <Line label="Name" control={<slot name="connection-name" />} />,
     <Line label="Connect to"
-      control={<Button variant="menu" key="connection-kind" title={e.kindTitle} onPress={() => dispatch({ type: "kindMenu" })} />} />,
+      control={<Button variant="menu" key="connection-kind" title={e.kindTitle} onPress={() => sendSettings.connections({ op: "kindMenu" })} />} />,
     <col px={12} py={9} gap={6}>
       <text size={13} color="text" noWrap>{addressLabel}</text>
       <slot name="connection-address" />
@@ -71,11 +71,11 @@ function editor(e: EditorModel) {
   if (e.kind === "remote") {
     rows.push(<Note variant="form">{"Paste the Discobox address shared by the other computer."}</Note>);
     rows.push(<Disclosure name="enrollment" title="Authorize this computer" open={e.enrollment}
-      onPress={() => dispatch({ type: "toggleEnrollment" })} />);
+      onPress={() => sendSettings.connections({ op: "toggleEnrollment" })} />);
     if (e.enrollment) rows.push(<Enrollment e={e} />);
   }
   rows.push(<Disclosure name="advanced" title="Advanced" open={e.advanced}
-    onPress={() => dispatch({ type: "toggleAdvanced" })} />);
+    onPress={() => sendSettings.connections({ op: "toggleAdvanced" })} />);
   if (e.advanced) rows.push(<Advanced e={e} />);
   return (
     <col w="full">

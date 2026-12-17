@@ -2,7 +2,6 @@
 //! desktop, the pill bar). Drawn by `psycho/workspace/header.tsx`.
 
 use super::boxes::{self, BoxItem, BoxKey};
-use super::{Action, BoxesAction};
 use crate::app::{BoxRef, Host, State};
 use crate::editor::Editor;
 use crate::features::boxes::Action as BoxAction;
@@ -10,7 +9,7 @@ use crate::features::new_box::SourceDelivery;
 use crate::model::{Lifecycle, Sandbox};
 use crate::ui::bound;
 use rune::Tx;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// The header's primary button: Start, Stop or Restore.
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -422,25 +421,41 @@ fn selected(s: &State, key: &BoxKey) -> bool {
     s.selection.selected() == Some(&key.as_ref())
 }
 
+/// What a script may ask of the workspace header (`Action::Workspace`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum WorkspaceAction {
+    /// Shows the Files pane, or the terminal again.
+    ToggleFiles {},
+    /// *Details*: the panel at its Details section, or tucked again.
+    ToggleDetails {},
+    /// Opens the selected box's desktop in its own window.
+    OpenDesktopWindow {},
+    /// Opens the header's box in an editor, by the editor's id.
+    OpenEditor { key: BoxKey, editor: String },
+    /// The editor picker's menu (Rust popup).
+    EditorMenu { key: BoxKey },
+    /// The workspace tools menu: Audit and Tools (Rust popup).
+    ToolsMenu { key: BoxKey },
+    /// The box menu, anchored at the header's `box-more` button (Rust popup).
+    BoxMenu { key: BoxKey },
+}
+
 /// Runs a workspace header action.
-pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
+pub fn apply(s: &mut State, action: WorkspaceAction, tx: Option<&mut Tx>) {
     match action {
-        Action::Boxes { action: BoxesAction::Start { key } } => {
-            if selected(s, &key) && s.can_box_action(&key.as_ref(), BoxAction::Start) {
-                s.start_selected();
-            }
-        }
-        Action::ToggleFiles {} => s.toggle_files(),
-        Action::ToggleDetails {} => s.toggle_details(),
-        Action::OpenDesktopWindow {} => s.open_desktop(),
-        Action::OpenEditor { key, editor } => {
+        WorkspaceAction::ToggleFiles {} => s.toggle_files(),
+        WorkspaceAction::ToggleDetails {} => s.toggle_details(),
+        WorkspaceAction::OpenDesktopWindow {} => s.open_desktop(),
+        WorkspaceAction::OpenEditor { key, editor } => {
             if let (Some(tx), Some(editor)) = (tx, Editor::ALL.into_iter().find(|e| e.id() == editor))
                 && selected(s, &key)
             {
                 crate::ui::editor::choose(s, tx, key.as_ref(), editor);
             }
         }
-        Action::EditorMenu { key } => {
+        WorkspaceAction::EditorMenu { key } => {
             if let Some(tx) = tx
                 && selected(s, &key)
                 && s.can_open_editor(&key.as_ref())
@@ -448,21 +463,20 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
                 crate::ui::editor::menu(s, key.as_ref(), tx);
             }
         }
-        Action::ToolsMenu { key } => {
+        WorkspaceAction::ToolsMenu { key } => {
             if let Some(tx) = tx
                 && selected(s, &key)
             {
                 crate::ui::audit_tools::menu(key.as_ref(), tx);
             }
         }
-        Action::BoxMenu { key } => {
+        WorkspaceAction::BoxMenu { key } => {
             if let Some(tx) = tx
                 && s.host(&key.host).and_then(|h| h.find(&key.id)).is_some()
             {
                 crate::ui::sidebar::box_menu(s, &key.as_ref(), "box-more", tx);
             }
         }
-        _ => {}
     }
 }
 

@@ -1,6 +1,6 @@
 // Settings ▸ Keybindings: app shortcuts, the leader and leader commands. The fields are Rust
 // text inputs (`slot`), bound to the window's drafts; saving and restoring go through Rust.
-import { dispatch } from "@app";
+import { sendSettings } from "../send";
 import type { Child } from "@rune/ui";
 import type { SettingsModel } from "../model";
 import { Form, Line } from "../kit/form";
@@ -49,7 +49,7 @@ export function keybindings(m: SettingsModel) {
         <Section variant="grouped" title="App Shortcuts · No Leader Required" rows={shortcuts} />,
         <Section variant="grouped" title="Leader" rows={[
           <Line label="Start a command with"
-            control={<Button variant="menu" key="leader" title={leader} onPress={() => dispatch({ type: "leaderMenu" })} />}
+            control={<Button variant="menu" key="leader" title={leader} onPress={() => sendSettings.keybindings({ op: "leaderMenu" })} />}
             caption="Press the leader, then a command. Press it twice to send it literally to the terminal. Escape cancels; an unfinished sequence expires after 3 seconds." />,
         ]} />,
         <Section variant="grouped" title="Commands" rows={commands} />,
@@ -62,10 +62,10 @@ export function keybindings(m: SettingsModel) {
         {k.shortcutsError !== undefined && <text {...CAPTION} color="danger">{k.shortcutsError}</text>}
         {k.bindingsError !== undefined && <text {...CAPTION} color="danger">{k.bindingsError}</text>}
         <row w="full" align="center">
-          <Button key="restore-keybindings" title="Restore Defaults" onPress={() => dispatch({ type: "restoreKeybindings" })} />
+          <Button key="restore-keybindings" title="Restore Defaults" onPress={() => sendSettings.keybindings({ op: "restore" })} />
           <box grow={1} />
           <Button key="save-keybindings" title="Save Keybindings" variant="prominent" disabled={!k.canSave}
-            {...(k.canSave ? {} : { opacity: 0.45 })} onPress={() => dispatch({ type: "saveKeybindings" })} />
+            {...(k.canSave ? {} : { opacity: 0.45 })} onPress={() => sendSettings.keybindings({ op: "save" })} />
         </row>
       </col>
     </col>

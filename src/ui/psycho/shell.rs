@@ -2,14 +2,13 @@
 //! `approvals` areas plus managers and where harnesses stand. Drawn by `psycho/shell/sidebar.tsx`.
 
 use super::boxes::{self, BoxItem};
-use super::{Action, ShellAction};
 use crate::app::State;
 use crate::features::approvals::{Item, Key};
 use crate::features::harness::Health;
 use crate::features::managers::Node;
 use crate::features::shell::HarnessTab;
 use rune::Tx;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// One pending request, as a row under Needs you.
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -343,38 +342,58 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
     }
 }
 
-/// Runs a sidebar action. Each names its target, which must still resolve.
-pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
+/// What a script may ask of the shell (`Action::Shell`): its pages, and the sidebar's menus and
+/// links.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum ShellAction {
+    Home {},
+    Work {},
+    NewManager {},
+    /// One request's review sheet.
+    Review {
+        host: String,
+        kind: String,
+        id: String,
+    },
+    Menu {},
+    ComputerMenu {},
+    Setup {
+        target: SetupTarget,
+    },
+    /// A sidebar section or a manager's workers collapses or expands: `managers`, `boxes` or
+    /// `workers:<host>/<box>`.
+    FoldSection {
+        key: String,
+    },
+}
+
+/// Runs a shell action. Each names its target, which must still resolve.
+pub fn apply(s: &mut State, action: ShellAction, tx: Option<&mut Tx>) {
     match action {
-        Action::Shell { action: ShellAction::Menu {} } => {
+        ShellAction::Menu {} => {
             if let Some(tx) = tx {
                 crate::app_menu(s, tx);
             }
         }
-        Action::Shell { action: ShellAction::ComputerMenu {} } => {
+        ShellAction::ComputerMenu {} => {
             if let Some(tx) = tx {
                 crate::ui::sidebar::computers_menu(s, "side-computer", tx);
             }
         }
-        Action::ToggleSidebar { key } => s.toggle_sidebar_section(&key),
-        Action::OpenPoolResources { host } => s.open_pool_resources(&host),
-        Action::Shell { action: ShellAction::Home {} } => s.open_home(),
-        Action::Shell { action: ShellAction::Work {} } => s.open_work(),
-        Action::Shell { action: ShellAction::NewManager {} } => s.new_manager(),
-        Action::Shell { action: ShellAction::Review { host, kind, id } } => {
-            s.review_approval_row(Key { host, kind, id })
-        }
-        Action::Shell { action: ShellAction::Setup { target: SetupTarget::Harnesses } } => {
-            s.open_harnesses(HarnessTab::Harnesses)
-        }
-        Action::Shell { action: ShellAction::Setup { target } } => crate::settings::open(
-            s,
-            Some(match target {
-                SetupTarget::Credentials => crate::settings::Tab::Credentials,
-                _ => crate::settings::Tab::Connections,
-            }),
-        ),
-        _ => {}
+        ShellAction::FoldSection { key } => s.toggle_sidebar_section(&key),
+        ShellAction::Home {} => s.open_home(),
+        ShellAction::Work {} => s.open_work(),
+        ShellAction::NewManager {} => s.new_manager(),
+        ShellAction::Review { host, kind, id } => s.review_approval_row(Key { host, kind, id }),
+        ShellAction::Setup { target } => match target {
+            SetupTarget::Harnesses => {
+                s.open_harnesses(HarnessTab::Harnesses);
+            }
+            SetupTarget::Credentials => crate::settings::open(s, Some(crate::settings::Tab::Credentials)),
+            SetupTarget::Settings => crate::settings::open(s, Some(crate::settings::Tab::Connections)),
+        },
     }
 }
 

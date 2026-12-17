@@ -1,6 +1,6 @@
 // A worker's Activity tab (Act 4, board 11), from src/ui/psycho/activity.rs: what it did, newest
 // first, with a rail of who asked and the box's facts.
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { ActivityModel, Asked, Step } from "../model";
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
@@ -11,7 +11,7 @@ import { Avatar } from "../kit/avatar";
 function TimelineEntry({ st, last, animate }: { st: Step; last: boolean; animate: boolean }) {
   const r = st.request;
   const answer = (deny: boolean) => () =>
-    r !== undefined && dispatch({ type: "approvals", action: { op: "answerInline", host: r.host, kind: r.kind, id: r.id, deny, shown: r.shown } });
+    r !== undefined && send.approvals({ op: "answerInline", host: r.host, kind: r.kind, id: r.id, deny, shown: r.shown });
   const busy = r?.busy !== undefined;
   // Everything that answers is keyed by the request it was drawn for, as Home's card is, so a
   // press begun on one request's controls can never land on the next one that takes their place.
@@ -40,7 +40,7 @@ function TimelineEntry({ st, last, animate }: { st: Step; last: boolean; animate
               {r.inline && <Button key={`step-allow-${rid}${r.bind}`} variant="primary" disabled={busy} label={`Allow once: ${st.title}`} onPress={answer(false)} title="Allow once" />}
               {r.inline && <Button key={`step-deny-${rid}${r.bind}`} variant="ghost" disabled={busy} label={`Deny: ${st.title}`} onPress={answer(true)} title="Deny" />}
               <Button key={`step-review-${rid}${r.bind}`} variant={r.inline ? "secondary" : "primary"} disabled={busy}
-                onPress={() => dispatch({ type: "shell", action: { what: "review", host: r.host, kind: r.kind, id: r.id } })} title="Review" />
+                onPress={() => send.shell({ op: "review", host: r.host, kind: r.kind, id: r.id })} title="Review" />
               {busy && <text {...T.caption}>{r.busy === "deny" ? "Denying…" : "Allowing…"}</text>}
             </row>
             {r.error !== undefined && <text size={12} color="warning" wrap>{r.error}</text>}
@@ -77,7 +77,7 @@ export function workerActivity(_view: unknown, m: ActivityModel) {
           {m.steps.map((st, i) => <TimelineEntry st={st} last={i === m.steps.length - 1 && m.earlier === 0} animate={m.animate} />)}
         </col>
         {m.earlier > 0 && (
-          <row><Link k="steps-earlier" onPress={() => dispatch({ type: "showEarlierSteps" })}>{`Show ${m.earlier} earlier ${m.earlier === 1 ? "step" : "steps"}`}</Link></row>
+          <row><Link k="steps-earlier" onPress={() => send.activity({ op: "showEarlier" })}>{`Show ${m.earlier} earlier ${m.earlier === 1 ? "step" : "steps"}`}</Link></row>
         )}
       </col>
       <col w={280} gap={14}>
@@ -91,7 +91,7 @@ export function workerActivity(_view: unknown, m: ActivityModel) {
             </row>
           ))}
         </Card>
-        <Button key="open-terminal" variant="secondary" onPress={() => dispatch({ type: "shell", action: { what: "workerTab", tab: "terminal" } })} title="Open the terminal" />
+        <Button key="open-terminal" variant="secondary" onPress={() => send.activity({ op: "tab", tab: "terminal" })} title="Open the terminal" />
       </col>
     </row>
   );

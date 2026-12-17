@@ -1,5 +1,5 @@
 // The selected box's header B (src/ui/psycho/workspace.rs). Menus are Rust popups.
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { ManagerTab, BoxHeaderModel, WorkerTab } from "../model";
 import { T } from "../kit/text";
 import { Button } from "../kit/buttons";
@@ -33,10 +33,10 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
   const mgr = m.manager;
   const worker = m.worker;
   const tabs = worker !== undefined
-    ? <TabBar k="box-tab" label="Pane" tabs={WORKER_TABS} on={worker} onPick={(tab) => dispatch({ type: "shell", action: { what: "workerTab", tab } })} />
+    ? <TabBar k="box-tab" label="Pane" tabs={WORKER_TABS} on={worker} onPick={(tab) => send.activity({ op: "tab", tab })} />
     : mgr !== undefined
-    ? <TabBar k="box-tab" label="Pane" tabs={MANAGER_TABS} on={mgr.tab} onPick={(tab) => dispatch({ type: "shell", action: { what: "managerTab", tab } })} />
-    : <TabBar k="box-tab" label="Pane" tabs={BOX_TABS} on={h.filesVisible ? "files" : "terminal"} onPick={() => dispatch({ type: "toggleFiles" })} />;
+    ? <TabBar k="box-tab" label="Pane" tabs={MANAGER_TABS} on={mgr.tab} onPick={(tab) => send.managers({ op: "tab", tab })} />
+    : <TabBar k="box-tab" label="Pane" tabs={BOX_TABS} on={h.filesVisible ? "files" : "terminal"} onPick={() => send.workspace({ op: "toggleFiles" })} />;
   const hot = mgr !== undefined ? mgr.attention : attention;
   const pills = m.pills;
   return (
@@ -54,23 +54,23 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
         </col>
         {tabs}
         {m.tasks !== undefined && <Button variant="icon" key="box-tasks" glyph="branch" help={m.tasks ? "Hide tasks" : "Show tasks"} on={m.tasks}
-          onPress={() => dispatch({ type: "tasks", action: { op: "toggle" } })} />}
+          onPress={() => send.tasks({ op: "toggle" })} />}
         {m.maximized && <Button variant="icon" key="box-restore-layout" glyph="minimize" help="Restore agent layout"
-          onPress={() => dispatch({ type: "tasks", action: { op: "maximize" } })} />}
+          onPress={() => send.tasks({ op: "maximize" })} />}
         <box grow={1} minW={0} />
         <row key="pill-bar" gap={5} align="center" pad={3} radius={15} {...(pills.open ? { fill: "selection" as const } : {})}>
-          {pills.needs > 0 && <Pill variant="action" k="pill-needs" text={`${pills.needs} needs you`} hot onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "overview" } })} />}
+          {pills.needs > 0 && <Pill variant="action" k="pill-needs" text={`${pills.needs} needs you`} hot onPress={() => send.panel({ op: "open", tab: "overview" })} />}
           {pills.compact < 4 && pills.workers > 0 && <Pill variant="action" k="pill-workers" text={`${pills.workers} ${pills.workers === 1 ? "task" : "tasks"}`}
-            onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "workers" } })} />}
+            onPress={() => send.panel({ op: "open", tab: "workers" })} />}
           {pills.compact < 4 && pills.ports > 0 && <Pill variant="action" k="pill-ports" text={`${pills.ports} ${pills.ports === 1 ? "port" : "ports"}`}
-            onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "services" } })} />}
+            onPress={() => send.panel({ op: "open", tab: "services" })} />}
           {pills.statsFit && pills.stats !== "" && <Pill variant="action" k="pill-stats" text={pills.stats}
-            onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "details" } })} />}
+            onPress={() => send.panel({ op: "open", tab: "details" })} />}
           {pills.compact < 3 && <Pill variant="action" k="pill-usage" text={pills.compact === 0 ? pills.usage.pill : pills.usage.short} hot={pills.usage.hot}
-            onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "overview" } })} />}
+            onPress={() => send.panel({ op: "open", tab: "overview" })} />}
           <row key="pill-toggle" h={24} px={6} gap={4} center radius={12} role="button" label={pills.open ? "Tuck the panel" : "Open the panel"}
             help={`${pills.open ? "Tuck the panel" : "Open the panel"} (${pills.shortcut})`}
-            cursor="pointer" focusable hover="hover" onPress={() => dispatch({ type: "shell", action: { what: "togglePanel" } })}>
+            cursor="pointer" focusable hover="hover" onPress={() => send.panel({ op: "toggle" })}>
             <icon size={14} color="text-tertiary">{"panel" as const}</icon>
           </row>
         </row>
@@ -79,22 +79,22 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
             {m.tools === "named" && h.editor.preferred !== undefined && (
               <Button key={`open-preferred-editor${h.editor.preferred.bind}`} variant="ghost" title={h.editor.preferred.name} disabled={!h.editor.enabled}
                 help={`${running ? "Open" : "Start and open"} ${item.title} in ${h.editor.preferred.name}`}
-                onPress={() => dispatch({ type: "openEditor", key, editor: h.editor.preferred!.id })} />
+                onPress={() => send.workspace({ op: "openEditor", key, editor: h.editor.preferred!.id })} />
             )}
             <Button variant="icon" key="editor-picker" glyph="code" help={h.editor.looking ? "Looking for editors…" : "Editor"}
-              disabled={!h.editor.enabled} onPress={() => dispatch({ type: "editorMenu", key })} />
+              disabled={!h.editor.enabled} onPress={() => send.workspace({ op: "editorMenu", key })} />
           </row>
         )}
         {(m.tools === "icons" || m.tools === "named") && <Button variant="icon" key="workspace-tools-menu" glyph="layers" help="Workspace tools"
-          onPress={() => dispatch({ type: "toolsMenu", key })} />}
+          onPress={() => send.workspace({ op: "toolsMenu", key })} />}
         {mgr === undefined && <Button key="box-desktop" variant="ghost" disabled={!h.desktopEnabled} help="Open this task’s desktop in its own window"
-          onPress={() => dispatch({ type: "openDesktopWindow" })} title={h.desktopOpening ? "Opening…" : "Desktop"} />}
-        {mgr === undefined && <Button key="box-details" variant={m.details ? "secondary" : "ghost"} onPress={() => dispatch({ type: "toggleDetails" })} title="Details" />}
+          onPress={() => send.workspace({ op: "openDesktopWindow" })} title={h.desktopOpening ? "Opening…" : "Desktop"} />}
+        {mgr === undefined && <Button key="box-details" variant={m.details ? "secondary" : "ghost"} onPress={() => send.workspace({ op: "toggleDetails" })} title="Details" />}
         {primary !== undefined && (mgr === undefined || primary.id !== "stop") && (
           <Button key={`box-primary${primary.bind}`} variant={primary.id === "stop" ? "secondary" : "primary"} disabled={!primary.enabled || pending}
-            onPress={() => dispatch(primary.id === "start" ? { type: "boxes", action: { kind: "start", key } } : { type: "boxes", action: { kind: "confirm", key, action: primary.id } })} title={PRIMARY[primary.id] ?? primary.title} />
+            onPress={() => send.boxes(primary.id === "start" ? { op: "start", key } : { op: "confirm", key, action: primary.id })} title={PRIMARY[primary.id] ?? primary.title} />
         )}
-        <Button variant="icon" key="box-more" glyph="ellipsis" help="Task actions" onPress={() => dispatch({ type: "boxMenu", key })} />
+        <Button variant="icon" key="box-more" glyph="ellipsis" help="Task actions" onPress={() => send.workspace({ op: "boxMenu", key })} />
       </row>
       {m.state !== undefined && <StateNote k="box-state" title={m.state.title} detail={m.state.detail} state={m.state.kind} />}
       {pending && m.state?.kind !== "working" && (

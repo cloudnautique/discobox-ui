@@ -4,13 +4,10 @@
 use crate::source_scan::{is_test_file, sources, without_test_code};
 
 /// Files that may name the wire although they are outside `api` and `client`, each with why.
-const ALLOWED: &[(&str, &str)] = &[
-    (
-        "src/desktop/workspace.rs",
-        "implements `Client` for the desktop's own workspace: it answers requests, it doesn't build them",
-    ),
-    ("src/ui/psycho/model.rs", "decodes a view's `Action`, not a server's answer"),
-];
+const ALLOWED: &[(&str, &str)] = &[(
+    "src/desktop/workspace.rs",
+    "implements `Client` for the desktop's own workspace: it answers requests, it doesn't build them",
+)];
 
 /// What in `text` reaches for the wire, line by line.
 fn flaws(text: &str) -> Vec<String> {

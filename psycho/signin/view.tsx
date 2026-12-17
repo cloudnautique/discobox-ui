@@ -1,7 +1,7 @@
 // Signing a harness in (docs/design/new-shell/RESEARCH-8-10.md, item 8), from
 // src/ui/psycho/signin.rs: the sign-in box's own terminal (Rust, in the `signin-terminal` slot)
 // with what to do beside it. Nothing is saved until the person presses Save this sign-in.
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { SignInModel } from "../model";
 import { Label, T } from "../kit/text";
 import { Button } from "../kit/buttons";
@@ -30,8 +30,8 @@ function Status({ m }: { m: SignInModel }) {
       )}
       {m.error !== undefined && <text key="signin-error" size={12} color="accent" wrap>{m.error}</text>}
       <row gap={8}>
-        {m.canSave && <Button key="signin-save" variant="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signInSave" } })} title="Save this sign-in" />}
-        {m.canRetry && <Button key="signin-retry" variant="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signInRetry" } })} title="Try again" />}
+        {m.canSave && <Button key="signin-save" variant="primary" onPress={() => send.harness({ op: "signInSave" })} title="Save this sign-in" />}
+        {m.canRetry && <Button key="signin-retry" variant="primary" onPress={() => send.harness({ op: "signInRetry" })} title="Try again" />}
       </row>
     </col>
   );
@@ -41,7 +41,7 @@ export function signIn(_view: unknown, m: SignInModel) {
   return (
     <col key="signin" w="full" grow={1} minH={0} fill="canvas">
       <Header variant="session" title={`Sign ${m.harness} in`} subtitle="In a task of its own · nothing is saved until you say so">
-      {m.canCancel && <Button key="signin-cancel" variant="ghost" onPress={() => dispatch({ type: "harness", action: { kind: "signInCancel" } })} title="Cancel" />}
+      {m.canCancel && <Button key="signin-cancel" variant="ghost" onPress={() => send.harness({ op: "signInCancel" })} title="Cancel" />}
       </Header>
       <row w="full" grow={1} minH={0}>
         <col grow={1} minW={0} h="full">

@@ -94,16 +94,20 @@ fn connections_select_and_refuse_what_the_page_disables() {
     assert_eq!(rt.state.selected.as_deref(), Some("demo"));
 
     let mut w = two_computers();
-    area::apply(&mut w, Action::SelectConnection { id: "nowhere".into() }, None);
+    apply_settings(
+        &mut w,
+        SettingsAction::Connections { action: ConnectionsAction::Select { id: "nowhere".into() } },
+        None,
+    );
     assert_ne!(w.selected.as_deref(), Some("nowhere"), "selected an unknown computer");
     w.selected = Some("lab".into());
     let saved = w.selected_row().and_then(|h| h.saved);
-    area::apply(&mut w, Action::RemoveConnection {}, None);
+    apply_settings(&mut w, SettingsAction::Connections { action: ConnectionsAction::Remove {} }, None);
     assert_eq!(w.removing, saved, "Remove… opens the confirmation only for a saved computer");
-    area::apply(&mut w, Action::EditConnection {}, None);
+    apply_settings(&mut w, SettingsAction::Connections { action: ConnectionsAction::Edit {} }, None);
     assert_eq!(w.editor.is_some(), saved.is_some());
     w.editor = None;
-    area::apply(&mut w, Action::AddConnection {}, None);
+    apply_settings(&mut w, SettingsAction::Connections { action: ConnectionsAction::Add {} }, None);
     assert!(w.editor.is_some());
 }
 
@@ -138,9 +142,9 @@ fn scene_catalog_pages() {
 fn an_existing_github_app_is_added_from_its_address_and_client_id() {
     let mut w = catalog_window(Tab::Credentials);
     let page = |w: &Settings| area::model(w).and_then(|m| m.catalog).unwrap().github.unwrap();
-    area::apply(&mut w, Action::IdentityAddApp {}, None);
+    w.act_identity(IdentityAction::AddApp {});
     assert!(!page(&w).existing);
-    area::apply(&mut w, Action::IdentityUseExisting {}, None);
+    w.act_identity(IdentityAction::UseExisting {});
     assert!(page(&w).existing);
     w.github_existing_url = rune::TextEdit::new("https://example.com/apps/lab");
     w.github_existing_id = rune::TextEdit::new("Iv23liLab1");
@@ -150,17 +154,17 @@ fn an_existing_github_app_is_added_from_its_address_and_client_id() {
         g.existing_address_problem.is_some() && g.existing_id_problem.is_none() && g.existing_owner_problem.is_none()
     );
     assert_eq!(g.existing_checklist.len(), 6);
-    area::apply(&mut w, Action::IdentityAddExisting {}, None);
+    w.act_identity(IdentityAction::AddExisting {});
     assert!(page(&w).error.is_some_and(|e| e.contains("address")));
     assert_eq!(page(&w).apps.len(), 2);
     // An organisation owner needs its login; who can install it is Only the owner unless chosen.
-    area::apply(&mut w, Action::IdentityToggleExistingOrg {}, None);
+    w.act_identity(IdentityAction::ToggleExistingOrg {});
     w.github_existing_owner = rune::TextEdit::new("a b");
     assert!(page(&w).existing_owner_problem.is_some());
-    area::apply(&mut w, Action::IdentityToggleExistingOrg {}, None);
+    w.act_identity(IdentityAction::ToggleExistingOrg {});
     assert!(!page(&w).card_public);
     w.github_existing_url = rune::TextEdit::new("https://github.com/apps/lab");
-    area::apply(&mut w, Action::IdentityAddExisting {}, None);
+    w.act_identity(IdentityAction::AddExisting {});
     let g = page(&w);
     assert_eq!((g.app.as_str(), g.existing, g.apps.len()), ("install", false, 3));
     assert!(g.apps.iter().any(|a| a.name == "lab"));
@@ -193,13 +197,13 @@ fn github_accounts_live_in_settings_credentials() {
 
     let says_app = |w: &Settings, app: &str| assert_eq!(page(w).github.unwrap().app, app);
     // Add another App: three steps, "Start over" at any of them, and it joins the list.
-    area::apply(&mut w, Action::IdentityAddApp {}, None);
+    w.act_identity(IdentityAction::AddApp {});
     says_app(&w, "start");
     for stage in ["device", "install"] {
-        area::apply(&mut w, Action::IdentityAppStep {}, None);
+        w.act_identity(IdentityAction::AppStep {});
         says_app(&w, stage);
     }
-    area::apply(&mut w, Action::IdentityAppReset {}, None);
+    w.act_identity(IdentityAction::StartOver {});
     says_app(&w, "start");
     assert_eq!(page(&w).github.unwrap().apps.len(), 2, "started over: the App was forgotten");
     // Private unless "Let other accounts install it" is ticked.
@@ -210,18 +214,18 @@ fn github_accounts_live_in_settings_credentials() {
     let card = page(&w).github.unwrap();
     assert_eq!(card.card_install, "Only acme can install it.");
     assert!(!card.card_warn, "an org-owned app is installed on the org");
-    area::apply(&mut w, Action::IdentityTogglePublic {}, None);
+    w.act_identity(IdentityAction::TogglePublic {});
     assert_eq!(page(&w).github.unwrap().card_install, "Any account can install it.");
-    area::apply(&mut w, Action::IdentityTogglePublic {}, None);
+    w.act_identity(IdentityAction::TogglePublic {});
     // The card names every permission it will ask for; administration only once ticked.
     let card = page(&w).github.unwrap();
     assert!(!card.card_admin && !card.card_permissions.contains("administration"), "{}", card.card_permissions);
-    area::apply(&mut w, Action::IdentityToggleAdmin {}, None);
+    w.act_identity(IdentityAction::ToggleAdmin {});
     let card = page(&w).github.unwrap();
     assert!(card.card_admin && card.card_permissions.contains("administration"), "{}", card.card_permissions);
-    area::apply(&mut w, Action::IdentityToggleAdmin {}, None);
+    w.act_identity(IdentityAction::ToggleAdmin {});
     for stage in ["device", "install", "closed"] {
-        area::apply(&mut w, Action::IdentityAppStep {}, None);
+        w.act_identity(IdentityAction::AppStep {});
         says_app(&w, stage);
     }
     let g = page(&w).github.unwrap();
@@ -231,30 +235,26 @@ fn github_accounts_live_in_settings_credentials() {
     assert!(w.prefs.github_apps.is_empty(), "the demo's made-up Apps never reach the preferences");
     // Remove the deleted one, which GitHub no longer has.
     let gone = g.apps[1].client_id.clone();
-    area::apply(&mut w, Action::IdentityRemoveApp { client_id: gone }, None);
+    w.act_identity(IdentityAction::RemoveApp { client_id: gone });
     assert_eq!(page(&w).github.unwrap().apps.len(), 2);
 
     // A bot login: the code, then the approval, then it is kept on the computer.
     // Two Apps can sign in now, so Connect asks which.
-    area::apply(&mut w, Action::IdentityConnect { bot: true }, None);
+    w.act_identity(IdentityAction::Connect { bot: true });
     let choose = page(&w).github.unwrap().flow.expect("the choice");
     assert_eq!((choose.stage.as_str(), choose.apps.len()), ("choose", 2));
     let with = choose.apps[0].client_id.clone();
-    area::apply(
-        &mut w,
-        Action::IdentityConnectWith {
-            client_id: with,
-            bot: true,
-            again: None,
-            scope: choose.scope.clone(),
-            login: choose.login.clone().unwrap_or_default(),
-            question: choose.question,
-        },
-        None,
-    );
+    w.act_identity(IdentityAction::ConnectWith {
+        client_id: with,
+        bot: true,
+        again: None,
+        scope: choose.scope.clone(),
+        login: choose.login.clone().unwrap_or_default(),
+        question: choose.question,
+    });
     let flow = page(&w).github.unwrap().flow.expect("the code");
     assert_eq!((flow.stage.as_str(), flow.bot, flow.code.is_empty()), ("code", true, false));
-    area::apply(&mut w, Action::IdentityApprove {}, None);
+    w.act_identity(IdentityAction::Approve {});
     w.tick();
     w.tick(); // the read that follows a save
     let g = page(&w).github.unwrap();
@@ -262,13 +262,13 @@ fn github_accounts_live_in_settings_credentials() {
     assert_eq!(g.accounts.iter().filter(|a| a.kind == "bot login").count(), 2, "the new bot login is listed");
 
     // A login that GitHub no longer accepts says so, and Reconnect replaces it.
-    area::apply(&mut w, Action::IdentityCancel {}, None);
-    area::apply(&mut w, Action::IdentityBreak {}, None);
+    w.act_identity(IdentityAction::Cancel {});
+    w.act_identity(IdentityAction::Break {});
     let ended = page(&w).github.unwrap().ended.expect("the banner");
     assert_eq!(ended.login, "you");
     let scope = page(&w).github.unwrap().accounts.iter().find(|a| a.id == ended.id).unwrap().scope.clone();
-    area::apply(&mut w, Action::IdentityReconnect { id: ended.id.clone(), scope }, None);
-    area::apply(&mut w, Action::IdentityApprove {}, None);
+    w.act_identity(IdentityAction::Reconnect { id: ended.id.clone(), scope });
+    w.act_identity(IdentityAction::Approve {});
     w.tick();
     w.tick(); // the read that follows a save
     let g = page(&w).github.unwrap();
@@ -276,17 +276,17 @@ fn github_accounts_live_in_settings_credentials() {
     assert!(g.accounts.iter().any(|a| a.id == ended.id), "the same secret, renewed in place");
 
     // Add a token: it is held to where it may be used, and the pasted text is cleared.
-    area::apply(&mut w, Action::IdentityCancel {}, None);
-    area::apply(&mut w, Action::IdentityAddToken {}, None);
+    w.act_identity(IdentityAction::Cancel {});
+    w.act_identity(IdentityAction::TokenForm {});
     assert!(page(&w).github.unwrap().token_form);
     w.github_token = rune::TextEdit::new("ghp_secret");
     w.github_scope = rune::TextEdit::new("not a scope!");
-    area::apply(&mut w, Action::IdentitySaveToken {}, None);
+    w.act_identity(IdentityAction::SaveToken {});
     assert!(w.github.error().is_some_and(|e| e.contains("acme/web")), "a scope is needed");
     assert!(w.github_token.text.is_empty(), "the pasted token is not kept in the field");
     w.github_token = rune::TextEdit::new("ghp_secret");
     w.github_scope = rune::TextEdit::new("acme/web");
-    area::apply(&mut w, Action::IdentitySaveToken {}, None);
+    w.act_identity(IdentityAction::SaveToken {});
     w.tick();
     w.tick(); // the read that follows a save
     let g = page(&w).github.unwrap();
@@ -319,20 +319,36 @@ fn catalog_buttons_open_sheets_and_refuse_when_busy() {
 
     let mut w = catalog_window(Tab::Credentials);
     let id = area::model(&w).and_then(|m| m.catalog).unwrap().credentials[0].id.clone();
-    area::apply(&mut w, Action::OpenCredential { id: "nowhere".into(), mode: CredentialMode::Delete }, None);
+    apply_settings(
+        &mut w,
+        SettingsAction::Catalog {
+            action: CatalogAction::OpenCredential { id: "nowhere".into(), mode: CredentialMode::Delete },
+        },
+        None,
+    );
     assert!(w.credentials.editor.is_none(), "opened an unknown credential");
     w.catalog.busy = true;
-    area::apply(&mut w, Action::OpenCredential { id: id.clone(), mode: CredentialMode::Delete }, None);
+    apply_settings(
+        &mut w,
+        SettingsAction::Catalog {
+            action: CatalogAction::OpenCredential { id: id.clone(), mode: CredentialMode::Delete },
+        },
+        None,
+    );
     assert!(w.credentials.editor.is_none(), "opened while busy");
     w.catalog.busy = false;
-    area::apply(&mut w, Action::OpenCredential { id, mode: CredentialMode::Delete }, None);
+    apply_settings(
+        &mut w,
+        SettingsAction::Catalog { action: CatalogAction::OpenCredential { id, mode: CredentialMode::Delete } },
+        None,
+    );
     assert!(w.credentials.editor.as_ref().is_some_and(|e| e.mode == crate::credentials::Mode::Delete));
 
     let mut w = catalog_window(Tab::Harnesses);
     let page = area::model(&w).and_then(|m| m.catalog).unwrap();
     assert!(page.harnesses.iter().filter(|h| h.is_default).count() <= 1);
     w.catalog.busy = true;
-    area::apply(&mut w, Action::RefreshCatalog {}, None);
+    apply_settings(&mut w, SettingsAction::Catalog { action: CatalogAction::Refresh {} }, None);
     assert!(w.catalog.busy && w.catalog.error.is_none());
 }
 
@@ -342,7 +358,13 @@ fn credential_window() -> Settings {
     let mut w = catalog_window(Tab::Credentials);
     // The demo's GitHub token: the one with lifetime limits to edit (the first of the generic
     // list is the registry token, which the server reports none for).
-    area::apply(&mut w, Action::OpenCredential { id: "demo-token".into(), mode: CredentialMode::Details }, None);
+    apply_settings(
+        &mut w,
+        SettingsAction::Catalog {
+            action: CatalogAction::OpenCredential { id: "demo-token".into(), mode: CredentialMode::Details },
+        },
+        None,
+    );
     w.tick();
     assert!(w.credentials.editor.as_ref().is_some_and(|e| !e.original.is_null()), "the details loaded");
     w
@@ -413,11 +435,11 @@ fn the_editor_toggles_and_types_through_the_script() {
 
     // Refusals: no editor, or an identity already loading.
     let mut w = two_computers();
-    area::apply(&mut w, Action::ToggleAdvanced {}, None);
+    apply_settings(&mut w, SettingsAction::Connections { action: ConnectionsAction::ToggleAdvanced {} }, None);
     assert!(w.editor.is_none());
     w.edit(None);
     w.editor.as_mut().unwrap().loading_identity = true;
-    area::apply(&mut w, Action::ShowPeerId {}, None);
+    apply_settings(&mut w, SettingsAction::Connections { action: ConnectionsAction::ShowPeerId {} }, None);
     assert!(w.editor.as_ref().unwrap().peer_id.is_none());
 }
 
@@ -451,19 +473,19 @@ fn the_credential_sheet_presses_and_types_through_the_script() {
 
     // Refusals: routes on another step, routes it can't edit, and the expiry while busy.
     let mut w = credential(|e| e.mode = Mode::Rotate)();
-    area::apply(&mut w, Action::EditCredentialRoutes {}, None);
+    apply_settings(&mut w, SettingsAction::Catalog { action: CatalogAction::EditRoutes {} }, None);
     assert!(w.credentials.editor.as_ref().unwrap().mode == Mode::Rotate);
     let mut w = credential(|e| e.routes_valid = false)();
-    area::apply(&mut w, Action::EditCredentialRoutes {}, None);
+    apply_settings(&mut w, SettingsAction::Catalog { action: CatalogAction::EditRoutes {} }, None);
     assert!(w.credentials.editor.as_ref().unwrap().mode == Mode::Details);
     let mut w = credential(|e| {
         e.mode = Mode::Rotate;
         e.busy = true;
     })();
-    area::apply(&mut w, Action::ToggleCredentialExpiry {}, None);
+    apply_settings(&mut w, SettingsAction::Catalog { action: CatalogAction::ToggleExpiry {} }, None);
     assert!(!w.credentials.editor.as_ref().unwrap().expires);
     let mut w = credential_window();
-    area::apply(&mut w, Action::ToggleCredentialExpiry {}, None);
+    apply_settings(&mut w, SettingsAction::Catalog { action: CatalogAction::ToggleExpiry {} }, None);
     assert!(!w.credentials.editor.as_ref().unwrap().expires, "toggled the expiry outside Rotate");
 }
 
@@ -519,15 +541,15 @@ fn typing_in_a_keybinding_field_edits_its_draft_and_shows() {
 fn keybindings_save_only_valid_changed_drafts() {
     let mut w = window(Tab::Keybindings);
     let saved = w.prefs.app_shortcuts.clone();
-    area::apply(&mut w, Action::SaveKeybindings {}, None);
+    apply_settings(&mut w, SettingsAction::Keybindings { action: KeybindingsAction::Save {} }, None);
     assert_eq!(w.prefs.app_shortcuts, saved, "saved unchanged drafts");
     w.shortcut_drafts[0].1 = rune::TextEdit::new("shift+q");
     assert!(!w.keybindings_valid());
-    area::apply(&mut w, Action::SaveKeybindings {}, None);
+    apply_settings(&mut w, SettingsAction::Keybindings { action: KeybindingsAction::Save {} }, None);
     assert_eq!(w.prefs.app_shortcuts, saved, "saved invalid drafts");
     let k = area::model(&w).and_then(|m| m.keybindings).unwrap();
     assert!(!k.can_save && k.shortcuts[0].error.is_some());
-    area::apply(&mut w, Action::RestoreKeybindings {}, None);
+    apply_settings(&mut w, SettingsAction::Keybindings { action: KeybindingsAction::Restore {} }, None);
     assert!(w.keybindings_valid());
     assert_eq!(w.shortcut_drafts[0].1.text, w.shortcut_drafts[0].0.default_chord());
 }
@@ -688,37 +710,37 @@ fn the_harness_window_refuses_what_its_body_disables() {
     use super::super::harness;
     // A section the body doesn't show, and the review's toggle on the overview.
     let mut w = harness();
-    harness::apply(&mut w, Action::ToggleHarnessSection { key: "change-9".into() }, None);
+    harness::apply(&mut w, HarnessWindowAction::ToggleSection { key: "change-9".into() }, None);
     assert_eq!(manager(&mut w).expanded, None);
-    harness::apply(&mut w, Action::ToggleHarnessReviewed {}, None);
+    harness::apply(&mut w, HarnessWindowAction::ToggleReviewed {}, None);
     assert!(!manager(&mut w).reviewed);
     // Busy: nothing toggles, loads or opens.
     let mut w = harness();
     manager(&mut w).busy = true;
     let before = w.harness_default_enabled();
-    harness::apply(&mut w, Action::ToggleHarnessManagerDefault {}, None);
-    harness::apply(&mut w, Action::ReviewHarness {}, None);
+    harness::apply(&mut w, HarnessWindowAction::ToggleManagerDefault {}, None);
+    harness::apply(&mut w, HarnessWindowAction::Review {}, None);
     assert_eq!(w.harness_default_enabled(), before);
     assert!(manager(&mut w).preview.is_none());
     // A legacy harness can't review from a box.
     let mut w = harness();
     manager(&mut w).details["harness"]["configured"] = serde_json::json!(true);
-    harness::apply(&mut w, Action::ReviewHarness {}, None);
+    harness::apply(&mut w, HarnessWindowAction::Review {}, None);
     w.tick();
     assert!(manager(&mut w).preview.is_none());
     // While reviewing, the overview's actions don't apply; the toggle does once saveable.
     let mut w = harness_review();
     let before = w.harness_default_enabled();
-    harness::apply(&mut w, Action::ToggleHarnessManagerDefault {}, None);
+    harness::apply(&mut w, HarnessWindowAction::ToggleManagerDefault {}, None);
     assert_eq!(w.harness_default_enabled(), before);
-    harness::apply(&mut w, Action::ToggleHarnessReviewed {}, None);
+    harness::apply(&mut w, HarnessWindowAction::ToggleReviewed {}, None);
     assert!(manager(&mut w).reviewed);
     manager(&mut w).preview.as_mut().unwrap()["changes"] = serde_json::json!({"state": "idle"});
-    harness::apply(&mut w, Action::ToggleHarnessReviewed {}, None);
+    harness::apply(&mut w, HarnessWindowAction::ToggleReviewed {}, None);
     assert!(manager(&mut w).reviewed, "toggled with nothing to save");
     // With no harness open, nothing runs.
     let mut w = catalog_window(Tab::Harnesses);
-    harness::apply(&mut w, Action::ToggleHarnessManagerDefault {}, None);
+    harness::apply(&mut w, HarnessWindowAction::ToggleManagerDefault {}, None);
     assert!(w.harness_manager.current.is_none());
 }
 
@@ -763,29 +785,58 @@ mod github_scope;
 #[test]
 fn settings_apply_rechecks_what_the_page_disables() {
     let mut w = window(Tab::Diagnostics);
-    area::apply(&mut w, Action::SetPref { pref: Pref::ConfirmShellClose, on: false }, None);
+    apply_settings(
+        &mut w,
+        SettingsAction::Page { action: PageAction::SetPref { pref: Pref::ConfirmShellClose, on: false } },
+        None,
+    );
     assert!(!w.prefs.confirm_shell_close);
-    area::apply(&mut w, Action::SetTheme { theme: Theme::Light }, None);
+    apply_settings(&mut w, SettingsAction::Page { action: PageAction::SetTheme { theme: Theme::Light } }, None);
     assert_eq!(w.prefs.app_appearance, crate::theme::Appearance::Light);
     // Manual refresh fixes the finer pauses on.
-    area::apply(&mut w, Action::SetPref { pref: Pref::ManualRefresh, on: true }, None);
-    area::apply(&mut w, Action::SetPref { pref: Pref::PauseUsage, on: true }, None);
+    apply_settings(
+        &mut w,
+        SettingsAction::Page { action: PageAction::SetPref { pref: Pref::ManualRefresh, on: true } },
+        None,
+    );
+    apply_settings(
+        &mut w,
+        SettingsAction::Page { action: PageAction::SetPref { pref: Pref::PauseUsage, on: true } },
+        None,
+    );
     assert!(!w.prefs.discobox_refresh_policy.pause_usage, "a disabled switch changed");
-    area::apply(&mut w, Action::SetPref { pref: Pref::ManualRefresh, on: false }, None);
-    area::apply(&mut w, Action::SetPref { pref: Pref::PauseUsage, on: true }, None);
+    apply_settings(
+        &mut w,
+        SettingsAction::Page { action: PageAction::SetPref { pref: Pref::ManualRefresh, on: false } },
+        None,
+    );
+    apply_settings(
+        &mut w,
+        SettingsAction::Page { action: PageAction::SetPref { pref: Pref::PauseUsage, on: true } },
+        None,
+    );
     assert!(w.prefs.discobox_refresh_policy.pause_usage);
     // The launch override is only ever cleared, and only while this launch has it.
-    area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: true }, None);
+    apply_settings(
+        &mut w,
+        SettingsAction::Page { action: PageAction::SetPref { pref: Pref::GuestReadsOverride, on: true } },
+        None,
+    );
     assert!(!w.prefs.disable_automatic_guest_reads);
     w.prefs.disable_automatic_guest_reads = true;
-    area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: false }, None);
+    apply_settings(
+        &mut w,
+        SettingsAction::Page { action: PageAction::SetPref { pref: Pref::GuestReadsOverride, on: false } },
+        None,
+    );
     assert!(w.prefs.disable_automatic_guest_reads, "cleared without a launch override");
     w.launch_guest_reads_disabled = true;
-    area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: false }, None);
+    apply_settings(
+        &mut w,
+        SettingsAction::Page { action: PageAction::SetPref { pref: Pref::GuestReadsOverride, on: false } },
+        None,
+    );
     assert!(!w.prefs.disable_automatic_guest_reads);
-    // Actions for the main window do nothing here.
-    area::apply(&mut w, Action::ToggleDetails {}, None);
-    assert!(area::model(&w).is_some());
     for tab in Tab::ALL {
         w.tab = tab;
         assert!(area::model(&w).is_some(), "{tab:?} has no scripted model");

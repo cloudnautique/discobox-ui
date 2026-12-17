@@ -1,6 +1,6 @@
 // The Settings window's toolbar of tabs, as a macOS Settings window draws its TabView. The
 // window drag and the bar's key are Rust's (src/ui/settings.rs).
-import { dispatch } from "@app";
+import { sendSettings } from "../send";
 import type { IconName } from "@rune/ui";
 import type { SettingsTab, SettingsTabsModel } from "../model";
 import { CAPTION } from "../kit/text";
@@ -23,7 +23,7 @@ export function settingsTabs(_view: unknown, m: SettingsTabsModel) {
         <semantics checked={t.selected}>
           <col key={`tab-${t.title.toLowerCase()}`} w={76} h={48} gap={3} center radius={6} cursor="pointer" role="tab"
             focusable label={t.title} fill={t.selected ? "hover" : undefined} hover="hover"
-            onPress={() => dispatch({ type: "setSettingsTab", tab: t.tab })}>
+            onPress={() => sendSettings.page({ op: "tab", tab: t.tab })}>
             <icon size={18} color={t.selected ? "accent" : "text-secondary"}>{ICONS[t.tab]}</icon>
             <text {...CAPTION} color={t.selected ? "text" : "text-secondary"}>{t.title}</text>
           </col>

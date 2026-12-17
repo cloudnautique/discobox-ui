@@ -4,11 +4,10 @@
 
 use super::usage::Number;
 use super::usage_card::resets;
-use super::{Action, ShellAction};
 use crate::app::State;
 use crate::features::harness::{Outcome, STEPS};
 use crate::features::shell::{HarnessTab, Page};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// One of the check's four steps.
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -305,16 +304,37 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool, width: f32) -> Harnesses
     }
 }
 
-pub fn apply(s: &mut State, action: Action) {
+/// What a script may ask of the Harnesses page (`Action::Harnesses`). A check or a sign-in is the
+/// feature's own (`Action::Harness`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum HarnessesAction {
+    Tab {
+        tab: HarnessTab,
+    },
+    /// *Make default* on a harness card.
+    MakeDefault {
+        host: String,
+        id: String,
+    },
+    /// *Set up* and *Sign out*: harness management, where a harness signs out.
+    Manage {},
+    /// *Settings…* on a harness card: harness management for that harness on that computer.
+    Settings {
+        host: String,
+        id: String,
+    },
+}
+
+pub fn apply(s: &mut State, action: HarnessesAction) {
     match action {
-        Action::Shell { action: ShellAction::HarnessesTab { tab } } => {
+        HarnessesAction::Tab { tab } => {
             s.open_harnesses(tab);
         }
-        Action::HarnessMakeDefault { host, id } => s.make_default_harness(&host, &id),
-        Action::Harness { action } => s.act_harness(action),
+        HarnessesAction::MakeDefault { host, id } => s.make_default_harness(&host, &id),
         // Signing in and out is harness management's: a box of its own, then review and save.
-        Action::HarnessSettings { host, id } => crate::settings::open_harness_settings(s, &host, &id),
-        Action::HarnessManage {} => crate::settings::open(s, Some(crate::settings::Tab::Harnesses)),
-        _ => {}
+        HarnessesAction::Settings { host, id } => crate::settings::open_harness_settings(s, &host, &id),
+        HarnessesAction::Manage {} => crate::settings::open(s, Some(crate::settings::Tab::Harnesses)),
     }
 }

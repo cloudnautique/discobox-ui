@@ -2,7 +2,7 @@
 // src/ui/psycho/harnesses.rs. A card per harness: how it stands, the one new managers run, and
 // the check's four steps. Signing in is harness management's (Set up, Sign out). Copy is verbatim
 // from the prototype's usage.tsx.
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { Child } from "@rune/ui";
 import type { HarnessCard, HarnessTab, HarnessesPageModel, LimitCard, LimitWindow, NoUsage, UsagePageModel } from "../model";
 import { Heading, T } from "../kit/text";
@@ -33,17 +33,17 @@ function HarnessOverview({ c }: { c: HarnessCard }) {
           </row>
           <text {...T.caption} noWrap truncate>{c.computer !== undefined ? `${c.status} · ${c.computer}` : c.status}</text>
         </col>
-        <Button key={key("settings")} variant="ghost" onPress={() => dispatch({ type: "harnessSettings", host: c.host, id: c.id })} title="Settings…" />
+        <Button key={key("settings")} variant="ghost" onPress={() => send.harnesses({ op: "settings", host: c.host, id: c.id })} title="Settings…" />
       </row>
       <row w="full" gap={6} align="center">
         {!c.setUp
-          ? <Button key={key("set-up")} variant="secondary" onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: c.host, id: c.id } })} title={c.signingIn ? "Continue signing in" : "Set up"} />
+          ? <Button key={key("set-up")} variant="secondary" onPress={() => send.harness({ op: "signIn", host: c.host, id: c.id })} title={c.signingIn ? "Continue signing in" : "Set up"} />
           : (
             <row gap={6} align="center">
-              {c.canSignIn && <Button key={key("sign-in")} variant="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: c.host, id: c.id } })} title={c.signingIn ? "Continue signing in" : c.signInAgain ? "Sign in again" : "Sign in"} />}
-              {!c.isDefault && <Button key={key("default")} variant="secondary" disabled={c.makingDefault} onPress={() => dispatch({ type: "harnessMakeDefault", host: c.host, id: c.id })} title="Make default" />}
-              <Button key={key("check")} variant="ghost" help={CHECK_HELP} disabled={c.checking} onPress={() => dispatch({ type: "harness", action: { kind: "runCheck", host: c.host, id: c.id } })} title="Run the check" />
-              {c.canSignOut && <Button key={key("sign-out")} variant="ghost" disabled={c.isDefault} {...(c.isDefault ? {} : { onPress: () => dispatch({ type: "harnessSettings", host: c.host, id: c.id }) })} title="Sign out" />}
+              {c.canSignIn && <Button key={key("sign-in")} variant="primary" onPress={() => send.harness({ op: "signIn", host: c.host, id: c.id })} title={c.signingIn ? "Continue signing in" : c.signInAgain ? "Sign in again" : "Sign in"} />}
+              {!c.isDefault && <Button key={key("default")} variant="secondary" disabled={c.makingDefault} onPress={() => send.harnesses({ op: "makeDefault", host: c.host, id: c.id })} title="Make default" />}
+              <Button key={key("check")} variant="ghost" help={CHECK_HELP} disabled={c.checking} onPress={() => send.harness({ op: "runCheck", host: c.host, id: c.id })} title="Run the check" />
+              {c.canSignOut && <Button key={key("sign-out")} variant="ghost" disabled={c.isDefault} {...(c.isDefault ? {} : { onPress: () => send.harnesses({ op: "settings", host: c.host, id: c.id }) })} title="Sign out" />}
             </row>
           )}
       </row>
@@ -101,8 +101,8 @@ function Onboarding({ resume }: { resume?: string }) {
             : "An agent can walk you through a repository, a manager and its access."}</text>
         </col>
         {resume !== undefined
-          ? <Button key="harnesses-resume-onboarding" variant="secondary" onPress={() => dispatch({ type: "onboarding", action: { kind: "start" } })} title="Resume onboarding" />
-          : <Button key="harnesses-set-up-with-agent" variant="secondary" onPress={() => dispatch({ type: "shell", action: { what: "newManager" } })} title="Set up with an agent" />}
+          ? <Button key="harnesses-resume-onboarding" variant="secondary" onPress={() => send.onboarding({ op: "start" })} title="Resume onboarding" />
+          : <Button key="harnesses-set-up-with-agent" variant="secondary" onPress={() => send.shell({ op: "newManager" })} title="Set up with an agent" />}
       </row>
     </col>
   );
@@ -115,7 +115,7 @@ function Tabs({ on }: { on: HarnessTab }) {
     <row gap={22} w="full">
       {tabs.map((t) => (
         <col key={`harnesses-tab-${t.tab}`} gap={6} role="tab" label={t.title} selected={t.tab === on} cursor="pointer" focusable
-          onPress={() => dispatch({ type: "shell", action: { what: "harnessesTab", tab: t.tab } })}>
+          onPress={() => send.harnesses({ op: "tab", tab: t.tab })}>
           <text size={13} weight={t.tab === on ? 600 : 400} color={t.tab === on ? "text" : "text-secondary"}>{t.title}</text>
           <box w="full" h={2} fill={t.tab === on ? "accent" : "canvas"} />
         </col>
@@ -177,7 +177,7 @@ function NoUsageCard({ none }: { none: NoUsage[] }) {
         <row key={`usage-none-${i}`} w="full" gap={8} align="center">
           <Dot ring size={7} />
           <text size={12} color="text" grow={1} minW={0} noWrap truncate>{n.name}</text>
-          {n.setUp ? <text {...T.caption} noWrap>{n.signIn}</text> : <Link k={`usage-set-up-${i}`} onPress={() => dispatch({ type: "harnessManage" })}>Set up</Link>}
+          {n.setUp ? <text {...T.caption} noWrap>{n.signIn}</text> : <Link k={`usage-set-up-${i}`} onPress={() => send.harnesses({ op: "manage" })}>Set up</Link>}
         </row>
       ))}
       <text {...T.caption} wrap w="full">Discobox only sees usage a provider reports in its answers: Claude and ChatGPT sign-ins today.</text>

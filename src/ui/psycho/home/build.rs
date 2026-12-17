@@ -1,6 +1,5 @@
 //! Building Home's model from the state.
 
-use super::super::Action;
 use super::super::boxes::{self, BoxKey};
 use super::*;
 use crate::activity::Activity;
@@ -352,13 +351,12 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
 }
 
 /// Home's own buttons.
-pub fn apply(s: &mut State, action: Action) {
+pub fn apply(s: &mut State, action: HomeAction) {
     match action {
-        Action::HomeReview { host } => s.review_held_boxes(&host),
-        Action::HomeFeedMore {} => s.home.open_feed(),
-        Action::HomeComputersMore {} => s.home.open_computers(),
-        Action::HomeRecognise { ids } => s.recognise_managers(ids.into_iter().map(|k| (k.host, k.id)).collect()),
-        Action::HomeRecogniseToggle { key } => s.toggle_recognise_manager(key.host, key.id),
-        _ => {}
+        HomeAction::Review { host } => s.review_held_boxes(&host),
+        HomeAction::FeedMore {} => s.home.open_feed(),
+        HomeAction::ComputersMore {} => s.home.open_computers(),
+        HomeAction::Recognise { ids } => s.recognise_managers(ids.into_iter().map(|k| (k.host, k.id)).collect()),
+        HomeAction::RecogniseToggle { key } => s.toggle_recognise_manager(key.host, key.id),
     }
 }

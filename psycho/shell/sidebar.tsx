@@ -3,7 +3,7 @@
 // other box; then Setup as three icons at the bottom: Harnesses (with where harnesses stand),
 // Credentials and Settings. Selection, the box menu and approvals go through Rust (`ShellSidebarModel`
 // in src/ui/psycho/shell.rs).
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { UiEvent } from "@rune/ui";
 import type { Child } from "@rune/ui";
 import type { ArchivedRow, ArchivedSection, BoxItem, BulkBar, ManagerRow, Need, ShellSidebarModel, TreeBox, UsageCard } from "../model";
@@ -34,7 +34,7 @@ function sub(b: BoxItem, computer: boolean): string {
 }
 
 function Home(p: { selected: boolean }) {
-  return <NavRow k="nav-home" icon="home" label="Home" selected={p.selected} onPress={() => dispatch({ type: "shell", action: { what: "home" } })} />;
+  return <NavRow k="nav-home" icon="home" label="Home" selected={p.selected} onPress={() => send.shell({ op: "home" })} />;
 }
 
 /** One row of the trees. A manager has its avatar and a status line; a worker or a box has its
@@ -42,7 +42,7 @@ function Home(p: { selected: boolean }) {
 function SidebarBox(p: { box: BoxItem; depth: number; animate: boolean; computer: boolean; k?: string }) {
   const b = p.box;
   const manager = b.avatar.kind === "manager";
-  const select = (e: UiEvent) => dispatch({ type: "selectBox", key: b.key, shift: e.shift === true, add: e.mod === true });
+  const select = (e: UiEvent) => send.boxes({ op: "select", key: b.key, shift: e.shift === true, add: e.mod === true });
   return (
     <contextMenu menu="box" host={b.key.host} box={b.key.box}>
       <SelectableRow variant="sidebar" key={p.k ?? `side-box-${b.key.host}-${b.key.box}`} selected={b.selected}
@@ -75,7 +75,7 @@ function Fold(p: { k: string; title: string; count: number; open: boolean; needs
   return (
     <col gap={2} w="full">
       <SectionHeader title={p.open && p.k !== "boxes" ? p.title : `${p.title} · ${p.count}`}
-        fold={{ k: `side-section-${p.k}`, label, open: p.open, needs: !p.open && p.needs, onPress: () => dispatch({ type: "toggleSidebar", key: p.k }) }}>
+        fold={{ k: `side-section-${p.k}`, label, open: p.open, needs: !p.open && p.needs, onPress: () => send.shell({ op: "foldSection", key: p.k }) }}>
         {p.action}
       </SectionHeader>
       {p.open && p.children}
@@ -89,7 +89,7 @@ function ManagerGroup(p: { g: ManagerRow; fixed: boolean; animate: boolean; comp
   const k = `${g.item.key.host}/${g.item.key.box}`;
   const n = g.workers.length;
   const words = `${n} ${n === 1 ? "task" : "tasks"}`;
-  const toggle = () => dispatch({ type: "toggleSidebar", key: `workers:${k}` });
+  const toggle = () => send.shell({ op: "foldSection", key: `workers:${k}` });
   return (
     <col key={`side-manager-${g.item.key.host}-${g.item.key.box}`} gap={2} w="full">
       <row w="full" align="center">
@@ -119,7 +119,7 @@ function ManagerGroup(p: { g: ManagerRow; fixed: boolean; animate: boolean; comp
 function ArchivedBox(p: { r: ArchivedRow }) {
   const r = p.r;
   const k = `${r.item.key.host}-${r.item.key.box}`;
-  const pick = () => dispatch({ type: "boxes", action: { kind: "pickArchived", key: r.item.key } });
+  const pick = () => send.boxes({ op: "pickArchived", key: r.item.key });
   return (
     <row key={`side-archived-${k}`} w="full" px={8} py={6} gap={8} align="start" radius={7}
       fill={r.picked ? "surface" : "sidebar"} border={r.picked ? "border" : "sidebar"} borderWidth={1}
@@ -136,10 +136,10 @@ function ArchivedBox(p: { r: ArchivedRow }) {
         <text {...T.caption} wrap>{r.note}</text>
         <row gap={12} pt={2}>
           {r.canRestore && (
-            <Link k={`archived-restore-${k}`} onPress={() => dispatch({ type: "boxes", action: { kind: "confirm", key: r.item.key, action: "unarchive" } })}>Restore</Link>
+            <Link k={`archived-restore-${k}`} onPress={() => send.boxes({ op: "confirm", key: r.item.key, action: "unarchive" })}>Restore</Link>
           )}
           {r.canPurge && (
-            <Link k={`archived-purge-${k}`} onPress={() => dispatch({ type: "boxes", action: { kind: "confirm", key: r.item.key, action: "purge" } })}>Purge</Link>
+            <Link k={`archived-purge-${k}`} onPress={() => send.boxes({ op: "confirm", key: r.item.key, action: "purge" })}>Purge</Link>
           )}
         </row>
       </col>
@@ -151,20 +151,20 @@ function ArchivedBox(p: { r: ArchivedRow }) {
 function Archived(p: { a: ArchivedSection; fixed: boolean }) {
   const a = p.a;
   if (a.rows.length === 0) return <col key="side-archived" />;
-  const toggle = { k: "archived-toggle", label: `Archived, ${a.rows.length}`, open: a.open, onPress: () => dispatch({ type: "boxes", action: { kind: "toggleArchived" } }) };
+  const toggle = { k: "archived-toggle", label: `Archived, ${a.rows.length}`, open: a.open, onPress: () => send.boxes({ op: "toggleArchived" }) };
   return (
     <col key="side-archived" gap={2} w="full">
       <SectionHeader title={`Archived · ${a.rows.length}`} {...(p.fixed ? {} : { fold: toggle })}>
         {a.open && a.picked > 0 && a.purgeLabel.length <= 9 && (
-          <Link k="archived-purge-picked" onPress={() => dispatch({ type: "boxes", action: { kind: "purgePicked" } })}>{a.purgeLabel}</Link>
+          <Link k="archived-purge-picked" onPress={() => send.boxes({ op: "purgePicked" })}>{a.purgeLabel}</Link>
         )}
         {a.open && a.picked === 0 && a.rows.length > 1 && (
-          <Link k="archived-pick-all" onPress={() => dispatch({ type: "boxes", action: { kind: "pickAllArchived" } })}>Select all</Link>
+          <Link k="archived-pick-all" onPress={() => send.boxes({ op: "pickAllArchived" })}>Select all</Link>
         )}
       </SectionHeader>
       {a.open && a.picked > 0 && a.purgeLabel.length > 9 && (
         <row px={8} pb={2}>
-          <Link k="archived-purge-picked" onPress={() => dispatch({ type: "boxes", action: { kind: "purgePicked" } })}>{a.purgeLabel}</Link>
+          <Link k="archived-purge-picked" onPress={() => send.boxes({ op: "purgePicked" })}>{a.purgeLabel}</Link>
         </row>
       )}
       {a.open && a.rows.map((r) => <ArchivedBox r={r} />)}
@@ -177,9 +177,9 @@ function Archived(p: { a: ArchivedSection; fixed: boolean }) {
 function Bulk({ b }: { b: BulkBar }) {
   return (
     <SelectionBar k="box-selection-bar" bind={b.bind} title={`${b.count} selected`} hint={b.hint}
-      aside={<Link k="select-all-boxes" onPress={() => dispatch({ type: "boxes", action: { kind: "selectAll" } })}>Select All</Link>}>
+      aside={<Link k="select-all-boxes" onPress={() => send.boxes({ op: "selectAll" })}>Select All</Link>}>
       <Button key="bulk-actions" title="Actions…" disabled={!b.ready} opacity={b.ready ? 1 : 0.5}
-        onPress={() => dispatch({ type: "boxes", action: { kind: "bulkMenu" } })} />
+        onPress={() => send.boxes({ op: "bulkMenu" })} />
     </SelectionBar>
   );
 }
@@ -189,7 +189,7 @@ function NeedRow({ n }: { n: Need }) {
     <row key={`side-needs-${n.host}-${n.kind}-${n.id}`} w="full" px={8} py={6} gap={9} align="center" radius={8}
       fill="surface" border="activity-attention" borderWidth={1} role="button" label={`${n.short}, ${n.boxName}. Review`}
       cursor="pointer" focusable hover="hover"
-      onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>
+      onPress={() => send.shell({ op: "review", host: n.host, kind: n.kind, id: n.id })}>
       <statusLight light="attention" />
       <col grow={1} minW={0} gap={1}>
         <text size={12.5} weight={600} color="text" noWrap truncate>{n.short}</text>
@@ -216,7 +216,7 @@ function UsageCardView({ c }: { c: UsageCard }) {
   return (
     <col key="side-usage-card" w="full" pad={10} gap={11} radius={10} fill="surface" shadow="card"
       role="button" label={`Usage. ${c.label}`} help={c.label} focusable cursor="pointer" hover="hover"
-      onPress={() => dispatch({ type: "shell", action: { what: "harnessesTab", tab: "usage" } })}>
+      onPress={() => send.harnesses({ op: "tab", tab: "usage" })}>
       {c.rows.map((r, i) => (
         <UsageAgentRow k={`usage-row-${i}`} agent={r.agent} name={r.name} percent={r.percent} window={r.window} used={r.used} close={r.close} {...(r.note !== undefined ? { note: r.note } : {})} />
       ))}
@@ -232,11 +232,11 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
   const narrowed = m.find.narrowed;
   // On Managers, or on Boxes while groups stand in for it: that section stays, even with no match
   // under it, so "+" is always there.
-  const addManager = <Add k="side-manager-add" label="New manager" onPress={() => dispatch({ type: "shell", action: { what: "newManager" } })} />;
+  const addManager = <Add k="side-manager-add" label="New manager" onPress={() => send.shell({ op: "newManager" })} />;
   return (
     <col key="shell-sidebar" w={m.width} h="full" fill="sidebar" px={10} pt={12} pb={10} gap={10}>
       <row key="side-brand" h={34} px={8} gap={8} align="center" radius={8} fill="surface" shadow="control"
-        {...(m.menu ? { help: "Menu", cursor: "pointer", hover: "hover", onPress: () => dispatch({ type: "shell", action: { what: "menu" } }) } : {})}>
+        {...(m.menu ? { help: "Menu", cursor: "pointer", hover: "hover", onPress: () => send.shell({ op: "menu" }) } : {})}>
         <Dot color="accent" size={7} />
         <text size={12} weight={600} color="text" noWrap minW={58}>Discobox</text>
         <box grow={1} />
@@ -244,7 +244,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
           ? (
             <row key="side-computer" h={22} px={6} gap={4} align="center" radius={6} fill="hover" role="button"
               label={`Computers: ${m.switch ? m.scope : (m.computer ?? "Computer")}${m.troubled ? ", one isn’t connected" : ""}`} help="Switch computer" cursor="pointer" focusable hover="selection"
-              onPress={() => dispatch({ type: "shell", action: { what: "computerMenu" } })}>
+              onPress={() => send.shell({ op: "computerMenu" })}>
               {m.troubled && <Dot color="accent" size={6} />}
               <text {...T.caption} color="text-secondary" noWrap truncate maxW={96}>{m.switch ? m.scope : (m.computer ?? "Computer")}</text>
               <icon size={10} color="text-tertiary">{"chevron-down" as const}</icon>
@@ -257,7 +257,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
       </row>
       <col gap={2}>
         <Home selected={m.home} />
-        <NavRow k="nav-work" icon="inbox" label="Work" selected={m.work} onPress={() => dispatch({ type: "shell", action: { what: "work" } })} />
+        <NavRow k="nav-work" icon="inbox" label="Work" selected={m.work} onPress={() => send.shell({ op: "work" })} />
       </col>
       <Find f={m.find} />
       <col grow={1} minH={0} gap={4} scrollY>
@@ -266,7 +266,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
             <Label>Needs you</Label>
             <Badge count={m.needs.length} />
             <box grow={1} />
-            <Link k="side-inbox-open" onPress={() => dispatch({ type: "approvals", action: { op: "inbox" } })}>All</Link>
+            <Link k="side-inbox-open" onPress={() => send.approvals({ op: "inbox" })}>All</Link>
           </row>
           {m.loaded && m.needs.length === 0 && !m.needsUnreadable && !m.needsUnread && <Empty variant="inline">Nothing needs you.</Empty>}
           {m.needs.length === 0 && m.needsUnreadable && <Empty variant="inline">Couldn’t read requests.</Empty>}
@@ -307,9 +307,9 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
       <Hairline />
       <col key="side-setup" w="full" gap={2}>
         <NavRow k="nav-harnesses" icon="sparkles" label="Harnesses" {...(badge !== undefined ? { note: badge, hot: true } : {})}
-          onPress={() => dispatch({ type: "shell", action: { what: "setup", target: "harnesses" } })} />
-        <NavRow k="nav-credentials" icon="key" label="Credentials" onPress={() => dispatch({ type: "shell", action: { what: "setup", target: "credentials" } })} />
-        <NavRow k="nav-settings" icon="gear" label="Settings" onPress={() => dispatch({ type: "shell", action: { what: "setup", target: "settings" } })} />
+          onPress={() => send.shell({ op: "setup", target: "harnesses" })} />
+        <NavRow k="nav-credentials" icon="key" label="Credentials" onPress={() => send.shell({ op: "setup", target: "credentials" })} />
+        <NavRow k="nav-settings" icon="gear" label="Settings" onPress={() => send.shell({ op: "setup", target: "settings" })} />
       </col>
       {m.usage !== undefined && <UsageCardView c={m.usage} />}
     </col>

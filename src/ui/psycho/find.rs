@@ -1,12 +1,10 @@
 //! Finding boxes in the sidebar: what the list is narrowed to and how it is grouped, beside the
 //! search field (a Rust slot, `ui::shell_sidebar`). Drawn by `psycho/shell/find.tsx`.
 
-use super::BoxesAction;
 use super::boxes::{self, BoxItem};
 use crate::app::State;
 use crate::features::sidebar::{ActivityFilter, Group, grouping};
 use crate::prefs::Grouping;
-use rune::Tx;
 use serde::Serialize;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -96,26 +94,5 @@ pub fn group(s: &State, g: &Group, needs: impl Fn(&BoxItem) -> bool) -> BoxGroup
         open: g.open,
         needs: items.iter().any(needs),
         items: if g.open { items } else { Vec::new() },
-    }
-}
-
-pub fn apply(s: &mut State, action: BoxesAction, tx: Option<&mut Tx>) {
-    match action {
-        BoxesAction::FilterMenu {} => {
-            if let Some(tx) = tx {
-                crate::ui::sidebar::filter_menu(s, "side-filter", tx);
-            }
-        }
-        BoxesAction::RemoveFilter { tag: None } => s.sidebar.set_filter(ActivityFilter::All),
-        // Only a tag that is on: a second press must not put it back.
-        BoxesAction::RemoveFilter { tag: Some(tag) } => {
-            if s.sidebar.tag_filters().contains(&tag) {
-                s.sidebar.toggle_tag_filter(&tag);
-            }
-        }
-        BoxesAction::ClearFilters {} => s.sidebar.clear_filters(),
-        BoxesAction::ShowAllComputers {} => s.set_scope(None),
-        BoxesAction::ToggleGroup { name } => s.toggle_group(&name),
-        _ => {}
     }
 }

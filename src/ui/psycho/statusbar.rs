@@ -1,11 +1,10 @@
 //! The bar at the window's foot (docs/design/new-shell/SPEC.md §2, "The status bar"): what the
 //! toolbar and the status bar of UX-SPEC §1.2 did. Drawn by `psycho/shell/statusbar.tsx`.
 
-use super::ShellAction;
 use super::boxes::BoxKey;
 use crate::app::{Connection, State};
 use crate::ui::bound::suffix;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
@@ -142,27 +141,53 @@ fn shells(s: &State) -> Option<ShellsControl> {
     })
 }
 
+/// What a script may ask of the bar at the window's foot (`Action::StatusBar`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum StatusBarAction {
+    /// Shows or hides the sidebar.
+    ToggleSidebar {},
+    /// Reads every computer in scope again, now.
+    Refresh {},
+    /// *Shells · N*: shows or hides the shells of the box the button was drawn for.
+    ToggleShells { key: BoxKey },
+    /// *New shell*: opens the first one in the box the button was drawn for.
+    NewShell { key: BoxKey },
+    /// Reads the open box's terminals again.
+    ReloadTerminals {},
+    /// Connects the computer the bar named, if it is still the same server and isn't connected.
+    Reconnect { host: String, server: String },
+}
+
 /// Runs one of the bar's actions.
-pub fn apply(s: &mut State, action: ShellAction) {
+pub fn apply(s: &mut State, action: StatusBarAction) {
     match action {
-        ShellAction::ToggleSidebar {} => s.toggle_sidebar(),
-        ShellAction::Refresh {} => s.refresh(),
+        StatusBarAction::ToggleSidebar {} => s.toggle_sidebar(),
+        StatusBarAction::Refresh {} => s.refresh(),
         // Only what the bar offers now, for the box it was drawn for: the script's `disabled` is
         // presentation, and a button that showed shells never makes one.
-        ShellAction::ToggleShells { key } if shells(s).is_some_and(|c| c.enabled && c.any && c.key == key) => {
-            s.toggle_shells()
+        StatusBarAction::ToggleShells { key } => {
+            if shells(s).is_some_and(|c| c.enabled && c.any && c.key == key) {
+                s.toggle_shells();
+            }
         }
-        ShellAction::NewShell { key } if shells(s).is_some_and(|c| c.enabled && !c.any && c.key == key) => {
-            s.new_shell(false)
+        StatusBarAction::NewShell { key } => {
+            if shells(s).is_some_and(|c| c.enabled && !c.any && c.key == key) {
+                s.new_shell(false);
+            }
         }
-        ShellAction::ReloadTerminals {} if shells(s).is_some() => s.reload_screen(),
-        ShellAction::Reconnect { host, server } => {
+        StatusBarAction::ReloadTerminals {} => {
+            if shells(s).is_some() {
+                s.reload_screen();
+            }
+        }
+        StatusBarAction::Reconnect { host, server } => {
             match s.host(&host).filter(|h| h.server_key() == server).map(|h| h.connection()) {
                 Some(Connection::Disconnected) => s.connect(&host),
                 Some(c) if !c.is_connected() => s.retry(&host),
                 _ => {}
             }
         }
-        _ => {}
     }
 }

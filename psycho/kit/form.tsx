@@ -1,6 +1,6 @@
 // The pieces every Settings page is built from, as src/ui/settings.rs drew them: grouped
 // sections of labelled rows on the window's surface.
-import { dispatch } from "@app";
+import { sendSettings } from "../send";
 import type { Child } from "@rune/ui";
 import type { Pref } from "../model";
 import type { IconName } from "@rune/ui";
@@ -24,7 +24,7 @@ export function Line(p: { label: string; control: Child; caption?: string }) {
 export function Switch(p: { name: string; pref: Pref; on: boolean; enabled?: boolean }) {
   return (
     <switch name={p.name} label={p.name} on={p.on} enabled={p.enabled ?? true}
-      onToggle={() => dispatch({ type: "setPref", pref: p.pref, on: !p.on })} />
+      onToggle={() => sendSettings.page({ op: "setPref", pref: p.pref, on: !p.on })} />
   );
 }
 

@@ -30,6 +30,6 @@ fn a_leader_command_closes_the_sheet_and_runs() {
     assert!(!rt.state.commands_open, "Tools left the sheet open");
     // Refused once the sheet is closed.
     let mut s = demo("demo-ui");
-    super::commands::apply(&mut s, Action::RunCommand { command: Command::Help }, None);
+    super::commands::apply(&mut s, CommandsAction::Run { command: Command::Help }, None);
     assert!(!s.commands_open);
 }

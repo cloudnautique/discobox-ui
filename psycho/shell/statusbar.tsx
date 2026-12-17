@@ -2,7 +2,7 @@
 // and refresh buttons, the approvals count, the box's shells, and what is out of the ordinary (a
 // chord waiting for its second key, paused reads, a computer that isn't connected). It is always
 // there, so nothing it says resizes the terminal. Its model is src/ui/psycho/statusbar.rs.
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { StatusBarModel } from "../model";
 import { Button } from "../kit/buttons";
 import { Pill, StatusBadge } from "../kit/indicators";
@@ -16,9 +16,9 @@ export function statusBar(_view: unknown, m: StatusBarModel) {
       <Hairline />
       <row w="full" h={30} px={10} gap={8} align="center">
         <Button variant="icon" key="toggle-sidebar" glyph="sidebar" help="Toggle sidebar"
-          onPress={() => dispatch({ type: "shell", action: { what: "toggleSidebar" } })} />
+          onPress={() => send.statusBar({ op: "toggleSidebar" })} />
         <Pill variant="action" k="approval-inbox" text={approvals.title} hot={approvals.waiting}
-          onPress={() => dispatch({ type: "approvals", action: { op: "inbox" } })} />
+          onPress={() => send.approvals({ op: "inbox" })} />
         {m.hint !== undefined && <text {...MONO_CAPTION} color="text-secondary" noWrap>{m.hint}</text>}
         <box grow={1} minW={0} />
         {connection !== undefined && (
@@ -26,7 +26,7 @@ export function statusBar(_view: unknown, m: StatusBarModel) {
             <StatusBadge text={connection.badge} color={connection.trying ? "warning" : "text-secondary"} showDot />
             <Caption text={connection.name} />
             <Button key={`reconnect${connection.bind}`} title="Reconnect"
-              onPress={() => dispatch({ type: "shell", action: { what: "reconnect", host: connection.host, server: connection.server } })} />
+              onPress={() => send.statusBar({ op: "reconnect", host: connection.host, server: connection.server })} />
           </row>
         )}
         {m.refreshOverride !== undefined && (
@@ -39,14 +39,14 @@ export function statusBar(_view: unknown, m: StatusBarModel) {
         {shells !== undefined && (
           <Pill variant="action" k={`${shells.any ? "toggle-shells" : "first-shell"}${shells.bind}`} text={shells.title} disabled={!shells.enabled}
             {...(shells.help !== undefined ? { help: shells.help } : {})}
-            onPress={() => dispatch({ type: "shell", action: { what: shells.any ? "toggleShells" : "newShell", key: shells.key } })} />
+            onPress={() => send.statusBar({ op: shells.any ? "toggleShells" : "newShell", key: shells.key })} />
         )}
         {shells !== undefined && (
           <Pill variant="action" k="reload-screen" text="Reload terminals"
-            onPress={() => dispatch({ type: "shell", action: { what: "reloadTerminals" } })} />
+            onPress={() => send.statusBar({ op: "reloadTerminals" })} />
         )}
         <Button variant="icon" key="refresh" glyph="refresh" help="Refresh workspace"
-          onPress={() => dispatch({ type: "shell", action: { what: "refresh" } })} />
+          onPress={() => send.statusBar({ op: "refresh" })} />
       </row>
     </col>
   );

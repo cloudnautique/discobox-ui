@@ -3,7 +3,6 @@
 //! sheets as the box menu (the destroy sheet and its ledger for Archive). Drawn by
 //! `psycho/shell/sidebar.tsx`; the menu is a Rust popup.
 
-use super::BoxesAction;
 use crate::app::{BoxRef, State};
 use crate::features::boxes::Action as BoxAction;
 use rune::{PopupItem, PopupMenu, Tx};
@@ -53,25 +52,19 @@ pub fn model(s: &State) -> Option<BulkBar> {
 
 /// Opens *Actions…* under the bar: one item per action all picked boxes allow, each naming what
 /// it will ask about. The sheet carries the exact boxes; nothing runs until it is confirmed.
-pub fn apply(s: &mut State, action: BoxesAction, tx: Option<&mut Tx>) {
-    match action {
-        BoxesAction::SelectAll {} => s.select_all_boxes(),
-        BoxesAction::BulkMenu {} => {
-            let targets = s.visible_box_selection();
-            if targets.len() < 2 {
-                return;
+pub fn menu(s: &mut State, tx: Option<&mut Tx>) {
+    let targets = s.visible_box_selection();
+    if targets.len() < 2 {
+        return;
+    }
+    let menu = ready(s, &targets)
+        .into_iter()
+        .fold(PopupMenu::new(), |m, a| m.item(PopupItem::new(a.id(), format!("{} Selected…", a.title()))));
+    if let Some(tx) = tx {
+        tx.popup_menu(menu, "bulk-actions", move |s: &mut State, picked, _| {
+            if let Some(action) = picked.and_then(BoxAction::parse) {
+                s.open_box_action(action, targets.clone());
             }
-            let menu = ready(s, &targets)
-                .into_iter()
-                .fold(PopupMenu::new(), |m, a| m.item(PopupItem::new(a.id(), format!("{} Selected…", a.title()))));
-            if let Some(tx) = tx {
-                tx.popup_menu(menu, "bulk-actions", move |s: &mut State, picked, _| {
-                    if let Some(action) = picked.and_then(BoxAction::parse) {
-                        s.open_box_action(action, targets.clone());
-                    }
-                });
-            }
-        }
-        _ => {}
+        });
     }
 }

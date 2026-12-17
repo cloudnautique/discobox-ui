@@ -1,6 +1,6 @@
 // The Work page (docs/design/new-shell/SPEC.md §5a): leads grouped into state sections, from
 // src/ui/psycho/work.rs. Opening a lead and the box menu go through Rust.
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { IconName } from "@rune/ui";
 import type { InboxFilter, InboxModel, Lead, WorkSection } from "../model";
 import { Label, T } from "../kit/text";
@@ -28,7 +28,7 @@ function SectionHeader({ section }: { section: WorkSection }) {
     <semantics expanded={!section.collapsed}>
       <row key={`work-section-${section.state}`} w="full" pt={14} pb={4} px={8} gap={6} align="center"
         cursor="pointer" focusable role="button" label={`${section.title}, ${count}`}
-        onPress={() => dispatch({ type: "work", action: { op: "toggleSection", state: section.state } })}>
+        onPress={() => send.work({ op: "toggleSection", state: section.state })}>
         <icon size={10} color="text-tertiary">{chevron}</icon>
         {title}
       </row>
@@ -44,7 +44,7 @@ function LeadRow(p: { lead: Lead; needsYou: boolean; showComputer: boolean; anim
   return (
     <contextMenu menu="lead" host={lead.key.host} box={lead.key.box}>
       <SelectableRow variant="page" key={`lead-${lead.key.host}-${lead.key.box}`} reachable={lead.reachable}
-        label={`${lead.title}, ${lead.status}`} onPress={() => dispatch({ type: "work", action: { op: "openLead", key: lead.key } })}>
+        label={`${lead.title}, ${lead.status}`} onPress={() => send.work({ op: "openLead", key: lead.key })}>
         <statusLight light={lead.light} working={lead.working} animate={p.animate} />
         <col grow={1} minW={0} gap={2}>
           <text size={13} weight={500} color="text" noWrap truncate>{lead.title}</text>
@@ -71,7 +71,7 @@ function InboxEmpty({ m }: { m: InboxModel }) {
     <Empty variant="centered" title={message}>
       {m.loaded && m.filter !== "all" && (
         <Button key="clear-inbox-filter" title="Show all work"
-          onPress={() => dispatch({ type: "work", action: { op: "filter", filter: "all" } })} />
+          onPress={() => send.work({ op: "filter", filter: "all" })} />
       )}
     </Empty>
   );
@@ -113,7 +113,7 @@ export function workInbox(_view: unknown, m: InboxModel) {
         </col>
         <row w="full">
           <segmented name="work-filter" options={FILTERS.map(([, title]) => title)} selected={FILTERS.findIndex(([f]) => f === m.filter)} w={460}
-            onPick={(e) => dispatch({ type: "work", action: { op: "filter", filter: FILTERS[e.index]![0] } })} />
+            onPick={(e) => send.work({ op: "filter", filter: FILTERS[e.index]![0] })} />
         </row>
         {(!m.loaded || m.sections.length === 0) && <InboxEmpty m={m} />}
         <virtualList key="work-list" pb={20} gap={2} role="list" label="Work inbox" w="full" grow={1} minH={0}

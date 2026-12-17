@@ -1,8 +1,8 @@
 // The inspector's Services section. Rust works out which ports belong to which service and
 // what is disabled (src/ui/psycho/inspector.rs); this file only lays them out.
-import { dispatch } from "@app";
+import { send as app } from "../send";
 import type { Child } from "@rune/ui";
-import type { Action, Port, ServiceRow, ServicesModel, TaskServicesModel } from "../model";
+import type { Port, ServiceRow, ServicesAction, ServicesModel, TaskServicesModel } from "../model";
 import { CALLOUT, CALLOUT_MEDIUM, CALLOUT_SECONDARY, CAPTION, HEADLINE, Heading } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Hairline } from "../kit/rows";
@@ -18,15 +18,15 @@ function Finding() {
   );
 }
 
-function PortRow({ m, port, showName, send }: { m: ServicesModel; port: Port; showName: boolean; send: (action: Action) => void }) {
+function PortRow({ m, port, showName, send }: { m: ServicesModel; port: Port; showName: boolean; send: (action: ServicesAction) => void }) {
   const target = { port: port.port, udp: port.udp };
   let open: Child = null;
   if (port.proto === "http" && port.desktop) {
-    open = <Button key="open" title="Open Desktop" disabled={m.desktopOpening} onPress={() => send({ type: "openDesktop" })} />;
+    open = <Button key="open" title="Open Desktop" disabled={m.desktopOpening} onPress={() => send({ op: "openDesktop" })} />;
   } else if (port.proto === "http" || port.proto === "https") {
-    open = <Button key="open" title="Open" disabled={!m.canOpen} onPress={() => send({ type: "openPort", ...target })} />;
+    open = <Button key="open" title="Open" disabled={!m.canOpen} onPress={() => send({ op: "openPort", ...target })} />;
   } else if (port.proto === "tcp") {
-    open = <Button variant="menu" key="open" title="Open" disabled={!m.canOpen} onPress={() => send({ type: "portMenu", ...target })} />;
+    open = <Button variant="menu" key="open" title="Open" disabled={!m.canOpen} onPress={() => send({ op: "portMenu", ...target })} />;
   }
   return (
     <col key={`port-${port.port}-${port.udp}${port.bind}`} w="full" gap={5} pad={10} fill="canvas" border="border" borderWidth={1} radius={7}>
@@ -34,14 +34,14 @@ function PortRow({ m, port, showName, send }: { m: ServicesModel; port: Port; sh
       <row gap={6} align="center">
         <text {...CALLOUT} grow={1}>{`Task ${port.port} · ${port.proto.toUpperCase()}`}</text>
         {open}
-        <Button variant="icon" key="copy" glyph="copy" help="Copy local address" onPress={() => send({ type: "copyAddress", ...target })} />
+        <Button variant="icon" key="copy" glyph="copy" help="Copy local address" onPress={() => send({ op: "copyAddress", ...target })} />
       </row>
       <wrapAnywhere font="caption" color="text-secondary" selectable>{`On this computer: ${port.address}`}</wrapAnywhere>
     </col>
   );
 }
 
-function Service({ m, row, send }: { m: ServicesModel; row: ServiceRow; send: (action: Action) => void }) {
+function Service({ m, row, send }: { m: ServicesModel; row: ServiceRow; send: (action: ServicesAction) => void }) {
   return (
     <col key={`service-${row.id}`} gap={7} w="full">
       <row gap={8} align="center">
@@ -56,12 +56,12 @@ function Service({ m, row, send }: { m: ServicesModel; row: ServiceRow; send: (a
   );
 }
 
-export function Services({ m, send = dispatch, embedded = false }: { m: ServicesModel; send?: (action: Action) => void; embedded?: boolean }) {
+export function Services({ m, send = app.services, embedded = false }: { m: ServicesModel; send?: (action: ServicesAction) => void; embedded?: boolean }) {
   const header = (
     <row align="center">
       <text {...HEADLINE} grow={1}>Services and ports</text>
       <Button variant="icon" key="refresh-services" glyph="refresh" help="Refresh services" disabled={!m.live || (m.current && m.reading)}
-        onPress={() => send({ type: "refreshServices" })} />
+        onPress={() => send({ op: "refresh" })} />
     </row>
   );
   if (!m.running) {
@@ -99,7 +99,7 @@ export function Services({ m, send = dispatch, embedded = false }: { m: Services
       ]}
       {m.empty && <text {...CALLOUT_SECONDARY}>No services or ports reported.</text>}
       <Button key="reconnect-ports" title="Reconnect ports" disabled={!m.live || m.finding}
-        onPress={() => send({ type: "reconnectPorts" })} />
+        onPress={() => send({ op: "reconnectPorts" })} />
       <text {...CAPTION} wrap>
         Desktop opens in the app. Other web ports open in your browser. Other ports provide a local address to copy.
         Forwards stay available while this app is connected.
@@ -111,7 +111,7 @@ export function Services({ m, send = dispatch, embedded = false }: { m: Services
 export function taskServices(_view: unknown, m: TaskServicesModel) {
   return (
     <col key="task-services-body" w="full" grow={1} minH={0} scrollY>
-      <Services m={m.services} embedded send={(action) => dispatch({ type: "taskServices", pane: m.pane, action })} />
+      <Services m={m.services} embedded send={(action) => app.tasks({ op: "services", pane: m.pane, action })} />
     </col>
   );
 }

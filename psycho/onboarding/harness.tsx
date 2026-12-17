@@ -1,7 +1,7 @@
 // Onboarding, step 1 of 2 (docs/design/new-shell/SPEC.md §10), from src/ui/psycho/onboarding.rs:
 // pick the harness, sign it in, check that it runs. Copy is verbatim from the prototype's
 // harness.tsx. Signing in is harness management's (Set up); pasting a key isn't drawn yet.
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { Choice, ComputerChoice, Elsewhere, HarnessStepModel } from "../model";
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
@@ -19,7 +19,7 @@ function Pick({ c, locked }: { c: Choice; locked: boolean }) {
     <col key={`onboarding-harness-${c.host}-${c.id}`} grow={1} w={1} minW={0} pad={14} gap={8} radius={12}
       fill={c.selected ? "selection" : "surface"} border={c.selected ? "accent" : "border"} borderWidth={1}
       role="radio" label={c.name} selected={c.selected} opacity={locked && !c.selected ? 0.5 : 1}
-      {...(locked ? {} : { cursor: "pointer" as const, focusable: true, hover: c.selected ? "selection" as const : "hover" as const, onPress: () => dispatch({ type: "onboarding", action: { kind: "choose", host: c.host, id: c.id } }) })}>
+      {...(locked ? {} : { cursor: "pointer" as const, focusable: true, hover: c.selected ? "selection" as const : "hover" as const, onPress: () => send.onboarding({ op: "choose", host: c.host, id: c.id }) })}>
       <row w="full" gap={10} align="center">
         <Avatar agent={c.agent} name={c.name} size={28} />
         <col grow={1} minW={0} gap={1}>
@@ -39,7 +39,7 @@ function Computers({ cs }: { cs: ComputerChoice[] }) {
         <row key={`onboarding-computer-${c.host}`} h={30} px={12} center radius={15} gap={6}
           fill={c.selected ? "selection" : "surface"} border={c.selected ? "accent" : "border"} borderWidth={1}
           role="radio" label={c.name} selected={c.selected} cursor="pointer" focusable hover={c.selected ? "selection" : "hover"}
-          onPress={() => dispatch({ type: "onboarding", action: { kind: "computer", host: c.host } })}>
+          onPress={() => send.onboarding({ op: "computer", host: c.host })}>
           <text size={12} weight={600} color="text" noWrap>{c.name}</text>
         </row>
       ))}
@@ -51,7 +51,7 @@ function Existing({ e }: { e: Elsewhere }) {
   return (
     <row key={`onboarding-elsewhere-${e.host}`} w="full" gap={8} align="center" px={12} py={8} radius={8} fill="surface" border="border" borderWidth={1}>
       <text {...T.caption} grow={1} minW={0} wrap>{`${e.title} is already on ${e.computer}. Continue it there, or start a new one here.`}</text>
-      <Link k={`onboarding-continue-on-${e.host}`} onPress={() => dispatch({ type: "onboarding", action: { kind: "continueOn", host: e.host } })}>{`Continue on ${e.computer}`}</Link>
+      <Link k={`onboarding-continue-on-${e.host}`} onPress={() => send.onboarding({ op: "continueOn", host: e.host })}>{`Continue on ${e.computer}`}</Link>
     </row>
   );
 }
@@ -92,7 +92,7 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
           {m.nameOnly !== undefined && (
             <row key="onboarding-name-only" w="full" gap={8} align="center" px={12} py={8} radius={8} fill="surface" border="border" borderWidth={1}>
               <text {...T.caption} grow={1} minW={0} wrap>{`A task named “${m.nameOnly}” is on this computer, but Discobox didn’t make it. Continue this conversation? It stays yours: it won’t be archived.`}</text>
-              <Link k="onboarding-adopt" onPress={() => dispatch({ type: "onboarding", action: { kind: "adopt" } })}>Continue this conversation</Link>
+              <Link k="onboarding-adopt" onPress={() => send.onboarding({ op: "adopt" })}>Continue this conversation</Link>
             </row>
           )}
           <Section variant="step" number="1" title={m.computer !== undefined ? `Harness on ${m.computer}` : "Harness"} done={picked}>
@@ -105,7 +105,7 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
               <text size={13} weight={600} color="text">{m.name !== "" ? `${m.name} signs in the way it always does, in a task of its own.` : "Pick a harness first."}</text>
               {m.signedIn
                 ? <row gap={8} align="center"><Dot color="text" size={6} /><text size={12} color="text">{m.signIn}</text></row>
-                : picked && <row><Button key="onboarding-sign-in" variant="secondary" onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: m.host ?? "", id: m.id ?? "" } })} title={m.signingIn ? "Continue signing in" : `Sign ${m.name} in`} /></row>}
+                : picked && <row><Button key="onboarding-sign-in" variant="secondary" onPress={() => send.harness({ op: "signIn", host: m.host ?? "", id: m.id ?? "" })} title={m.signingIn ? "Continue signing in" : `Sign ${m.name} in`} /></row>}
             </col>
           </Section>
           <Section variant="step" number="3" title="Check it runs" done={m.ready}>
@@ -114,11 +114,11 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
               {m.steps.length === 0 && (
                 <row pt={2}>
                   <Button key="onboarding-check" variant="secondary" help={CHECK_HELP} disabled={!m.signedIn || m.checking}
-                    onPress={() => dispatch({ type: "harness", action: { kind: "runCheck", host: m.host ?? "", id: m.id ?? "" } })} title="Run the check" />
+                    onPress={() => send.harness({ op: "runCheck", host: m.host ?? "", id: m.id ?? "" })} title="Run the check" />
                 </row>
               )}
               {m.steps.length > 0 && !m.checking && !m.ready && (
-                <row pt={4}><Button key="onboarding-check-again" variant="secondary" onPress={() => dispatch({ type: "harness", action: { kind: "runCheck", host: m.host ?? "", id: m.id ?? "" } })} title="Run the check again" /></row>
+                <row pt={4}><Button key="onboarding-check-again" variant="secondary" onPress={() => send.harness({ op: "runCheck", host: m.host ?? "", id: m.id ?? "" })} title="Run the check again" /></row>
               )}
               {m.problem !== undefined && <text {...T.caption} color="accent" wrap>{m.problem}</text>}
               <text {...T.caption} color="text-tertiary" wrap pt={4}>{CHECK_HELP}</text>
@@ -132,8 +132,8 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
           ? <text {...T.caption} color="accent" grow={1} minW={0} wrap>{m.error}</text>
           : m.startNote !== undefined ? <text {...T.caption} grow={1} minW={0} wrap>{m.startNote}</text>
           : <box grow={1} />}
-        {m.canCancel && <Button key="onboarding-cancel" variant="ghost" onPress={() => dispatch({ type: "onboardingCancel" })} title="Cancel" />}
-        <Button key="onboarding-start" variant="primary" disabled={!m.canStart || m.starting} onPress={() => dispatch({ type: "onboarding", action: { kind: "start" } })} title={m.error !== undefined ? "Try again" : m.start} />
+        {m.canCancel && <Button key="onboarding-cancel" variant="ghost" onPress={() => send.shell({ op: "home" })} title="Cancel" />}
+        <Button key="onboarding-start" variant="primary" disabled={!m.canStart || m.starting} onPress={() => send.onboarding({ op: "start" })} title={m.error !== undefined ? "Try again" : m.start} />
       </row>
     </col>
   );

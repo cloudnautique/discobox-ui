@@ -62,17 +62,3 @@ pub enum WorkerTab {
     Terminal,
     Files,
 }
-
-/// The panel's sections (§3). Workers and Activity are a manager's.
-#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(rename_all = "camelCase")]
-pub enum PanelTab {
-    #[default]
-    Overview,
-    /// The box's facts and tags (what the separate Details view used to show).
-    Details,
-    Services,
-    Workers,
-    Activity,
-}

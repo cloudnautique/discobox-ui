@@ -23,12 +23,12 @@ fn github(w: &Settings) -> crate::ui::psycho::github::GithubModel {
 /// The demo's two Apps that can sign a login in (a third, deleted on GitHub, was made and removed).
 fn two_apps() -> Settings {
     let mut w = catalog_window(Tab::Credentials);
-    area::apply(&mut w, Action::IdentityAddApp {}, None);
+    w.act_identity(IdentityAction::AddApp {});
     for _ in 0..3 {
-        area::apply(&mut w, Action::IdentityAppStep {}, None);
+        w.act_identity(IdentityAction::AppStep {});
     }
     let gone = github(&w).apps[1].client_id.clone();
-    area::apply(&mut w, Action::IdentityRemoveApp { client_id: gone }, None);
+    w.act_identity(IdentityAction::RemoveApp { client_id: gone });
     assert_eq!(github(&w).apps.len(), 2);
     w
 }
@@ -37,12 +37,12 @@ fn two_apps() -> Settings {
 #[test]
 fn the_chooser_buttons_change_key_when_the_question_is_asked_again() {
     let mut w = two_apps();
-    area::apply(&mut w, Action::IdentityConnect { bot: true }, None);
+    w.act_identity(IdentityAction::Connect { bot: true });
     let mut rt = runtime(w, true);
     let before = keys(&rt, "choose-with-");
     assert!(before.len() >= 2, "one button for each App that can sign in: {before:?}");
-    area::apply(&mut rt.state, Action::IdentityCancel {}, None);
-    area::apply(&mut rt.state, Action::IdentityConnect { bot: true }, None);
+    rt.state.act_identity(IdentityAction::Cancel {});
+    rt.state.act_identity(IdentityAction::Connect { bot: true });
     redraw(&mut rt, 1.0);
     let after = keys(&rt, "choose-with-");
     assert_eq!(before.len(), after.len());
@@ -55,23 +55,19 @@ fn the_chooser_buttons_change_key_when_the_question_is_asked_again() {
 #[test]
 fn an_app_that_stopped_being_usable_is_refused_not_replaced() {
     let mut w = two_apps();
-    area::apply(&mut w, Action::IdentityConnect { bot: true }, None);
+    w.act_identity(IdentityAction::Connect { bot: true });
     let choose = github(&w).flow.expect("the choice");
     assert_eq!(choose.apps.len(), 2);
     let (gone, left) = (choose.apps[0].client_id.clone(), choose.apps[1].client_id.clone());
-    area::apply(&mut w, Action::IdentityRemoveApp { client_id: gone.clone() }, None);
-    area::apply(
-        &mut w,
-        Action::IdentityConnectWith {
-            client_id: gone,
-            bot: true,
-            again: None,
-            scope: choose.scope.clone(),
-            login: choose.login.clone().unwrap_or_default(),
-            question: choose.question,
-        },
-        None,
-    );
+    w.act_identity(IdentityAction::RemoveApp { client_id: gone.clone() });
+    w.act_identity(IdentityAction::ConnectWith {
+        client_id: gone,
+        bot: true,
+        again: None,
+        scope: choose.scope.clone(),
+        login: choose.login.clone().unwrap_or_default(),
+        question: choose.question,
+    });
     let g = github(&w);
     assert!(g.flow.as_ref().is_none_or(|f| f.stage != "code"), "no code flow began for {left}");
     assert!(g.error.as_deref().is_some_and(|e| e.contains("can’t sign in any more")), "{:?}", g.error);
@@ -100,7 +96,7 @@ fn an_apps_buttons_carry_the_bind_of_their_row() {
 #[test]
 fn save_token_changes_key_with_the_token_and_scope_and_never_holds_the_token() {
     let mut w = catalog_window(Tab::Credentials);
-    area::apply(&mut w, Action::IdentityAddToken {}, None);
+    w.act_identity(IdentityAction::TokenForm {});
     w.github_token = rune::TextEdit::new("ghp_first_secret_value");
     let mut rt = runtime(w, true);
     let one = keys(&rt, "token-save");
@@ -122,11 +118,11 @@ fn save_token_changes_key_with_the_token_and_scope_and_never_holds_the_token() {
 #[test]
 fn the_setup_cards_buttons_change_key_with_the_fields() {
     let mut w = catalog_window(Tab::Credentials);
-    area::apply(&mut w, Action::IdentityAddApp {}, None);
+    w.act_identity(IdentityAction::AddApp {});
     let mut rt = runtime(w, true);
     let before = keys(&rt, "app-create");
     assert_eq!(before.len(), 1, "{before:?}");
-    area::apply(&mut rt.state, Action::IdentityToggleAdmin {}, None);
+    rt.state.act_identity(IdentityAction::ToggleAdmin {});
     redraw(&mut rt, 1.0);
     let after = keys(&rt, "app-create");
     assert_eq!(after.len(), 1, "drawn after the task was ticked: {after:?}");
@@ -145,27 +141,27 @@ fn an_answer_to_another_question_is_refused() {
     for (what, edit) in [
         (
             "another login",
-            (|a: &mut Action| {
-                if let Action::IdentityConnectWith { login, .. } = a {
+            (|a: &mut IdentityAction| {
+                if let IdentityAction::ConnectWith { login, .. } = a {
                     *login = "someone-else".into()
                 }
-            }) as fn(&mut Action),
+            }) as fn(&mut IdentityAction),
         ),
         ("another kind", |a| {
-            if let Action::IdentityConnectWith { bot, .. } = a {
+            if let IdentityAction::ConnectWith { bot, .. } = a {
                 *bot = !*bot
             }
         }),
         ("another asking", |a| {
-            if let Action::IdentityConnectWith { question, .. } = a {
+            if let IdentityAction::ConnectWith { question, .. } = a {
                 *question += 1
             }
         }),
     ] {
         let mut w = two_apps();
-        area::apply(&mut w, Action::IdentityConnect { bot: true }, None);
+        w.act_identity(IdentityAction::Connect { bot: true });
         let choose = github(&w).flow.expect("the choice");
-        let mut answer = Action::IdentityConnectWith {
+        let mut answer = IdentityAction::ConnectWith {
             client_id: choose.apps[0].client_id.clone(),
             bot: true,
             again: None,
@@ -174,7 +170,7 @@ fn an_answer_to_another_question_is_refused() {
             question: choose.question,
         };
         edit(&mut answer);
-        area::apply(&mut w, answer, None);
+        w.act_identity(answer);
         let g = github(&w);
         assert!(g.flow.as_ref().is_none_or(|f| f.stage == "choose"), "{what}: no sign-in began");
         assert!(g.error.as_deref().is_some_and(|e| e.contains("That computer changed")), "{what}: {:?}", g.error);
@@ -187,15 +183,15 @@ fn an_answer_to_another_question_is_refused() {
 fn the_chooser_keys_follow_the_names_and_owners_of_the_apps() {
     let chooser = |name: &str, owner: &str| {
         let mut w = catalog_window(Tab::Credentials);
-        area::apply(&mut w, Action::IdentityAddApp {}, None);
+        w.act_identity(IdentityAction::AddApp {});
         w.github_app_name = rune::TextEdit::new(name);
         w.github_app_owner = rune::TextEdit::new(owner);
         for _ in 0..3 {
-            area::apply(&mut w, Action::IdentityAppStep {}, None);
+            w.act_identity(IdentityAction::AppStep {});
         }
         let gone = github(&w).apps[1].client_id.clone();
-        area::apply(&mut w, Action::IdentityRemoveApp { client_id: gone }, None);
-        area::apply(&mut w, Action::IdentityConnect { bot: true }, None);
+        w.act_identity(IdentityAction::RemoveApp { client_id: gone });
+        w.act_identity(IdentityAction::Connect { bot: true });
         let rt = runtime(w, true);
         keys(&rt, "choose-with-")
     };
@@ -209,8 +205,8 @@ fn the_chooser_keys_follow_the_names_and_owners_of_the_apps() {
 #[test]
 fn start_over_changes_key_with_the_setup_target() {
     let mut w = catalog_window(Tab::Credentials);
-    area::apply(&mut w, Action::IdentityAddApp {}, None);
-    area::apply(&mut w, Action::IdentityAppStep {}, None);
+    w.act_identity(IdentityAction::AddApp {});
+    w.act_identity(IdentityAction::AppStep {});
     let mut rt = runtime(w, true);
     let before = keys(&rt, "app-start-over");
     assert_eq!(before.len(), 1, "{before:?}");

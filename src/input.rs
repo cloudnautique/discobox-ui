@@ -11,7 +11,7 @@ pub(crate) fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         s.connection_hint();
     }
     let mut changed = s.tick(now) || hinted;
-    changed |= ui::psycho::PsychoUi::poll(s, now, tx);
+    changed |= ui::psycho::PsychoUi::<ui::psycho::Action>::poll(s, now, tx);
     if s.take_agent_focus() {
         tx.focus_when_shown(if s.terminal().is_some() { ui::terminal::FOCUS_KEY } else { "pane-agent" }, false);
         changed = true;

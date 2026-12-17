@@ -42,13 +42,13 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
 /// key, so the bar keeps its name here, and the window drag is Rust's.
 fn scripted_tabs(w: &Settings, p: &Palette) -> El {
     let model = super::psycho::settings::tabs_model(w);
-    w.psycho.render_in::<Settings, _>("settingsTabs", &model, p).key("settings-tabs").window_drag()
+    w.psycho.render("settingsTabs", &model, p).key("settings-tabs").window_drag()
 }
 
 /// Appearance, Notifications and Diagnostics, drawn by `psycho/settings/pages.tsx`.
 fn scripted_page(w: &Settings, p: &Palette) -> El {
     let Some(model) = super::psycho::settings::model(w) else { return el() };
-    let page = super::psycho::with_slots(fields(w, p), || w.psycho.render_in::<Settings, _>("settingsPage", &model, p));
+    let page = super::psycho::with_slots(fields(w, p), || w.psycho.render("settingsPage", &model, p));
     // The script mounts under its own key, so the form keeps its name here.
     match w.tab {
         Tab::Keybindings | Tab::Connections => page,
@@ -249,7 +249,7 @@ fn editor_body_room(window_height: f32) -> f32 {
 
 fn editor(w: &Settings, e: &Editor, window_height: f32, p: &Palette) -> El {
     let body = super::psycho::with_slots(editor_fields(e, p), || {
-        w.psycho.render_in::<Settings, _>("settingsSheet", &super::psycho::settings::editor_sheet(e), p)
+        w.psycho.render("settingsSheet", &super::psycho::settings::editor_sheet(e), p)
     });
     // The body scrolls when the window is short; Cancel, Test Connection and Save stay in view.
     // A column, not a stack (`el()`): a stack's scroll never moves.
@@ -316,7 +316,7 @@ fn editor_footer(e: &Editor, p: &Palette) -> El {
 }
 
 fn remove_dialog(w: &Settings, i: usize, p: &Palette) -> El {
-    let words = w.psycho.render_in::<Settings, _>("settingsSheet", &super::psycho::settings::remove_sheet(w, i), p);
+    let words = w.psycho.render("settingsSheet", &super::psycho::settings::remove_sheet(w, i), p);
     col().w_full().padding(20.0).gap(10.0).child(words).child(remove_buttons(p))
 }
 

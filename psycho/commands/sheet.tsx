@@ -1,6 +1,6 @@
 // The Commands sheet's header and list (UX-SPEC §3.4), from src/ui/psycho/commands.rs. The
 // sheet around it and its Done button stay Rust. A leader command runs when pressed.
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { CommandsModel } from "../model";
 import { Caption, HEADLINE, Heading, MONO_CAPTION } from "../kit/text";
 
@@ -32,7 +32,7 @@ export function commands(_view: unknown, m: CommandsModel) {
             text={`Press ${m.leader}, release it, then press a key below. Press the leader twice to send it to the terminal.`} />
           {m.commands.map((c) => (
             <row key={commandKey(c.command)} w="full" py={2} radius={4} cursor="pointer" hover="hover" role="button"
-              label={c.title} onPress={() => dispatch({ type: "runCommand", command: c.command })}>
+              label={c.title} onPress={() => send.commands({ op: "run", command: c.command })}>
               <text size={13} color="text" noWrap grow={1}>{c.title}</text>
               <text size={12} mono color="text-secondary" noWrap>{c.keys}</text>
             </row>

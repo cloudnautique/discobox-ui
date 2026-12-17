@@ -10,13 +10,18 @@ fn script(path: &str) -> String {
 fn a_harness_cards_sign_out_names_its_computer_and_harness() {
     let cards = script("harnesses/harnesses.tsx");
     let line = cards.lines().find(|l| l.contains("sign-out")).expect("the Sign out button");
-    assert!(line.contains("harnessSettings") && line.contains("host: c.host") && line.contains("id: c.id"), "{line}");
+    assert!(
+        line.contains("send.harnesses({ op: \"settings\"")
+            && line.contains("host: c.host")
+            && line.contains("id: c.id"),
+        "{line}"
+    );
 }
 
 #[test]
 fn a_login_row_carries_its_scope_in_its_key_and_its_action() {
     let github = script("settings/github.tsx");
-    for needle in ["identityRemove\", id: a.id, scope: a.scope", "identityReconnect\", id: a.id, scope: a.scope"] {
+    for needle in ["remove\", id: a.id, scope: a.scope", "reconnect\", id: a.id, scope: a.scope"] {
         assert!(github.contains(needle), "{needle}");
     }
     assert!(github.contains("remove-${a.scope}-${a.id}${a.bind}") && github.contains("account-${a.scope}-${a.id}"));

@@ -2,16 +2,15 @@
 //! confirmation sheet (or start the box on show); the guard that decides is Rust's.
 
 use super::*;
-use crate::ui::psycho::boxes;
 
 /// A box action from a script only opens its confirmation, and only for a real, available one.
 #[test]
 fn a_box_action_from_a_script_only_opens_its_confirmation() {
     let mut s = open_box("demo-ui");
-    boxes::apply(
+    apply(
         &mut s,
         json_action(
-            r#"{"type":"boxes","action":{"kind":"confirm","key":{"host":"demo","box":"demo-api"},"action":"start"}}"#,
+            r#"{"type":"boxes","action":{"op":"confirm","key":{"host":"demo","box":"demo-api"},"action":"start"}}"#,
         ),
         None,
     );
@@ -20,12 +19,12 @@ fn a_box_action_from_a_script_only_opens_its_confirmation() {
     assert!(sheet.started.is_none() && s.boxes.pending().is_empty(), "nothing runs until confirmed");
     // Unavailable actions, unknown ids and missing boxes are refused.
     for bad in [
-        r#"{"type":"boxes","action":{"kind":"confirm","key":{"host":"demo","box":"demo-ui"},"action":"start"}}"#,
-        r#"{"type":"boxes","action":{"kind":"confirm","key":{"host":"demo","box":"demo-api"},"action":"explode"}}"#,
-        r#"{"type":"boxes","action":{"kind":"confirm","key":{"host":"nope","box":"demo-api"},"action":"start"}}"#,
+        r#"{"type":"boxes","action":{"op":"confirm","key":{"host":"demo","box":"demo-ui"},"action":"start"}}"#,
+        r#"{"type":"boxes","action":{"op":"confirm","key":{"host":"demo","box":"demo-api"},"action":"explode"}}"#,
+        r#"{"type":"boxes","action":{"op":"confirm","key":{"host":"nope","box":"demo-api"},"action":"start"}}"#,
     ] {
         let mut s = open_box("demo-ui");
-        boxes::apply(&mut s, json_action(bad), None);
+        apply(&mut s, json_action(bad), None);
         assert!(s.action_sheet().is_none(), "{bad} opened a sheet");
     }
 }
@@ -34,9 +33,9 @@ fn a_box_action_from_a_script_only_opens_its_confirmation() {
 #[test]
 fn start_box_needs_the_selected_box() {
     let mut s = open_box("demo-api");
-    crate::ui::psycho::workspace::apply(
+    apply(
         &mut s,
-        json_action(r#"{"type":"boxes","action":{"kind":"start","key":{"host":"demo","box":"demo-ui"}}}"#),
+        json_action(r#"{"type":"boxes","action":{"op":"start","key":{"host":"demo","box":"demo-ui"}}}"#),
         None,
     );
     assert!(s.boxes.pending().is_empty(), "not the task the header shows");

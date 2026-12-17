@@ -1,5 +1,17 @@
+use super::activity::ActivityAction;
+use super::boxes::BoxesAction;
+use super::commands::CommandsAction;
+use super::harness::HarnessWindowAction;
+use super::inspector::ServicesAction;
+use super::new_box::NewBoxAction;
+use super::pool::PoolAction;
+use super::settings::{CatalogAction, ConnectionsAction, KeybindingsAction, PageAction};
+use super::shell::ShellAction;
+use super::statusbar::StatusBarAction;
+use super::workspace::WorkspaceAction;
 use super::*;
-use crate::app::BoxRef;
+use crate::app::{BoxRef, State};
+use crate::features::github::settings::IdentityAction;
 use crate::prefs::Prefs;
 use rune::{Env, Runtime};
 

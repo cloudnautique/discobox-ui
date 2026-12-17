@@ -52,7 +52,7 @@ pub enum Step {
 /// What a person can do on the onboarding pages (from the views).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum OnboardingAction {
     /// Picks a harness on step 1.
     Choose { host: String, id: String },

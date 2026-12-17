@@ -6,13 +6,12 @@
 //! Nothing here asks the server anything.
 
 use super::boxes::{self, Avatar};
-use super::{Action, ShellAction};
 use crate::activity::{Activity, ActivityState};
 use crate::app::{BoxRef, Host, State};
 use crate::features::home::{FeedEntry, FeedKind};
 use crate::model::Sandbox;
 use crate::resources::{Sort, bytes};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// More steps than this and the oldest fold into *Show N earlier steps*.
 pub const SHOWN: usize = 20;
@@ -226,11 +225,21 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
     ActivityModel { steps, earlier, asked, facts, animate }
 }
 
-/// The page's own buttons.
-pub fn apply(s: &mut State, action: Action) {
+/// What a script may ask of a worker's Activity (`Action::Activity`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum ActivityAction {
+    Tab {
+        tab: crate::features::shell::WorkerTab,
+    },
+    /// *Show N earlier steps*.
+    ShowEarlier {},
+}
+
+pub fn apply(s: &mut State, action: ActivityAction) {
     match action {
-        Action::Shell { action: ShellAction::WorkerTab { tab } } => s.set_worker_tab(tab),
-        Action::ShowEarlierSteps {} => s.shell.show_earlier_steps(s.selection.selected().cloned()),
-        _ => {}
+        ActivityAction::Tab { tab } => s.set_worker_tab(tab),
+        ActivityAction::ShowEarlier {} => s.shell.show_earlier_steps(s.selection.selected().cloned()),
     }
 }

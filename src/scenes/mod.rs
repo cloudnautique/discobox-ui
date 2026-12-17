@@ -61,27 +61,27 @@ pub(crate) enum GithubScene {
 /// The GitHub section of Settings ▸ Credentials in the offline demo, which starts with two Apps:
 /// yours, ready, and an `acme` org's that GitHub no longer has.
 pub(crate) fn github_scene(w: &mut settings::Settings, scene: GithubScene) {
-    use crate::features::github::settings::GithubStep;
+    use crate::features::github::settings::IdentityAction;
     settings_catalog_scene(w, settings::Tab::Credentials);
     w.jobs.set_inline(true);
     match scene {
-        GithubScene::Add => w.github_step(GithubStep::AddApp),
+        GithubScene::Add => w.act_identity(IdentityAction::AddApp {}),
         GithubScene::StepTwo => {
-            w.github_step(GithubStep::AddApp);
-            w.github_step(GithubStep::App);
+            w.act_identity(IdentityAction::AddApp {});
+            w.act_identity(IdentityAction::AppStep {});
         }
         GithubScene::Unfinished => {
-            w.github_step(GithubStep::AddApp);
-            w.github_step(GithubStep::App);
-            w.github_step(GithubStep::CloseCard);
+            w.act_identity(IdentityAction::AddApp {});
+            w.act_identity(IdentityAction::AppStep {});
+            w.act_identity(IdentityAction::CloseCard {});
         }
         GithubScene::Existing | GithubScene::ExistingAdded => {
-            w.github_step(GithubStep::AddApp);
-            w.github_step(GithubStep::UseExisting);
+            w.act_identity(IdentityAction::AddApp {});
+            w.act_identity(IdentityAction::UseExisting {});
             w.github_existing_url = rune::TextEdit::new("https://github.com/apps/discobox-lab");
             w.github_existing_id = rune::TextEdit::new("Iv23liDemoLab42");
             if matches!(scene, GithubScene::ExistingAdded) {
-                w.github_step(GithubStep::AddExisting);
+                w.act_identity(IdentityAction::AddExisting {});
             }
         }
         GithubScene::Rows => {}
@@ -94,7 +94,7 @@ pub(crate) fn github_scene(w: &mut settings::Settings, scene: GithubScene) {
                 owner: "acme".into(),
                 ..Default::default()
             });
-            w.github_step(GithubStep::Connect { bot: false });
+            w.act_identity(IdentityAction::Connect { bot: false });
         }
     }
     w.tick();
