@@ -5,11 +5,11 @@
 import { send } from "../send";
 import type { UiEvent } from "@rune/ui";
 import type { Child } from "@rune/ui";
-import type { BoxItem, BulkBar, ShellSidebarModel, UsageCard } from "../model";
+import type { BoxItem, BulkBar, ManagerRow, SaidLine, ShellSidebarModel, UsageCard } from "../model";
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { SelectionBar } from "../kit/cards";
-import { Dot, Light, boxAttention, boxLight } from "../kit/indicators";
+import { Dot, Light, boxAttention, boxLight, boxRunning } from "../kit/indicators";
 import { Empty } from "../kit/empty";
 import { Hairline, NavRow, SectionHeader, SelectableRow } from "../kit/rows";
 import { Avatar } from "../kit/avatar";
@@ -30,9 +30,11 @@ function Home(p: { selected: boolean }) {
 
 /** A manager's row: its avatar, its name and a status line. (A box that isn't a manager, which
  * a pool's computer may still list, has its 7 px light instead.) */
-function SidebarBox(p: { box: BoxItem; depth: number; animate: boolean; computer: boolean; k?: string }) {
+function SidebarBox(p: { box: BoxItem; depth: number; animate: boolean; computer: boolean; k?: string; said?: SaidLine }) {
   const b = p.box;
   const manager = b.avatar.kind === "manager";
+  // A manager's line (Act 6): what it last said to you, else *Stopped*, else where it is.
+  const line = manager && p.said !== undefined ? p.said.text : manager && !boxRunning(b) && b.pending === undefined ? "Stopped" : sub(b, p.computer);
   const select = (e: UiEvent) => send.boxes({ op: "select", key: b.key, shift: e.shift === true, add: e.mod === true });
   return (
     <contextMenu menu="box" host={b.key.host} box={b.key.box}>
@@ -40,8 +42,11 @@ function SidebarBox(p: { box: BoxItem; depth: number; animate: boolean; computer
         depth={p.depth} manager={manager} reachable={b.reachable} label={`${b.name}, ${b.lifecycleTitle}`} onPress={select}>
         {manager ? <Avatar avatar={b.avatar} size={26} /> : <row w={12} center><Light state={boxLight(b)} animate={p.animate} /></row>}
         <col gap={1} grow={1} minW={0}>
-          <text size={manager ? 13 : 12.5} weight={500} color="text" noWrap truncate>{b.name}</text>
-          <text {...T.caption} noWrap truncate>{sub(b, p.computer)}</text>
+          <row w="full" gap={6} align="center">
+            <text size={manager ? 13 : 12.5} weight={500} color="text" noWrap truncate grow={1} minW={0}>{b.name}</text>
+            {manager && p.said !== undefined && <text {...T.caption} color="text-tertiary" noWrap>{p.said.when}</text>}
+          </row>
+          <text {...T.caption} noWrap truncate>{line}</text>
         </col>
         {manager && boxLight(b) !== "idle" && <Light state={boxLight(b)} animate={p.animate} />}
       </SelectableRow>
@@ -143,7 +148,9 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
               ? "A manager follows a factory repo and runs tasks for it. Ask your harness for one with +."
               : "A manager runs on a harness. Set one up first, then ask it for a manager with +."}</Empty>
           )}
-          {m.managers.map((b) => <SidebarBox box={b} depth={0} animate={m.animate} computer={m.showComputer} />)}
+          {m.managers.map((g: ManagerRow) => (
+            <SidebarBox box={g.item} depth={0} animate={m.animate} computer={m.showComputer} {...(g.said !== undefined ? { said: g.said } : {})} />
+          ))}
         </Fold>
       </col>
       {m.bulk !== undefined && <Bulk b={m.bulk} />}

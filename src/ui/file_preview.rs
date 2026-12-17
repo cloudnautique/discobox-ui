@@ -205,6 +205,11 @@ pub fn markdown(text: &str, p: &Palette) -> El {
 
 /// The same, without its own scroll: for a page that scrolls.
 pub fn markdown_body(text: &str, p: &Palette) -> El {
+    col().w_full().padding(18.0).child(markdown_text(text, p))
+}
+
+/// Markdown in the same style, with no padding or scroll of its own: a manager's reply in its chat.
+pub fn markdown_text(text: &str, p: &Palette) -> El {
     let style = MarkdownStyle::neutral(p.dark)
         .text(p.text)
         .muted(p.text_secondary)
@@ -213,15 +218,13 @@ pub fn markdown_body(text: &str, p: &Palette) -> El {
         .code_block_font(font::MONO)
         .code_block(p.surface, p.border)
         .prose_width(720.0);
-    col().w_full().padding(18.0).child(
-        Markdown::new(text)
-            .tasks_read_only()
-            .selectable(true)
-            .link_menu(false)
-            .autolink(false)
-            .scroll_wide(true)
-            .render(&style),
-    )
+    Markdown::new(text)
+        .tasks_read_only()
+        .selectable(true)
+        .link_menu(false)
+        .autolink(false)
+        .scroll_wide(true)
+        .render(&style)
 }
 
 fn caption(label: String, p: &Palette) -> El {

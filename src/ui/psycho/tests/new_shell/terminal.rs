@@ -215,7 +215,7 @@ fn docked_follows_you_to_a_worker_and_back_to_its_managers_terminal() {
     assert!(rt.state.panel_showing(), "docking is window-wide");
     rt.state.select(BoxRef::new("demo", "demo-manager"));
     assert!(rt.state.prefs.panel_docked && rt.state.panel_showing());
-    assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal, "a docked manager opens on its Terminal");
+    assert_eq!(rt.state.manager_tab(), ManagerTab::Chat, "a docked manager opens on its chat (Act 6)");
     assert_eq!(
         rt.state.focus.agent().cloned(),
         rt.state.selection.selected().cloned(),

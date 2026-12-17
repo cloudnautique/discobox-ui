@@ -1,5 +1,123 @@
 //! The chat lane's `--snap` scenes (Act 6, SPEC §8): each one it adds, light and dark, goes here.
+//! Dark is the same scene with `DISCOBOX_SNAP_APPEARANCE=dark`.
+//!
+//! - `chat-manager`: the demo manager opens on its chat, which plays the real Claude Code
+//!   recording the replay tests use (board 18).
+//! - `chat-updates`: an overnight run of background updates folded into one line between two of
+//!   your messages, opened, with a task the manager started among them (board 24).
 
 use super::*;
+use crate::api::conversation::HookRecord;
+use chrono::TimeZone;
 
-pub(super) const SCENES: Scenes<State> = &[];
+pub(super) const SCENES: Scenes<State> = &[("chat-manager", chat_manager), ("chat-updates", chat_updates)];
+
+pub(crate) fn chat_manager(s: &mut State) {
+    managers_scene(s, Some("demo-manager"));
+    read_manager_files(s);
+}
+
+/// A second in this computer's time, on a fixed day.
+fn at(day: u32, hour: u32, minute: u32) -> i64 {
+    chrono::Local.with_ymd_and_hms(2026, 12, day, hour, minute, 0).single().map_or(0, |t| t.timestamp())
+}
+
+fn record(id: &str, event: &str, second: i64, payload: serde_json::Value) -> HookRecord {
+    let created = chrono::DateTime::from_timestamp(second, 0)
+        .unwrap_or_default()
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    serde_json::from_value(serde_json::json!({
+        "id": id, "event": event, "canonicalEvent": event, "createdAt": created, "terminalId": "exec-1", "payload": payload,
+    }))
+    .expect("a hook record")
+}
+
+/// One turn: the prompt, a tool call or none, the reply, and its end.
+fn turn(out: &mut Vec<HookRecord>, n: usize, second: i64, prompt: &str, tool: Option<&str>, reply: &str) {
+    let id = |part: &str| format!("evt-{n}-{part}");
+    let p = format!("prompt-{n}");
+    out.push(record(
+        &id("prompt"),
+        "UserPromptSubmit",
+        second,
+        serde_json::json!({ "prompt": prompt, "prompt_id": p }),
+    ));
+    if let Some(command) = tool {
+        let call = serde_json::json!({ "prompt_id": p, "tool_name": "Bash", "tool_use_id": format!("tool-{n}"),
+            "tool_input": { "command": command } });
+        out.push(record(&id("pre"), "PreToolUse", second + 2, call.clone()));
+        let mut done = call;
+        done["tool_response"] = serde_json::json!({ "stdout": "ok", "stderr": "" });
+        out.push(record(&id("post"), "PostToolUse", second + 4, done));
+    }
+    let message = serde_json::json!({ "prompt_id": p, "message_id": format!("msg-{n}"), "index": 0, "final": true, "delta": reply });
+    out.push(record(&id("say"), "MessageDisplay", second + 6, message));
+    out.push(record(
+        &id("stop"),
+        "Stop",
+        second + 6,
+        serde_json::json!({ "prompt_id": p, "last_assistant_message": reply }),
+    ));
+}
+
+fn update(name: &str) -> String {
+    format!(
+        "<task-notification>\n<task-id>task-1</task-id>\n<status>completed</status>\n<summary>Background command \"{name}\" completed (exit code 0)</summary>\n</task-notification>"
+    )
+}
+
+pub(crate) fn chat_updates(s: &mut State) {
+    managers_scene(s, Some("demo-manager"));
+    let mut records = Vec::new();
+    turn(
+        &mut records,
+        0,
+        at(15, 18, 20),
+        "Keep the review queue moving overnight. Don\u{2019}t merge anything without me",
+        None,
+        "Will do. I\u{2019}ll have a report for you by 06:00.",
+    );
+    let said = [
+        "Still waiting on CI for #418",
+        "CI passed on #418",
+        "CI passed on #421",
+        "Wrote Review queue, Tuesday",
+        "Nudge reviews finished. 3 people asked",
+    ];
+    // 38 updates from 18:24 to 07:52.
+    let (start, end) = (at(15, 18, 24), at(16, 7, 52));
+    for i in 0..38 {
+        let second = start + (end - start) * i as i64 / 37;
+        let text =
+            if i >= 33 { said[i - 33].to_owned() } else { format!("Checked the review queue: {} open", 12 - i % 5) };
+        turn(&mut records, i + 1, second, &update("Nudge reviews"), None, &text);
+    }
+    turn(
+        &mut records,
+        50,
+        at(16, 8, 40),
+        "Morning. What\u{2019}s ready to merge?",
+        Some("gh pr list --state open"),
+        "Two are ready: **#418** and **#421**. Both are approved and CI is green.\n\n#415 still needs a second review, so I\u{2019}ve left it.",
+    );
+    let manager = app::BoxRef::new("demo", "demo-manager");
+    s.show_chat_for_scene(&manager, records);
+    // The task it started overnight sits where it started it.
+    if let Some(mut host) = s.edit_host_inventory("demo")
+        && let Some(b) = host.boxes_mut().iter_mut().find(|b| b.id == "demo-worker-triage")
+    {
+        let started = chrono::DateTime::from_timestamp(at(16, 2, 10), 0).unwrap_or_default();
+        b.created_at = Some(started.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+    }
+    let key = crate::features::chat::fold::items(
+        s.chat_conversation(&manager).map(|c| c.turns()).unwrap_or_default(),
+        &[],
+        &[],
+    )
+    .iter()
+    .find(|i| matches!(i, crate::features::chat::Item::Updates { .. }))
+    .map(|i| i.key().to_owned());
+    if let Some(key) = key {
+        s.toggle_chat_item(&manager, &key);
+    }
+}

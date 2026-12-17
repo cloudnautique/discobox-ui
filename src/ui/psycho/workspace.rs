@@ -332,7 +332,8 @@ fn header_width(m: &BoxHeaderModel, tools: ToolsFit, level: u8, extra: f32) -> f
     let p = &m.pills;
     let manager = m.manager.is_some();
     let tabs = if manager {
-        5.0 * 35.0 + 32.0 * 5.8 + 14.0
+        // Chat, Terminal, Files, Overview, Reports, Scheduled.
+        6.0 * 35.0 + 37.0 * 5.8 + 14.0
     } else if m.worker.is_some() {
         3.0 * 35.0 + 21.0 * 5.8 + 16.0
     } else {

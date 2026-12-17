@@ -218,6 +218,7 @@ impl State {
         }
         let mut changed = false;
         changed |= self.tick_manager_files(now);
+        self.tick_chat(now);
         changed |= self.tick_home(crate::activity::now());
         changed |= self.tick_harness_configs();
         changed
@@ -231,6 +232,7 @@ impl State {
             .configs_wake()
             .into_iter()
             .chain(self.manager_files_wake())
+            .chain(self.chat_wake())
             .chain(self.harness.signin_wake())
             .reduce(f64::min)
     }

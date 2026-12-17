@@ -1,28 +1,19 @@
-//! Act 6's foundation: every lane has its area, view and scene list, and none of it is reachable
-//! until its lane fills it: a lane's action decodes to nothing and the manager's Chat tab can't be
-//! opened. (The tasks lane's page is filled: `tests/taskboard.rs`.)
+//! Act 6's foundation: every lane has its area, view and scene list, and each is reachable now.
+//! A manager opens on its chat; asks and the Tasks page have their own tests (`tests/asks.rs`,
+//! `tests/taskboard.rs`).
 
 use super::*;
 use crate::features::shell::ManagerTab;
 
 #[test]
-fn the_chat_lanes_actions_are_empty() {
-    // Asks and the Tasks page take actions now; the chat lane takes none yet.
-    assert!(Action::decode(&json(r#"{"type":"chat","action":{"op":"open"}}"#)).is_err(), "chat took an action");
-    assert!(Action::decode(&json(r#"{"type":"chat","action":{}}"#)).is_err(), "chat took an empty action");
-}
-
-#[test]
-fn the_chat_tab_cannot_be_opened_yet() {
+fn a_manager_opens_on_its_chat() {
     let mut s = State::new(vec![crate::hosts::demo()], Default::default());
     crate::scenes::managers_scene(&mut s, Some("demo-manager"));
-    for tab in [ManagerTab::Terminal, ManagerTab::Overview] {
-        s.set_manager_tab(tab);
-        let files = s.view().files_visible;
-        s.set_manager_tab(ManagerTab::Chat);
-        assert_eq!((s.manager_tab(), s.view().files_visible), (tab, files), "from {tab:?}");
-        let text = r#"{"type":"managers","action":{"op":"tab","tab":"chat"}}"#;
-        crate::ui::psycho::apply(&mut s, Action::decode(&json(text)).unwrap(), None);
-        assert_eq!(s.manager_tab(), tab, "a script asking for it, from {tab:?}");
-    }
+    assert_eq!(s.manager_tab(), ManagerTab::Chat);
+    let text = r#"{"type":"managers","action":{"op":"tab","tab":"terminal"}}"#;
+    crate::ui::psycho::apply(&mut s, Action::decode(&json(text)).unwrap(), None);
+    assert_eq!(s.manager_tab(), ManagerTab::Terminal);
+    let text = r#"{"type":"managers","action":{"op":"tab","tab":"chat"}}"#;
+    crate::ui::psycho::apply(&mut s, Action::decode(&json(text)).unwrap(), None);
+    assert_eq!(s.manager_tab(), ManagerTab::Chat);
 }

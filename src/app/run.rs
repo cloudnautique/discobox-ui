@@ -147,6 +147,7 @@ impl State {
             Msg::Usage(reply) => self.apply_usage(reply, now),
             Msg::Harness(message) => self.update_harness(*message),
             Msg::Managers(message) => self.update_managers(*message),
+            Msg::Chat(message) => self.update_chat(*message),
             Msg::Onboarding(message) => self.update_onboarding(*message),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
             Msg::Github(message) => {

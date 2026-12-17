@@ -4,6 +4,7 @@ pub mod approvals;
 pub mod audit_tools;
 pub mod box_editor;
 pub mod boxes;
+pub mod chat;
 pub mod chooser;
 pub mod details;
 pub mod files;

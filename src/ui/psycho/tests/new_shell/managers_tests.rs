@@ -4,9 +4,13 @@ use crate::scenes::fixtures::advance;
 #[test]
 fn scene_manager_tabs() {
     let a11y = scene(open_box("demo-manager"));
-    // A manager opens on Terminal, with its five tabs, its status and its workers counted.
-    says(&a11y, &["Terminal", "Files", "Overview", "Reports", "Scheduled", "terraform-manager", "Watching", "2 tasks"]);
-    says(&a11y, &["Agent terminal"]);
+    // A manager opens on its chat (Act 6), with its six tabs, its status and its workers counted.
+    says(
+        &a11y,
+        &["Chat", "Terminal", "Files", "Overview", "Reports", "Scheduled", "terraform-manager", "Watching", "2 tasks"],
+    );
+    says(&a11y, &["Conversation with terraform-manager", "Open terminal"]);
+    never_says(&a11y, &["Agent terminal"]);
     never_says(&a11y, &["box-details", "box-desktop", "box-primary"]);
     let overview = scene(manager_on(ManagerTab::Overview));
     says(&overview, &["Working on acme/terraform-provider-acme \u{b7} from discobox-ai/factory-demo"]);
@@ -266,7 +270,7 @@ fn open_in_files_leaves_the_files_tab_in_the_reports_folder() {
 }
 
 #[test]
-fn the_tabs_switch_pages_and_a_manager_reopens_on_terminal() {
+fn the_tabs_switch_pages_and_a_manager_reopens_on_its_chat() {
     let mut rt = runtime(open_box("demo-manager"));
     press(&mut rt, "box-tab-Overview");
     assert_eq!(rt.state.manager_tab(), ManagerTab::Overview);
@@ -280,7 +284,7 @@ fn the_tabs_switch_pages_and_a_manager_reopens_on_terminal() {
     press(&mut rt, "box-tab-Reports");
     rt.state.select(BoxRef::new("demo", "demo-ui"));
     rt.state.select(BoxRef::new("demo", "demo-manager"));
-    assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal, "leaving a manager forgets its page");
+    assert_eq!(rt.state.manager_tab(), ManagerTab::Chat, "leaving a manager forgets its page");
 }
 
 #[test]

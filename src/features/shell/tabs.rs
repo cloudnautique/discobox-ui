@@ -10,11 +10,15 @@ impl Shell {
         v.selected_box().filter(|(_, b)| crate::features::managers::is_manager(b))
     }
 
-    /// The tab the selected manager shows. Files is the box's own Files pane.
+    /// The tab the selected manager shows. Files is the box's own Files pane. A manager opens on
+    /// its chat when its agent's conversation can be read, else on its terminal.
     pub fn manager_tab(&self, v: &View) -> ManagerTab {
         match &self.manager_tab {
-            Some((target, tab)) if v.selected == Some(target) => *tab,
+            Some((target, tab)) if v.selected == Some(target) && *tab != ManagerTab::Terminal => *tab,
             _ if v.files_visible => ManagerTab::Files,
+            // Chosen: the terminal, not the chat it would open on.
+            Some((target, _)) if v.selected == Some(target) => ManagerTab::Terminal,
+            _ if Self::selected_manager(v).is_some_and(|(_, b)| crate::features::chat::readable(b)) => ManagerTab::Chat,
             _ => ManagerTab::Terminal,
         }
     }
@@ -26,15 +30,11 @@ impl Shell {
             (v.selected.cloned().filter(|_| Self::selected_manager(&v).is_some()), v.files_visible)
         };
         let Some(target) = target else { return };
-        // The chat lane shows it; until then it is not a tab anyone can open.
-        if tab == ManagerTab::Chat {
-            return;
-        }
         if tab.is_page() {
             self.manager_tab = Some((target, tab));
             return;
         }
-        self.manager_tab = None;
+        self.manager_tab = (tab == ManagerTab::Terminal).then_some((target, tab));
         if (tab == ManagerTab::Files) != files_visible {
             cx.emit(Effect::ToggleFiles);
         }
@@ -114,11 +114,11 @@ impl Shell {
     /// Brings the selected box's terminals on screen: the Terminal tab instead of a page, and the
     /// split instead of maximized Files. The keyboard stays where it is, for what asked for this.
     pub fn show_terminals(&mut self, cx: &mut Cx) {
-        let (worker, page, files_visible) = {
+        let (worker, page, files_visible, selected) = {
             let v = cx.view();
             let worker = v.selected.cloned().filter(|_| self.worker_page(&v));
             let page = worker.is_some() || self.manager_tab(&v).is_page();
-            (worker, page, v.files_visible)
+            (worker, page, v.files_visible, v.selected.cloned())
         };
         self.files_max = false;
         if !page {
@@ -126,7 +126,7 @@ impl Shell {
         }
         match worker {
             Some(target) => self.worker_tab = Some((target, WorkerTab::Terminal)),
-            None => self.manager_tab = None,
+            None => self.manager_tab = selected.map(|t| (t, ManagerTab::Terminal)),
         }
         if files_visible {
             cx.emit(Effect::ToggleFiles);

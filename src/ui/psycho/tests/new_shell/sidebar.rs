@@ -51,7 +51,7 @@ fn scene_shell_sidebar() {
 fn the_sidebar_lists_managers_and_no_tasks() {
     let s = shell();
     let m = crate::ui::psycho::shell::model(&s, false);
-    let managers: Vec<_> = m.managers.iter().map(|b| b.key.id.as_str()).collect();
+    let managers: Vec<_> = m.managers.iter().map(|b| b.item.key.id.as_str()).collect();
     assert_eq!(managers, ["demo-manager"]);
     let a11y = scene(s);
     // Home, beside it, names tasks: look for the sidebar's rows and fields by key.

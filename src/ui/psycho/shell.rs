@@ -23,6 +23,19 @@ pub struct Need {
     pub box_name: String,
 }
 
+/// A manager's row in the sidebar.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct ManagerRow {
+    pub item: BoxItem,
+    /// What it last said to you (Act 6, SPEC §2 "Sidebar"): the first sentence of its last reply,
+    /// never one to a background update, and when. Its conversation not read yet: none.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub said: Option<super::chat::SaidLine>,
+}
+
 /// Where harnesses stand (DESIGN, "Harness first").
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
@@ -67,7 +80,7 @@ pub struct ShellSidebarModel {
     /// What waits on every connected computer: the Needs you row's count.
     pub needs_count: u32,
     /// Every live manager in scope, a row each. Their tasks are on the Tasks page.
-    pub managers: Vec<BoxItem>,
+    pub managers: Vec<ManagerRow>,
     /// MANAGERS shows its rows. Collapsed, the header keeps its count.
     pub managers_open: bool,
     /// A manager needs you: a dot on the header when it is collapsed.
@@ -160,8 +173,12 @@ fn computer(s: &State) -> Option<String> {
 pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
     let list = s.sidebar_listing();
     let rows = boxes::Rows::new(s);
-    let managers: Vec<BoxItem> = list.managers.iter().map(|(h, b)| rows.item(h, b)).collect();
-    let managers_needs = managers.iter().any(|m| needs_you(s, m));
+    let managers: Vec<ManagerRow> = list
+        .managers
+        .iter()
+        .map(|(h, b)| ManagerRow { item: rows.item(h, b), said: super::chat::said(s, h, b) })
+        .collect();
+    let managers_needs = managers.iter().any(|m| needs_you(s, &m.item));
     ShellSidebarModel {
         computer: computer(s),
         switch: s.hosts.len() > 1,
