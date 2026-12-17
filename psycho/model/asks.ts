@@ -59,7 +59,7 @@ when: string, selected: boolean, };
 /**
  * What a script may ask of the Needs you page (`Action::Asks`).
  */
-export type AsksAction = { "op": "open", } | { "op": "select", host: string, kind: string, id: string, } | { "op": "next", } | { "op": "later", } | { "op": "menu", picker: ReviewPicker, } | { "op": "toggle", toggle: ReviewToggle, } | { "op": "answer", deny: boolean, bound: string, } | { "op": "keepExisting", bound: string, } | { "op": "createSecret", bound: string, } | { "op": "reload", } | { "op": "githubAccounts", } | { "op": "back", } | { "op": "refresh", };
+export type AsksAction = { "op": "open", } | { "op": "select", host: string, kind: string, id: string, } | { "op": "next", } | { "op": "later", } | { "op": "menu", picker: ReviewPicker, } | { "op": "toggle", toggle: ReviewToggle, } | { "op": "choose", id: string, bound: string, } | { "op": "answer", deny: boolean, bound: string, } | { "op": "keepExisting", bound: string, } | { "op": "createSecret", bound: string, } | { "op": "reload", } | { "op": "githubAccounts", } | { "op": "back", } | { "op": "refresh", };
 
 /**
  * What the Needs you page may show.
@@ -106,13 +106,92 @@ nothing?: string,
 interruption?: string, };
 
 /**
+ * The list, and what can be chosen besides a credential.
+ */
+export type CredentialList = { 
+/**
+ * What is chosen: a credential's name, *Choose a credential*, *Selected credential
+ * unavailable*, *Use the server-configured credential* or *+ New credential…*.
+ */
+title: string, open: boolean, 
+/**
+ * Nothing can be chosen now (the context is being read, or an answer is out).
+ */
+disabled: boolean, 
+/**
+ * *Use the server-configured credential*, on a plain request: whether it is chosen.
+ */
+server?: boolean, rows: Array<CredentialRow>, 
+/**
+ * *New credential…*, on a plain request.
+ */
+new: boolean, 
+/**
+ * *Connect GitHub*, *Connect a bot login* and *Add a token*, on a GitHub request.
+ */
+github: boolean, };
+
+/**
+ * One credential in the list.
+ */
+export type CredentialRow = { id: string, name: string, 
+/**
+ * The login's first letters; empty for a pasted token, drawn as a key.
+ */
+initials: string, 
+/**
+ * *Your login · through discobox-acme · reaches acme*: what it is, the App it came through
+ * (when this desktop knows) and what it reaches.
+ */
+detail: string, 
+/**
+ * *Refreshes itself*, *Sign-in ended* or *Needs a new app*; empty for a pasted token.
+ */
+status: string, 
+/**
+ * `ok` or `warn`.
+ */
+tone: string, 
+/**
+ * *Reconnect*: the sign-in ended.
+ */
+reconnect: boolean, 
+/**
+ * It reaches everything the request asks for (or its sign-in ended, which it says instead).
+ * Otherwise it is dimmed, and `misses` says why.
+ */
+fits: boolean, 
+/**
+ * *Doesn’t reach acme/ui*.
+ */
+misses: string, 
+/**
+ * *Also sent to evil.example.com*: a credential for a GitHub request that also goes elsewhere.
+ * It can be chosen, but is never chosen for the person.
+ */
+also: string, 
+/**
+ * *Needs a new app*: its App is gone from GitHub. Listed with the ended sign-ins.
+ */
+needsApp: boolean, chosen: boolean, 
+/**
+ * Key suffix of the row (`ui::bound::suffix`): the request's answer and what the row says, so
+ * a press begun before its fit changed lands on nothing (REVIEW.md P3).
+ */
+bind: string, };
+
+/**
  * What the review asks of the person, by the request's kind.
  */
 export type ReviewBody = { "is": "consent", refresh: boolean, } | { "is": "trust", certificate: ReviewMenu, fingerprint?: string, checked: boolean, } | { "is": "credential", 
 /**
  * *Requested access* or *Requested permissions*.
  */
-heading: string, access: string, secret: ReviewMenu, 
+heading: string, access: string, 
+/**
+ * Which credential answers it (board 28).
+ */
+credentials: CredentialList, 
 /**
  * *GitHub accounts…*.
  */
@@ -224,9 +303,9 @@ keepExisting?: string, };
 /**
  * A picker of the review, each a Rust popup.
  */
-export type ReviewPicker = "secret" | "certificate" | "duration" | "delivery" | "existing" | "scope";
+export type ReviewPicker = "certificate" | "duration" | "delivery" | "existing" | "scope";
 
 /**
  * A switch or disclosure of the review.
  */
-export type ReviewToggle = "full" | "options" | "use" | "sharing" | "checked";
+export type ReviewToggle = "full" | "options" | "use" | "sharing" | "checked" | "credentials";

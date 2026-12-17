@@ -5,6 +5,7 @@ use super::*;
 use crate::features::approvals::{Key, ReviewEdit};
 use crate::ui::psycho::asks_page::{self, Ask};
 use crate::ui::psycho::review::{ReviewBody, ReviewModel, ReviewPicker, choices};
+use crate::ui::psycho::review_credentials::CredentialList;
 
 fn key_of(s: &State, id: &str) -> Key {
     s.approvals.rows().find(|r| r.key.id == id).unwrap_or_else(|| panic!("{id} is asked")).key.clone()
@@ -49,6 +50,19 @@ fn titles(s: &State, picker: ReviewPicker) -> Vec<String> {
     choices(s.approvals.review().as_ref().unwrap(), picker).into_iter().map(|(_, t)| t).collect()
 }
 
+/// The review's credential list.
+pub(super) fn credentials(s: &State) -> CredentialList {
+    match review(s).body {
+        ReviewBody::Credential { credentials, .. } => credentials,
+        other => panic!("a credential: {other:?}"),
+    }
+}
+
+/// The names in the credential list, in order.
+pub(super) fn names(s: &State) -> Vec<String> {
+    credentials(s).rows.into_iter().map(|r| r.name).collect()
+}
+
 /// Who asks, its manager, when, its reason.
 #[test]
 fn who_asks_its_manager_when_and_its_reason() {
@@ -82,16 +96,21 @@ fn task_variable_destination_and_requested_access() {
 /// Credential picker, *Choose a credential*, *Selected credential unavailable*.
 #[test]
 fn the_credential_picker() {
-    let mut s = reviewing("demo-scoped");
-    let secret = |s: &State| match review(s).body {
-        ReviewBody::Credential { secret, .. } => secret.title,
-        _ => panic!("a credential"),
-    };
-    // Two GitHub logins and the token reach it: none is chosen, and the button says why it's off.
+    // The one GitHub credential, sent only to GitHub, that reaches all demo-request asks: chosen.
+    assert_eq!(credentials(&reviewing("demo-request")).title, "GitHub token");
+    // A request that doesn't say what kind of credential it wants has none chosen for it.
+    assert_eq!(credentials(&reviewing("demo-scoped")).title, "Choose a credential");
+    // Two logins reach all web-manager asks for (board 28): none is chosen, and the button says
+    // why it's off.
+    let mut s = super::review_credentials::choosing();
+    let secret = |s: &State| credentials(s).title;
     assert_eq!(secret(&s), "Choose a credential");
     assert!(review(&s).approve.disabled);
     assert_eq!(review(&s).note.as_deref(), Some("Choose a credential explicitly."));
-    assert!(titles(&s, ReviewPicker::Secret).contains(&"GitHub token".to_owned()));
+    s.approvals.edit(ReviewEdit::PickSecret("demo-choice-bot".into()));
+    assert_eq!(secret(&s), "acme-bot");
+    assert!(!review(&s).approve.disabled);
+    let mut s = reviewing("demo-scoped");
     s.approvals.edit(ReviewEdit::PickSecret("gone".into()));
     assert_eq!(secret(&s), "Selected credential unavailable");
     s.approvals.edit(ReviewEdit::PickSecret("demo-token".into()));
@@ -106,23 +125,43 @@ fn the_credential_picker() {
 #[test]
 fn server_configured_and_new_credential_on_a_plain_request() {
     let mut s = reviewing("demo-request");
-    let offered = titles(&s, ReviewPicker::Secret);
-    assert_eq!(offered.first().map(String::as_str), Some("Use the server-configured credential"));
-    assert_eq!(offered.last().map(String::as_str), Some("+ New credential…"));
-    assert!(!titles(&reviewing("demo-scoped"), ReviewPicker::Secret).iter().any(|t| t.contains("New credential")));
-    s.approvals.edit(ReviewEdit::PickSecret("+".into()));
-    let ReviewBody::Credential { secret, creating, .. } = review(&s).body else { panic!() };
-    assert_eq!(secret.title, "+ New credential…");
+    let list = credentials(&s);
+    assert_eq!(list.server, Some(false), "the server-configured credential is offered; the GitHub token is chosen");
+    let bound = review(&s).bound;
+    act(&mut s, &format!(r#"{{"op":"choose","id":"","bound":"{bound}"}}"#));
+    assert_eq!(credentials(&s).server, Some(true));
+    assert!(list.new && list.github, "a GitHub request: *Connect GitHub*, *Add a token* makes one here");
+    let scoped = credentials(&reviewing("demo-scoped"));
+    assert!(scoped.server.is_none() && !scoped.new, "a scoped request makes no credential here");
+    let bound = review(&s).bound;
+    act(&mut s, &format!(r#"{{"op":"choose","id":"+","bound":"{bound}"}}"#));
+    let ReviewBody::Credential { credentials: list, creating, .. } = review(&s).body else { panic!() };
+    assert_eq!(list.title, "+ New credential…");
     let bound = creating.expect("its form");
     assert!(review(&s).approve.disabled, "approving waits for the credential");
-    let mut rt = runtime(s);
+    // A shorter window than the others: *Create credential* is below the review's fold, under the
+    // open credential list, as it is on macOS at the usual size (its fonts set the form taller).
+    let mut rt = rune::Runtime::new(s, crate::ui::view, (1320.0, 720.0), rune::Env::new(true, 1.0));
+    rt.frame(0.0);
     for k in ["review-secret-name", "review-token"] {
         assert!(rt.find(k).is_some(), "{k} is drawn");
     }
     says(&rt.a11y_json(), &["Create credential", "Credential name"]);
     // An empty draft creates nothing and says what it needs.
-    press(&mut rt, &format!("review-create-secret{bound}"));
+    press_below(&mut rt, &format!("review-create-secret{bound}"));
     assert!(review(&rt.state).error.is_some_and(|e| e.contains("credential name")));
+}
+
+/// Scrolls the review to its end, then presses the visible part of `key`: a control below the
+/// review's fold is pressed as a person would reach it, not through the footer drawn over it.
+fn press_below(rt: &mut rune::Runtime<State>, key: &str) {
+    let (x, y) = rt.find("review-credentials").expect("the review's scrolling part");
+    rt.wheel(x, y, -2000.0);
+    for _ in 0..30 {
+        rt.frame(rt.state.now + 0.02);
+    }
+    rt.click(key);
+    rt.frame(rt.state.now + 0.02);
 }
 
 /// *GitHub accounts…*.
@@ -182,6 +221,7 @@ fn more_options() {
     assert_eq!(titles(&s, ReviewPicker::Existing), ["Replace", "Add beside"]);
     assert_eq!(titles(&s, ReviewPicker::Scope), ["Requested routes", "Requested hosts", "Anywhere"]);
     // Raw delivery only with a credential that allows it.
+    s.approvals.edit(ReviewEdit::PickSecret("gone".into()));
     assert_eq!(titles(&s, ReviewPicker::Delivery), ["Protected placeholder"]);
     s.approvals.edit(ReviewEdit::PickSecret("demo-token".into()));
     assert_eq!(titles(&s, ReviewPicker::Delivery), ["Protected placeholder", "Raw env", "Raw file"]);

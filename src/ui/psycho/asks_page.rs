@@ -138,6 +138,9 @@ pub enum AsksAction {
     Menu { picker: ReviewPicker },
     /// One of the review's switches or disclosures.
     Toggle { toggle: ReviewToggle },
+    /// A row of the credential list (`""` the server-configured credential, `+` a new one), drawn
+    /// with `bound`.
+    Choose { id: String, bound: String },
     /// *Deny* (or *Dismiss request*) or the approve button, drawn with `bound`
     /// (`ReviewModel::bound`): refused unless that is still what an answer would send.
     Answer { deny: bool, bound: String },
@@ -181,6 +184,9 @@ pub fn apply(s: &mut State, action: AsksAction, tx: Option<&mut rune::Tx>) {
             });
         }
         AsksAction::Toggle { toggle } => review::toggle(s, toggle),
+        AsksAction::Choose { id, bound } => {
+            review::choose(s, id, &bound);
+        }
         AsksAction::Answer { deny, bound } => {
             let Some(r) = s.approvals.review() else { return };
             let off = if deny { r.busy() || r.loading() } else { review::approve_off(r) };

@@ -8,7 +8,40 @@ pub(super) const SCENES: Scenes<State> = &[
     ("needs-you-answered", |s| needs_you_scene(s, true)),
     ("review-options", review_options),
     ("review-narrow", review_narrow),
+    ("review-credential", review_credential),
 ];
+
+/// web-manager's GitHub request reviewed on the Needs you page (board 28): two logins reach all
+/// it asks for, so none is chosen; one sign-in ended; a token reaches acme/web only.
+pub(crate) fn review_credential(s: &mut State) {
+    demo_scene(s);
+    let client = Arc::new(DemoClient::new(false).with_credential_choice());
+    s.hosts.replace(vec![Host::new("demo", "Demo computer", "demo://", true, client)]);
+    connect_demo(s, 4);
+    let server = s.hosts[0].server_key();
+    for id in ["demo-manager", "demo-web-manager"] {
+        s.ledger.record(&server, id, Purpose::Manager);
+    }
+    let app = |slug: &str, logins: &[&str]| crate::prefs::GithubApp {
+        client_id: format!("Iv23{slug}"),
+        slug: slug.into(),
+        name: slug.into(),
+        stage: "ready".into(),
+        logins: logins.iter().map(|l| (*l).to_owned()).collect(),
+        ..Default::default()
+    };
+    s.prefs.github_apps =
+        vec![app("discobox-acme", &["github-bill", "github-bot-acme-bot"]), app("discobox", &["github-bill-oss"])];
+    s.jobs.set_inline(true);
+    s.open_needs_you();
+    hold(s, 0.0, 2);
+    let key = s.approvals.rows().find(|r| r.key.id == "demo-ask-github").map(|r| r.key.clone());
+    if let Some(key) = key {
+        s.select_need(key);
+        hold(s, 0.0, 2);
+    }
+    s.jobs.set_inline(false);
+}
 
 /// A request scoped to routes reviewed on the Needs you page (SPEC §5, board 31): a credential
 /// chosen and *More options* open.

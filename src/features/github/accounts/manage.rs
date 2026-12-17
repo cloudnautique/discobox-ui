@@ -88,12 +88,8 @@ impl Accounts {
     /// The App a login was made through. A login made before Apps were recorded belongs to the
     /// only App there is.
     pub fn app_of(&self, login: &Account) -> Option<&GithubApp> {
-        let keys = self.login_keys(login);
-        let best = self.apps.iter().filter_map(|a| keys.rank(&a.logins).map(|r| (r, a))).max_by_key(|(r, _)| *r);
-        best.map(|(_, a)| a).or_else(|| {
-            let orphan = keys.rank(&self.removed_logins).is_some();
-            if self.apps.len() == 1 && !orphan { self.apps.first() } else { None }
-        })
+        let host = self.scope.as_ref().map_or("", |s| s.host.as_str());
+        app_through(&self.apps, &self.removed_logins, host, login)
     }
 
     /// How a login is recorded: by the computer it was saved on and its secret's *id*, since a
@@ -269,4 +265,21 @@ impl Accounts {
         let own = self.accounts.iter().any(|a| a.kind == Kind::User && a.login.eq_ignore_ascii_case(text));
         if own { String::new() } else { text.to_owned() }
     }
+}
+
+/// The App `login`, saved on computer `host`, came through, from the saved Apps and the logins of
+/// removed ones (`Accounts::app_of`, and the review's credential list, which reads them from
+/// preferences). A login made before Apps were recorded belongs to the only App there is.
+pub fn app_through<'a>(
+    apps: &'a [GithubApp],
+    removed: &[String],
+    host: &str,
+    login: &Account,
+) -> Option<&'a GithubApp> {
+    let keys = LoginKeys::new(host, &login.name, Some(&login.id));
+    let best = apps.iter().filter_map(|a| keys.rank(&a.logins).map(|r| (r, a))).max_by_key(|(r, _)| *r);
+    best.map(|(_, a)| a).or_else(|| {
+        let orphan = keys.rank(removed).is_some();
+        if apps.len() == 1 && !orphan { apps.first() } else { None }
+    })
 }

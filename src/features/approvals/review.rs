@@ -32,6 +32,8 @@ pub struct Review {
     pub(super) consent_read: bool,
     pub(super) consent_end: f32,
     pub(super) consent_bottom: f32,
+    /// The credential list is open.
+    pub(super) list_open: bool,
     /// Allow once from Home: answer as soon as the context has loaded.
     pub(super) auto: bool,
     /// What the card showed when *Allow once* was pressed: the request (see `Item::as_shown`) and
@@ -57,6 +59,8 @@ pub enum ReviewEdit {
     ToggleUse,
     ToggleShare,
     ToggleChecked,
+    /// Opens or closes the credential list.
+    ToggleCredentials,
     /// *Keep existing access and add requested use*.
     KeepExisting,
     Duration(String),
@@ -91,6 +95,7 @@ impl Review {
             ReviewEdit::ToggleUse => self.use_approved = !self.use_approved,
             ReviewEdit::ToggleShare => self.share_approved = !self.share_approved,
             ReviewEdit::ToggleChecked => self.checked = !self.checked,
+            ReviewEdit::ToggleCredentials => self.list_open = !self.list_open,
             ReviewEdit::KeepExisting => {
                 self.mode = "add".into();
                 self.delivery = "sentinel".into();
@@ -101,6 +106,7 @@ impl Review {
             ReviewEdit::Delivery(value) => self.delivery = value,
             ReviewEdit::PickSecret(value) => {
                 self.creating = value == "+";
+                self.list_open = self.creating;
                 if !self.creating {
                     self.secret_id = value;
                 }
@@ -276,6 +282,7 @@ impl Review {
             consent_read: false,
             consent_end: f32::INFINITY,
             consent_bottom: f32::NEG_INFINITY,
+            list_open: true,
             auto: false,
             shown: None,
             item,
@@ -286,19 +293,44 @@ impl Review {
         self.context["secrets"].as_array().into_iter().flatten()
     }
 
+    /// The server refused `secret` or couldn't refresh it: it doesn't work until replaced.
+    pub fn refused(&self, secret: &Value) -> bool {
+        let id = secret["id"].as_str().unwrap_or_default();
+        !id.is_empty()
+            && self.context["rejections"].as_array().into_iter().flatten().any(|r| r["secretId"].as_str() == Some(id))
+    }
+
     pub fn selected_secret(&self) -> Option<&Value> {
         self.secrets().find(|secret| !self.secret_id.is_empty() && secret["id"] == self.secret_id)
     }
 
-    /// The one credential whose routes fully cover every route the request asks for; with none
-    /// or several it is `None`, and the person chooses.
-    pub(super) fn matching_secret(&self) -> Option<&Value> {
-        let well_known = self.item.data["wellKnownId"].as_str().filter(|s| !s.is_empty())?;
-        let mut matches = self
-            .secrets()
-            .filter(|secret| secret["wellKnownId"] == well_known && self.item.secret_covers_routes(secret));
+    /// The one credential the review chooses for the person (SPEC §5, board 28); with none or
+    /// several it is `None`, and the person chooses from the list. Only one of the request's own
+    /// kind (`wellKnownId`) that reaches everything asked for, still signs in (the server hasn't refused
+    /// it), and whose App still
+    /// exists; and for GitHub, only one sent nowhere but GitHub (sec:t57, L6), as Allow once holds.
+    pub(super) fn matching_secret(&self, prefs: &crate::prefs::Prefs) -> Option<&Value> {
+        let mut matches = self.secrets().filter(|secret| self.preselectable(secret, prefs));
         let only = matches.next()?;
         matches.next().is_none().then_some(only)
+    }
+
+    /// Whether `secret` may be chosen for the person, rather than by them: see `matching_secret`.
+    pub fn preselectable(&self, secret: &Value, prefs: &crate::prefs::Prefs) -> bool {
+        let Some(well_known) = self.item.data["wellKnownId"].as_str().filter(|s| !s.is_empty()) else {
+            return false;
+        };
+        secret["wellKnownId"] == well_known
+            && self.item.secret_covers(secret)
+            && (well_known != "github" || self.item.secret_fits(secret))
+            && !signed_out(secret)
+            && !self.refused(secret)
+            && !needs_new_app(secret, &self.item.key.host, prefs)
+    }
+
+    /// The credential list is open (it closes once one is chosen).
+    pub fn list_open(&self) -> bool {
+        self.list_open
     }
 
     pub fn certificates(&self) -> &[Value] {
@@ -427,6 +459,20 @@ impl Review {
         }
         Ok(("approve", decision))
     }
+}
+
+/// A GitHub sign-in the server can no longer refresh: it doesn't work until reconnected.
+/// A GitHub login whose App is gone from GitHub (*Needs a new app*): it can't refresh.
+pub fn needs_new_app(secret: &Value, host: &str, prefs: &crate::prefs::Prefs) -> bool {
+    use crate::features::github::accounts::{Kind, account_of, app_through};
+    account_of(secret)
+        .filter(|a| a.kind != Kind::Token)
+        .and_then(|a| app_through(&prefs.github_apps, &prefs.github_removed_logins, host, &a).map(|app| app.missing))
+        .unwrap_or(false)
+}
+
+pub fn signed_out(secret: &Value) -> bool {
+    secret["type"] == "oauth" && secret["oauth"]["refreshable"] == json!(false)
 }
 
 pub(super) fn seconds(value: &str, trust: bool, limit: Option<u64>) -> Result<Option<u64>> {

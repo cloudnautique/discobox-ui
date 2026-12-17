@@ -221,15 +221,44 @@ impl Item {
         !wanted.is_empty() && secret_fits_hosts(secret, &wanted)
     }
 
-    /// Whether `secret` is one `secret_fits` and its routes also cover every route the request asks
-    /// to use, path by path: the same owner but another repository is not covered. A request that
-    /// names no routes is held to the hosts alone.
-    pub fn secret_covers_routes(&self, secret: &Value) -> bool {
-        if !self.secret_fits(secret) {
-            return false;
-        }
+    /// Whether `secret` reaches everything the request asks for: every route it asks to use or
+    /// to share when it names routes, else every host. Any credential, GitHub's or not: the
+    /// review lists credentials by this, and chooses one for the person only when exactly one
+    /// does (`Review::matching_secret`, which also holds to `secret_fits` for GitHub). Allow once
+    /// holds to the narrower `secret_fits`.
+    pub fn secret_covers(&self, secret: &Value) -> bool {
+        self.secret_misses(secret).is_empty() && !self.wanted().is_empty()
+    }
+
+    /// What `secret` doesn't reach of what the request asks for, in its own words: the routes it
+    /// asks for when it names routes, else its hosts.
+    pub fn secret_misses(&self, secret: &Value) -> Vec<String> {
         let held: Vec<&Value> = secret["routes"].as_array().into_iter().flatten().collect();
-        self.use_routes().iter().all(|route| routes_cover(&held, route))
+        let hosts = secret_hosts(secret);
+        self.wanted()
+            .into_iter()
+            .filter(|w| if self.scoped() { !routes_cover(&held, w) } else { !covers(&hosts, std::slice::from_ref(w)) })
+            .collect()
+    }
+
+    /// What the request asks for, for `secret_covers`: the routes to use and to share, or the hosts.
+    fn wanted(&self) -> Vec<String> {
+        if self.scoped() {
+            let routes = |part: &str| -> Vec<String> {
+                self.data[part]["routes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            };
+            let mut all = routes("use");
+            all.extend(routes("delegate"));
+            all
+        } else {
+            self.requested_hosts()
+        }
     }
 
     /// The routes a request asks to use.

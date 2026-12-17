@@ -57,6 +57,11 @@ pub(super) fn accounts_of(secrets: &[Value], rejections: &[Value]) -> Vec<Accoun
         .collect()
 }
 
+/// One secret as Settings ▸ Credentials lists it, or `None` when it isn't a GitHub login or token.
+pub fn account_of(secret: &Value) -> Option<Account> {
+    accounts_of(std::slice::from_ref(secret), &[]).pop()
+}
+
 pub(super) fn secret_routes(owners: &[String]) -> Vec<Value> {
     let mut routes = vec![json!({"hosts":["api.github.com"],"methods":["GET"],"paths":["/user"]})];
     for o in owners {
