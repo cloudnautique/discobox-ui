@@ -364,7 +364,7 @@ pub(crate) fn file_preview_scene(s: &mut State, name: &str) {
 pub(crate) type Scene<S> = (&'static str, fn(&mut S));
 pub(crate) type Scenes<S> = &'static [Scene<S>];
 
-mod act6_asks;
+pub(crate) mod act6_asks;
 mod act6_chat;
 mod act6_tasks;
 mod home;

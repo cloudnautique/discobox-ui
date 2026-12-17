@@ -62,11 +62,10 @@ pub struct ShellSidebarModel {
     pub taskboard: bool,
     /// What *Tasks* counts: every task in scope that isn't archived. Managers aren't tasks.
     pub task_count: u32,
-    pub needs: Vec<Need>,
-    /// The computer refused to list requests: *Nothing needs you* would be a guess.
-    pub needs_unreadable: bool,
-    /// Not asked yet, or the answer hasn't come.
-    pub needs_unread: bool,
+    /// The Needs you page is.
+    pub needs_you: bool,
+    /// What waits on every connected computer: the Needs you row's count.
+    pub needs_count: u32,
     /// Every live manager in scope, a row each. Their tasks are on the Tasks page.
     pub managers: Vec<BoxItem>,
     /// MANAGERS shows its rows. Collapsed, the header keeps its count.
@@ -144,13 +143,6 @@ pub fn proposal_need(s: &State) -> Option<Need> {
     })
 }
 
-fn needs(s: &State) -> Vec<Need> {
-    s.scoped_hosts()
-        .flat_map(|h| s.approvals.host_items(h.id()).map(move |item| need_of(h, item)))
-        .chain(proposal_need(s))
-        .collect()
-}
-
 /// A request waits on this box, or it has a problem.
 fn needs_you(s: &State, item: &BoxItem) -> bool {
     item.error.is_some() || s.approvals.host_items(&item.key.host).any(|n| n.sandbox() == item.key.id)
@@ -190,9 +182,8 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
             .flat_map(|h| h.boxes())
             .filter(|b| !b.is_archived() && !crate::features::managers::is_manager(b))
             .count() as u32,
-        needs: needs(s),
-        needs_unreadable: s.approvals.error().is_some(),
-        needs_unread: s.approvals.unread(),
+        needs_you: super::asks_page::shown(s),
+        needs_count: s.needs_you_count() as u32,
         managers,
         managers_open: list.managers_open,
         managers_needs,

@@ -96,31 +96,38 @@ fn rename_opens_on_the_stored_name() {
 /// for you name the box, not its stored name.
 #[test]
 fn requests_and_needs_name_the_box_without_its_status() {
-    let mut s = busy_names();
-    let mut h = s.edit_host_inventory("demo").unwrap();
-    for b in h.boxes_mut() {
-        match b.id.as_str() {
-            "demo-ui" => b.display_name = "\u{280B} Native macOS workspace: Running tests".into(),
-            "demo-tests" => b.display_name = "Investigate integration tests: Reading logs".into(),
-            "demo-worker-triage" => {
-                b.runtime.agent_status = Some(serde_json::json!(
-                    {"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"blocked","kind":"question","msg":"Which label?"}}]}
-                ))
+    let renamed = || {
+        let mut s = busy_names();
+        let mut h = s.edit_host_inventory("demo").unwrap();
+        for b in h.boxes_mut() {
+            match b.id.as_str() {
+                "demo-ui" => b.display_name = "\u{280B} Native macOS workspace: Running tests".into(),
+                "demo-tests" => b.display_name = "Investigate integration tests: Reading logs".into(),
+                "demo-worker-triage" => {
+                    b.runtime.agent_status = Some(serde_json::json!(
+                        {"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"blocked","kind":"question","msg":"Which label?"}}]}
+                    ))
+                }
+                _ => {}
             }
-            _ => {}
         }
-    }
-    let a11y = scene(s);
-    says(
-        &a11y,
-        &[
-            "Native macOS workspace wants to use the Discobox API",
-            "Investigate integration tests has a problem",
-            "Triage 4 new issues is waiting for you",
-            "Approve GitHub access, Native macOS workspace",
-        ],
-    );
-    never_says(&a11y, &["\u{280B}", "Running tests wants", ": Reading logs", ": Running tests is waiting"]);
+        s
+    };
+    let names = [
+        "Native macOS workspace wants to use the Discobox API",
+        "Investigate integration tests has a problem",
+        "Triage 4 new issues is waiting for you",
+    ];
+    let unwanted = ["\u{280B}", "Running tests wants", ": Reading logs", ": Running tests is waiting"];
+    let a11y = scene(renamed());
+    says(&a11y, &names);
+    never_says(&a11y, &unwanted);
+    // The rows of the Needs you page.
+    let mut page = renamed();
+    page.open_needs_you();
+    let a11y = scene(page);
+    says(&a11y, &names);
+    never_says(&a11y, &unwanted);
 }
 
 /// A worker whose name carries a status keeps its history on its Activity tab: the steps come

@@ -20,6 +20,7 @@ mod harness_glue;
 mod home_glue;
 mod hosts_glue;
 mod managers_glue;
+mod needs_you_glue;
 
 mod editor_glue;
 mod files_glue;
@@ -207,6 +208,8 @@ pub struct State {
     pub services: crate::features::services::Services,
     pub shells: crate::features::shells::Shells,
     pub approvals: crate::features::approvals::Approvals,
+    /// The Needs you page's selection (Act 6).
+    pub needs_you: crate::features::needs_you::NeedsYou,
     pub files: crate::features::files::Browser,
     pub usage: crate::features::usage::Usage,
     pub desktops: crate::desktop::workspace::Desktops,
@@ -285,6 +288,7 @@ impl State {
             editor: Default::default(),
             extras: Default::default(),
             approvals: crate::features::approvals::Approvals::default(),
+            needs_you: Default::default(),
             usage: crate::features::usage::Usage::default(),
             terminals: Default::default(),
             own_box: crate::hosts::own_box_id().map(str::to_owned),

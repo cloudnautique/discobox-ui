@@ -82,15 +82,15 @@ taskboard: boolean,
 /**
  * What *Tasks* counts: every task in scope that isn't archived. Managers aren't tasks.
  */
-taskCount: number, needs: Array<Need>, 
+taskCount: number, 
 /**
- * The computer refused to list requests: *Nothing needs you* would be a guess.
+ * The Needs you page is.
  */
-needsUnreadable: boolean, 
+needsYou: boolean, 
 /**
- * Not asked yet, or the answer hasn't come.
+ * What waits on every connected computer: the Needs you row's count.
  */
-needsUnread: boolean, 
+needsCount: number, 
 /**
  * Every live manager in scope, a row each. Their tasks are on the Tasks page.
  */

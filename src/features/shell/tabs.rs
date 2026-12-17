@@ -177,6 +177,13 @@ impl Shell {
         cx.emit(Effect::ClearBoxSelection);
     }
 
+    /// The Needs you page, shown instead of a box's workspace.
+    pub fn open_needs_you(&mut self, cx: &mut Cx) {
+        self.page = Page::NeedsYou;
+        cx.emit(Effect::Deselect);
+        cx.emit(Effect::ClearBoxSelection);
+    }
+
     /// The work inbox, shown instead of a box's workspace.
     pub fn open_work(&mut self, cx: &mut Cx) {
         self.page = Page::Work;

@@ -6,13 +6,10 @@ use super::*;
 use crate::features::shell::ManagerTab;
 
 #[test]
-fn the_lanes_actions_are_empty() {
-    for area in ["chat", "asks"] {
-        let text = format!(r#"{{"type":"{area}","action":{{"op":"open"}}}}"#);
-        assert!(Action::decode(&json(&text)).is_err(), "{area} took an action");
-        let text = format!(r#"{{"type":"{area}","action":{{}}}}"#);
-        assert!(Action::decode(&json(&text)).is_err(), "{area} took an empty action");
-    }
+fn the_chat_lanes_actions_are_empty() {
+    // Asks and the Tasks page take actions now; the chat lane takes none yet.
+    assert!(Action::decode(&json(r#"{"type":"chat","action":{"op":"open"}}"#)).is_err(), "chat took an action");
+    assert!(Action::decode(&json(r#"{"type":"chat","action":{}}"#)).is_err(), "chat took an empty action");
 }
 
 #[test]

@@ -1,15 +1,15 @@
-// The new shell's sidebar (nav B, docs/design/new-shell/SPEC.md §1): Home and Work on top; what
-// needs you (approvals as rows you review) and your managers; then Tasks (every task, on its own
-// page since Act 6), Harnesses (with where harnesses stand), Credentials and Settings at the bottom. Selection, the box menu and approvals go through Rust (`ShellSidebarModel`
-// in src/ui/psycho/shell.rs).
+// The new shell's sidebar (nav B, docs/design/new-shell/SPEC.md §1): Home, Needs you (with what waits,
+// counted; Act 6 board 26) and Work on top; your managers; then Tasks (every task, on its own page
+// since Act 6), Harnesses (with where harnesses stand), Credentials and Settings at the bottom.
+// Selection, the box menu and approvals go through Rust (`ShellSidebarModel` in src/ui/psycho/shell.rs).
 import { send } from "../send";
 import type { UiEvent } from "@rune/ui";
 import type { Child } from "@rune/ui";
-import type { BoxItem, BulkBar, Need, ShellSidebarModel, UsageCard } from "../model";
+import type { BoxItem, BulkBar, ShellSidebarModel, UsageCard } from "../model";
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { SelectionBar } from "../kit/cards";
-import { Badge, Dot, Light, boxAttention, boxLight } from "../kit/indicators";
+import { Dot, Light, boxAttention, boxLight } from "../kit/indicators";
 import { Empty } from "../kit/empty";
 import { Hairline, NavRow, SectionHeader, SelectableRow } from "../kit/rows";
 import { Avatar } from "../kit/avatar";
@@ -77,22 +77,6 @@ function Bulk({ b }: { b: BulkBar }) {
   );
 }
 
-function NeedRow({ n }: { n: Need }) {
-  return (
-    <row key={`side-needs-${n.host}-${n.kind}-${n.id}`} w="full" px={8} py={6} gap={9} align="center" radius={8}
-      fill="surface" border="activity-attention" borderWidth={1} role="button" label={`${n.short}, ${n.boxName}. Review`}
-      cursor="pointer" focusable hover="hover"
-      onPress={() => send.shell({ op: "review", host: n.host, kind: n.kind, id: n.id })}>
-      <statusLight light="attention" />
-      <col grow={1} minW={0} gap={1}>
-        <text size={12.5} weight={600} color="text" noWrap truncate>{n.short}</text>
-        <text {...T.caption} noWrap truncate>{n.boxName}</text>
-      </col>
-      <text size={11.5} weight={600} color="accent">Review</text>
-    </row>
-  );
-}
-
 /** The "+" beside Managers. */
 function Add(p: { k: string; label: string; onPress: () => void }) {
   return (
@@ -147,20 +131,11 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
       </row>
       <col gap={2}>
         <Home selected={m.home} />
+        <NavRow k="nav-needs-you" icon="inbox" label="Needs you" selected={m.needsYou} badge={m.needsCount}
+          onPress={() => send.asks({ op: "open" })} />
         <NavRow k="nav-work" icon="inbox" label="Work" selected={m.work} onPress={() => send.shell({ op: "work" })} />
       </col>
       <col grow={1} minH={0} gap={4} scrollY>
-        <col gap={2} w="full">
-          <row px={8} pt={10} pb={2} gap={6} align="center">
-            <Label>Needs you</Label>
-            <Badge count={m.needs.length} />
-            <box grow={1} />
-            <Link k="side-inbox-open" onPress={() => send.approvals({ op: "inbox" })}>All</Link>
-          </row>
-          {m.loaded && m.needs.length === 0 && !m.needsUnreadable && !m.needsUnread && <Empty variant="inline">Nothing needs you.</Empty>}
-          {m.needs.length === 0 && m.needsUnreadable && <Empty variant="inline">Couldn’t read requests.</Empty>}
-          {m.needs.map((n) => <NeedRow n={n} />)}
-        </col>
         <Fold k="managers" title="Managers" count={m.managers.length} open={m.managersOpen} needs={m.managersNeeds}
           action={addManager}>
           {m.loaded && !anyManager && (

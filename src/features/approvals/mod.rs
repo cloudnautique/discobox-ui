@@ -92,6 +92,9 @@ pub struct Approvals {
     /// An inline answer whose connection changed while it was out: the server may have done it, and
     /// a late reply that says so is recorded (it is never dropped as stale).
     interrupted: Option<InlineAnswer>,
+    /// The last request this window answered, and what the answer was (`receipt`): the Needs you
+    /// page says so in its place instead of moving on by itself.
+    last_answer: Option<(Key, &'static str)>,
 }
 
 impl Approvals {
@@ -110,6 +113,12 @@ impl Approvals {
     }
 
     /// Drops queued requests, as another surface answering them would (tests).
+    /// A computer's reply refusing to list its requests (403), as `Update::Inbox` carries it.
+    #[cfg(test)]
+    pub(crate) fn refused_inbox_for_test() -> Update {
+        Update::Inbox(Err(crate::client::ClientError::from_status(403, "forbidden")))
+    }
+
     #[cfg(test)]
     pub(crate) fn retain_for_test(&mut self, mut keep: impl FnMut(&Item) -> bool) {
         for queue in self.queues.values_mut() {
@@ -136,6 +145,11 @@ impl Approvals {
 
     pub fn error(&self) -> Option<&str> {
         self.queues.values().find_map(|q| q.error())
+    }
+
+    /// Why computer `host`'s requests couldn't be read, when they couldn't.
+    pub fn host_error(&self, host: &str) -> Option<&str> {
+        self.queues.get(host).and_then(|q| q.error())
     }
 
     /// Some computer hasn't answered yet: *Nothing needs you* would be a guess until it does.
@@ -196,6 +210,11 @@ impl Approvals {
     /// The request being answered from Home's card.
     pub fn inline(&self) -> &Option<InlineAnswer> {
         &self.inline
+    }
+
+    /// The last request this window answered, and its receipt: *Request approved*.
+    pub fn last_answer(&self) -> Option<&(Key, &'static str)> {
+        self.last_answer.as_ref()
     }
 
     /// The result of an inline answer, for a moment.

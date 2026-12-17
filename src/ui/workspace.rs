@@ -57,6 +57,9 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
     if super::psycho::taskboard::shown(s) {
         return page(s, super::taskboard::page(s, animate_lights, p), p);
     }
+    if super::psycho::asks_page::shown(s) {
+        return page(s, s.psycho.render("asksPage", &super::psycho::asks_page::model(s), p), p);
+    }
     if super::psycho::work::shown(s) {
         return page(s, s.psycho.render("workInbox", &super::psycho::work::model(s, animate_lights), p), p);
     }

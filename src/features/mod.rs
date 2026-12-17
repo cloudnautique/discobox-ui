@@ -13,6 +13,7 @@ pub mod harness;
 pub mod home;
 pub mod hosts;
 pub mod managers;
+pub mod needs_you;
 pub mod new_box;
 pub mod notifications;
 pub mod onboarding;

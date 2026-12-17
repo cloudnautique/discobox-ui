@@ -211,6 +211,7 @@ fn pool_sheet(start: bool) -> State {
 }
 
 mod act6;
+mod asks;
 mod commands_sheet;
 mod engine;
 mod new_box_scenes;
