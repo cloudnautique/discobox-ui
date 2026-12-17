@@ -90,6 +90,19 @@ pub struct AsksModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answered: Option<String>,
+    /// `answered` is a denial: no tick.
+    pub denied: bool,
+    /// The selected request isn't listed because its computer can't be reached, or its requests
+    /// couldn't be read: it may still be waiting there, so it is never called answered.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub away: Option<String>,
+}
+
+/// What the right side says of a selected item that isn't listed now.
+enum Gone {
+    Answered(String),
+    Away(String),
 }
 
 /// What a script may ask of the Needs you page (`Action::Asks`).
@@ -208,18 +221,10 @@ fn group(s: &State, g: &Group, selected: Option<&Key>, several: bool, wall: f64)
 }
 
 /// The selected item for the right side, or what became of it.
-fn selected(s: &State, groups: &[Group], wall: f64) -> (Option<Ask>, Option<String>) {
+fn selected(s: &State, groups: &[Group], wall: f64) -> (Option<Ask>, Option<Gone>) {
     let Some(key) = s.needs_you.selected() else { return (None, None) };
     let Some(entry) = groups.iter().flat_map(|g| &g.entries).find(|e| e.key == *key) else {
-        if key.kind == BOX {
-            // A task that no longer needs you was never answered here: nothing to say about it.
-            return (None, None);
-        }
-        let answered = match s.approvals.last_answer() {
-            Some((k, receipt)) if k == key => (*receipt).to_owned(),
-            _ => "This request has already been answered.".to_owned(),
-        };
-        return (None, Some(answered));
+        return (None, gone(s, key));
     };
     let Some(h) = s.host(&key.host) else { return (None, None) };
     if key.kind == BOX {
@@ -240,6 +245,35 @@ fn selected(s: &State, groups: &[Group], wall: f64) -> (Option<Ask>, Option<Stri
     (Some(Ask::Request { card: card.into() }), None)
 }
 
+/// What became of a selected item the page no longer lists. *Answered* only when that is known:
+/// this window answered it, or its computer is connected and read its requests without it.
+fn gone(s: &State, key: &Key) -> Option<Gone> {
+    if key.kind == BOX || key.kind == "proposal" {
+        // A task that no longer needs you, or a proposal made or dismissed, was never answered
+        // here: nothing to say about it.
+        return None;
+    }
+    if let Some((k, receipt)) = s.approvals.last_answer()
+        && k == key
+    {
+        return Some(Gone::Answered((*receipt).to_owned()));
+    }
+    let Some(h) = s.host(&key.host) else {
+        return Some(Gone::Away("This computer isn’t connected. The request may still be waiting there.".into()));
+    };
+    if !h.connection().is_connected() {
+        let state = h.connection().badge(false);
+        return Some(Gone::Away(format!("{}: {state} The request is still waiting there.", h.name())));
+    }
+    if s.approvals.host_error(&key.host).is_some() {
+        return Some(Gone::Away(format!(
+            "Couldn’t read {}’s requests. The request may still be waiting there.",
+            h.name()
+        )));
+    }
+    Some(Gone::Answered("This request has already been answered.".into()))
+}
+
 /// The Needs you page's model.
 pub fn model(s: &State) -> AsksModel {
     let wall = crate::activity::now();
@@ -247,13 +281,20 @@ pub fn model(s: &State) -> AsksModel {
     let several = s.hosts.iter().filter(|h| h.connection().is_connected()).count() > 1;
     let picked = s.needs_you.selected();
     let groups: Vec<AskGroup> = listed.iter().filter_map(|g| group(s, g, picked, several, wall)).collect();
-    let (selected, answered) = selected(s, &listed, wall);
+    let (selected, gone) = selected(s, &listed, wall);
+    let (answered, away) = match gone {
+        Some(Gone::Answered(text)) => (Some(text), None),
+        Some(Gone::Away(text)) => (None, Some(text)),
+        None => (None, None),
+    };
     AsksModel {
         loaded: !s.approvals.unread(),
         unreadable: s.approvals.error().is_some(),
         total: groups.iter().map(|g| g.rows.len() as u32).sum(),
         groups,
         selected,
+        denied: answered.as_deref() == Some("Request denied"),
         answered,
+        away,
     }
 }

@@ -90,11 +90,19 @@ function BoxAsk({ a }: { a: Extract<Ask, { is: "box" }> }) {
 }
 
 function Selected({ m }: { m: AsksModel }) {
+  if (m.away !== undefined) {
+    // Its computer can't be reached: it may still be waiting, so it is never called answered.
+    return (
+      <col key="needs-away" w="full" gap={14}>
+        <row role="status" label={m.away}><text size={14} color="text-secondary" wrap>{m.away}</text></row>
+      </col>
+    );
+  }
   if (m.answered !== undefined) {
     return (
       <col key="needs-answered" w="full" gap={14}>
         <row gap={10} align="center" role="status" label={m.answered}>
-          <text size={14} weight={700} color="success">✓</text>
+          {!m.denied && <text size={14} weight={700} color="success">✓</text>}
           <text size={14.5} weight={600} color="text" wrap>{m.answered}</text>
         </row>
         {m.total > 0 && (

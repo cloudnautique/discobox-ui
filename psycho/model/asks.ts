@@ -82,4 +82,13 @@ total: number, groups: Array<AskGroup>, selected?: Ask,
  * The selected request is no longer waiting: *Request approved* when this window answered it,
  * else *This request has already been answered.* The page stays on it until *Next request*.
  */
-answered?: string, };
+answered?: string, 
+/**
+ * `answered` is a denial: no tick.
+ */
+denied: boolean, 
+/**
+ * The selected request isn't listed because its computer can't be reached, or its requests
+ * couldn't be read: it may still be waiting there, so it is never called answered.
+ */
+away?: string, };

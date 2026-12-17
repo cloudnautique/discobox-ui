@@ -230,3 +230,65 @@ fn with_two_computers_each_group_says_which() {
     assert!(m.groups.iter().any(|g| g.computer.as_deref() == Some("Lab") && g.name == "terraform-manager"));
     assert_eq!(s.needs_you_count(), 10);
 }
+
+/// A computer that is only reconnecting keeps its requests: the page says it can't reach it, not
+/// that the request was answered (review F1).
+#[test]
+fn a_reconnecting_computer_never_reads_as_answered() {
+    let mut s = page();
+    s.select_need(key("demo-ask-push"));
+    *s.hosts[0].connection_mut() =
+        crate::features::hosts::Connection::Recovering { error: "offline".into(), retry_at: 100.0 };
+    let m = model(&s);
+    assert!(m.answered.is_none(), "{:?}", m.answered);
+    let away = m.away.expect("what became of the computer");
+    assert!(away.contains("Demo computer") && away.contains("Reconnecting…"), "{away}");
+    says(&scene(s), &["Reconnecting…"]);
+    never_says(&scene(page_reconnecting()), &["already been answered"]);
+}
+
+fn page_reconnecting() -> State {
+    let mut s = page();
+    *s.hosts[0].connection_mut() =
+        crate::features::hosts::Connection::Recovering { error: "offline".into(), retry_at: 100.0 };
+    s
+}
+
+/// A computer that refused to list its requests doesn't make them answered either.
+#[test]
+fn an_unreadable_queue_never_reads_as_answered() {
+    let mut s = page();
+    s.select_need(key("demo-ask-push"));
+    let generation = s.hosts[0].generation();
+    let update = crate::features::approvals::Approvals::refused_inbox_for_test();
+    s.apply(ApprovalsMsg { host: "demo".into(), generation, update }.into(), 1.0);
+    let m = model(&s);
+    assert!(m.answered.is_none(), "{:?}", m.answered);
+    assert!(m.away.is_some_and(|a| a.contains("Couldn’t read")));
+}
+
+/// A proposal that was made or dismissed isn't a request: nothing is said about it.
+#[test]
+fn a_gone_proposal_is_not_an_answered_request() {
+    let mut s = page();
+    s.needs_you.select(Some(Key { host: "demo".into(), kind: "proposal".into(), id: "demo-ui".into() }));
+    let m = model(&s);
+    assert!(m.answered.is_none() && m.away.is_none(), "{:?}", m.answered);
+}
+
+/// *Request denied* is no green tick.
+#[test]
+fn a_denial_is_drawn_without_a_tick() {
+    let mut s = page();
+    s.jobs.set_inline(true);
+    let mut rt = runtime(s);
+    let deny = key_starting(&rt, "home-card-deny-demo-credential-demo-ask-push").expect("Deny");
+    press(&mut rt, &deny);
+    for t in 0..4 {
+        rt.state.tick(f64::from(t));
+    }
+    assert!(model(&rt.state).denied);
+    rt.invalidate();
+    rt.frame(5.0);
+    never_says(&rt.a11y_json(), &["✓"]);
+}
