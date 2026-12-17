@@ -247,6 +247,30 @@ fn pill_width(text: &str) -> f32 {
     text.chars().count() as f32 * 5.6 + 21.0
 }
 
+/// The attention dot a hot pill draws before its text, with its gap.
+const HOT_DOT: f32 = 12.0;
+
+/// The *N needs you* pill: always hot, with semibold text. Measured in a scene it draws about 24
+/// wider than [`pill_width`]; this keeps two points to spare.
+pub(crate) fn needs_pill_width(needs: u32) -> f32 {
+    pill_width(&format!("{needs} needs you")) + 26.0
+}
+
+/// The usage pill, `full` or as bare numbers. Its text is 12 pt, wider than [`pill_width`]'s 11 pt
+/// guess, and its `%`, digits and capitals wider still (measured in a scene: about 24 over the
+/// guess for *claude-sonnet 38% · 5h / 62% wk*, 16 for *claude-sonnet · no usage reported*). A
+/// hot one adds its dot and semibold text.
+pub(crate) fn usage_pill_width(usage: &super::panel::UsageLine, full: bool) -> f32 {
+    let text = if full { &usage.pill } else { &usage.short };
+    let count = |wide: fn(&char) -> bool| text.chars().filter(wide).count() as f32;
+    let wider = 2.0
+        + 0.5 * count(|_| true)
+        + 4.5 * count(|c| *c == '%')
+        + 0.5 * count(char::is_ascii_digit)
+        + 6.0 * count(char::is_ascii_uppercase);
+    pill_width(text) + wider + if usage.hot { HOT_DOT + 2.0 } else { 0.0 }
+}
+
 /// The stats pill is the first piece to go: it shows only when everything else is in full and it
 /// still fits. The rest of the bar is sized without it, so it never forces them to compact.
 fn stats_fit(m: &BoxHeaderModel, width: f32) -> bool {
@@ -296,6 +320,13 @@ fn compact_level_with(m: &BoxHeaderModel, width: f32, extra: f32) -> u8 {
     (0..=4).find(|level| header_width(m, m.tools, *level, extra) <= width).unwrap_or(5)
 }
 
+/// What the header was sized as: its pieces as `m` draws them, the stats pill included.
+#[cfg(test)]
+pub(crate) fn estimated_width(m: &BoxHeaderModel) -> f32 {
+    let stats = if m.pills.stats_fit { pill_width(&m.pills.stats) } else { 0.0 };
+    header_width(m, m.tools, m.pills.compact, stats)
+}
+
 /// The header's width with the pill bar at `level` and the editor and tools buttons as `tools`.
 fn header_width(m: &BoxHeaderModel, tools: ToolsFit, level: u8, extra: f32) -> f32 {
     let p = &m.pills;
@@ -308,21 +339,22 @@ fn header_width(m: &BoxHeaderModel, tools: ToolsFit, level: u8, extra: f32) -> f
         2.0 * 35.0 + 13.0 * 5.8 + 16.0
     };
     // Tile, name column, tabs, menu, the primary action and Desktop/Details, with a gap between
-    // each, the padding either side and a little room for the spacer.
+    // each (the spacer's two included) and the padding either side.
     let buttons = if manager { 66.0 + 26.0 } else { 76.0 + 68.0 + 66.0 + 26.0 };
     let children = if manager { 6.0 } else { 8.0 };
     // *Show tasks* and *Restore agent layout*, each with its gap.
     let rail = 36.0 * (u8::from(m.tasks.is_some()) + u8::from(m.maximized)) as f32;
-    let fixed = 28.0 + NAME_WIDTH + tabs + rail + buttons + 10.0 * children + 28.0 + 12.0;
-    let needs = if p.needs > 0 { pill_width(&format!("{} needs you", p.needs)) } else { 0.0 };
+    let fixed = 28.0 + NAME_WIDTH + tabs + rail + buttons + 10.0 * children + 28.0;
+    let needs = if p.needs > 0 { needs_pill_width(p.needs) } else { 0.0 };
     let workers = if p.workers > 0 { pill_width(&format!("{} tasks", p.workers)) } else { 0.0 };
     let ports = if p.ports > 0 { pill_width(&format!("{} ports", p.ports)) } else { 0.0 };
     let usage = match level {
-        0 => pill_width(&p.usage.pill),
-        1 | 2 => pill_width(&p.usage.short),
+        0 => usage_pill_width(&p.usage, true),
+        1 | 2 => usage_pill_width(&p.usage, false),
         _ => 0.0,
     };
-    let toggle = 32.0;
+    // The gap before the toggle is in the pill before it.
+    let toggle = 26.0;
     let counts = if level >= 4 { 0.0 } else { workers + ports };
     let bar = 8.0 + needs + counts + usage + toggle + if level == 0 { extra } else { 0.0 };
     fixed + tools_width(m, tools) + bar

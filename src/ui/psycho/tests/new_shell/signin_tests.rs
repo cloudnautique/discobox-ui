@@ -19,6 +19,20 @@ fn wait(s: &mut State, from: f64, n: u32) -> f64 {
     t
 }
 
+/// Ticks one poll interval at a time until `done` holds, as `app::tests::tick_until` does: the
+/// demo answers on worker threads, so a fixed number of ticks can run out first on a slow machine.
+fn wait_until(s: &mut State, from: f64, what: &str, done: impl Fn(&State) -> bool) -> f64 {
+    let start = std::time::Instant::now();
+    let mut t = from;
+    while !done(s) {
+        assert!(start.elapsed() < std::time::Duration::from_secs(30), "timed out waiting for {what}");
+        t += 3.5;
+        s.tick(t);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    t
+}
+
 fn start_sign_in() -> (State, f64) {
     let mut s = harnesses_page();
     apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
@@ -57,9 +71,9 @@ fn toggle_inspector_does_nothing_while_signing_in() {
 
 #[test]
 fn a_pending_change_offers_save_and_saving_signs_the_harness_in_and_removes_the_box() {
-    let (mut s, mut t) = start_sign_in();
-    t = wait(&mut s, t, 3);
-    assert_eq!(signin_phase(&s), Some(crate::features::harness::Phase::Ready));
+    let (mut s, t) = start_sign_in();
+    let ready = |s: &State| signin_phase(s) == Some(crate::features::harness::Phase::Ready);
+    let t = wait_until(&mut s, t, "the change to save", ready);
     let id = s.signin().unwrap().box_id().clone().unwrap();
     let a11y = look(&mut s);
     says(&a11y, &["Save this sign-in", "This saves", "Demo subscription sign-in", "Cancel"]);
@@ -75,7 +89,14 @@ fn a_pending_change_offers_save_and_saving_signs_the_harness_in_and_removes_the_
             .any(|c| c.id == "demo-unconfigured" && c.configured == Some(false))
     );
     apply(&mut s, Action::Harness { action: HarnessAction::SignInSave {} }, None);
-    wait(&mut s, t, 4);
+    let configured = |s: &State| {
+        s.harness
+            .configs("demo")
+            .and_then(|c| c.configs().as_ref())
+            .is_some_and(|c| c.iter().any(|c| c.id == "demo-unconfigured" && c.configured != Some(false)))
+    };
+    let saved = |s: &State| s.signin().is_none() && s.host("demo").unwrap().find(&id).is_none() && configured(s);
+    wait_until(&mut s, t, "the sign-in to be saved and its task removed", saved);
     assert!(s.signin().is_none(), "the flow is over");
     assert!(s.host("demo").unwrap().find(&id).is_none(), "the sign-in task is removed");
     assert_eq!(s.shell.page(), crate::features::shell::Page::Harnesses(crate::features::shell::HarnessTab::Harnesses));

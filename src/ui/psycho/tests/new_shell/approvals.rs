@@ -460,3 +460,27 @@ fn a_reconnect_mid_answer_frees_inline_answers_for_allow_once_and_for_deny() {
         }
     }
 }
+
+/// A manager that asks for something itself is named as the one asking, not as the manager of a
+/// task that asked.
+#[test]
+fn a_managers_own_request_names_the_manager_as_the_asker() {
+    let mut s = inline_state();
+    let card = |s: &State| home::model(s, 1200.0, false).card.expect("a card");
+    let home::HomeGo::Request { id, .. } = card(&s).go else { panic!("a request card") };
+    let (manager, title) = {
+        let m = s.hosts[0].boxes().iter().find(|b| crate::features::managers::is_manager(b)).expect("a demo manager");
+        (m.id.clone(), crate::features::boxes::names::shown(m.title()).name)
+    };
+    s.approvals.items_mut_for_test(|i| {
+        if i.key.id == id {
+            i.data["sandboxId"] = serde_json::json!(manager);
+            i.data["requesterSandboxId"] = serde_json::json!(manager);
+        }
+    });
+    let address = s.hosts[0].server_key();
+    s.ledger.record(&address, &manager, crate::ledger::Purpose::Manager);
+    let detail = card(&s).detail;
+    assert!(!detail.contains("a task for"), "{detail}");
+    assert!(detail.ends_with(&format!(" by {title}")), "{detail}");
+}

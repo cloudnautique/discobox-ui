@@ -297,3 +297,32 @@ fn a_report_read_from_a_replaced_connection_does_not_land_in_the_fresh_cache() {
     s.update_managers(Managers::reply_for_test(&target, generation, "new.md"));
     assert_eq!(s.managers.files(&target).unwrap().reports.len(), 1);
 }
+
+/// The Changes chord (leader v) opens the Changes tool for the selected box: the Tools sheet
+/// opens, and the tool launches once the catalog has it.
+#[test]
+fn the_changes_chord_opens_the_changes_tool() {
+    let mut s = demo();
+    s.select(r("demo-ui"));
+    let mut tx = rune::Tx::default();
+    crate::input::run_command(&mut s, crate::keys::Command::Changes, &mut tx);
+    for t in 0..4 {
+        s.tick(0.1 * f64::from(t));
+    }
+    let session = s.extras.session.as_ref().expect("a Changes session");
+    assert_eq!(session.exec.title(), "Changes");
+    assert!(session.exec.metadata.get("review").is_none_or(|r| r != "true"), "not a review");
+    assert!(s.extras.tools.is_none(), "the sheet closes once the tool opens");
+    assert!(s.notice.as_ref().is_none_or(|(m, _)| !m.contains("isn’t available")));
+
+    // A stopped box opens nothing: the sheet stays and says why.
+    let mut s = demo();
+    s.select(r("demo-api"));
+    crate::input::run_command(&mut s, crate::keys::Command::Changes, &mut tx);
+    for t in 0..4 {
+        s.tick(0.1 * f64::from(t));
+    }
+    assert!(s.extras.session.is_none());
+    let tools = s.extras.tools.as_ref().expect("the sheet stays open");
+    assert_eq!(tools.error.as_deref(), Some("Select a running task."));
+}

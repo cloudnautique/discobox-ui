@@ -209,11 +209,24 @@ impl WorkspaceExtras {
             loading: true,
             busy: false,
             error: None,
+            then_open: None,
         }));
         cx.spawn(move || {
             let result = api.tools(&scope.box_.id).map_err(ClientError::from);
             Msg::Extra(Update::Tools(scope, result))
         });
+    }
+
+    /// Opens `tool` in a session, as picking it in the Tools sheet does: the sheet opens, and the
+    /// tool launches once the catalog has it. A tool the catalog doesn't offer leaves the sheet open.
+    pub fn open_tool_now(&mut self, cx: &mut Cx, tool: &str) {
+        self.open_tools(cx);
+        let Some(tools) = self.tools.as_mut() else { return };
+        if tools.loading {
+            tools.then_open = Some(tool.to_owned());
+        } else {
+            self.launch_tool(cx, Some(tool), false);
+        }
     }
 
     pub fn close_tools(&mut self) {
@@ -315,6 +328,9 @@ impl WorkspaceExtras {
                     Ok(list) if list.observed_at.is_none() => tools.tools = list.tools,
                     Ok(_) => tools.error = Some("Live tool catalog unavailable.".into()),
                     Err(e) => tools.error = Some(e.message),
+                }
+                if let Some(tool) = tools.then_open.take().filter(|_| tools.error.is_none()) {
+                    self.launch_tool(cx, Some(&tool), false);
                 }
             }
             Update::Session(scope, result) => {

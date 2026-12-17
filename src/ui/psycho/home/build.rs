@@ -229,15 +229,17 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
         .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
         .map(|t| super::super::managers::ago((wall - t.timestamp() as f64).max(0.0) as i64));
     // A manager is named, and lends its hue, only if this desktop made it: a box can tag itself
-    // `manager` and copy another's hue (L9).
+    // `manager` and copy another's hue (L9). It is named as the asker when it asked itself.
     let manager = h
         .zip(asking)
-        .and_then(|(h, b)| recorded_manager(s, h, b))
-        .map(|m| clip(&crate::features::boxes::names::shown(m.title()).name, WHO_LIMIT));
+        .and_then(|(h, b)| recorded_manager(s, h, b).map(|m| (m, m.id == b.id)))
+        .map(|(m, itself)| (clip(&crate::features::boxes::names::shown(m.title()).name, WHO_LIMIT), itself));
     let by = match (&when, &manager) {
-        (Some(w), Some(m)) => format!("asked {w} by a task for {m}"),
+        (Some(w), Some((m, true))) => format!("asked {w} by {m}"),
+        (Some(w), Some((m, false))) => format!("asked {w} by a task for {m}"),
         (Some(w), None) => format!("asked {w}"),
-        (None, Some(m)) => format!("asked by a task for {m}"),
+        (None, Some((m, true))) => format!("asked by {m}"),
+        (None, Some((m, false))) => format!("asked by a task for {m}"),
         (None, None) => String::new(),
     };
     if !by.is_empty() {
