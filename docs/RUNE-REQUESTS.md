@@ -70,9 +70,9 @@ PsychoScript spike report (§8). All are still open at Rune `5125b7bc` unless ma
    which we ask for ourselves.
 8. **`menuTrigger` should be opt-in per platform, or documented as press-on-down.** The Rust
    `menu_button` opens on release, so the scripts don't use `menuTrigger`.
-9. **Per-side borders (`El::border_sides`).** The header and stopped bar draw only a bottom
-   border; a script pins a 1 pt box to the bottom edge instead (`BottomBorder` in
-   `psycho/workspace/header.tsx`).
+9. **Per-side borders in `@rune/ui`.** Rust has `El::border_sides`; a script has no per-side
+   border prop. The box header draws only a bottom border, so it ends with a 1 pt box filled
+   `border` instead (`psycho/workspace/header.tsx`).
 10. **Host nodes that can read the window's state, or text inputs in `@rune/ui`.** A text field
     needs the live `TextEdit` to draw, and a host node is built from props alone. Settings
     builds its fields in Rust and hands them over for one render (`psycho::with_slots`, the
