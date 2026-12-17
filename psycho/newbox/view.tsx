@@ -178,7 +178,7 @@ export function newBox(_view: unknown, m: NewBoxModel) {
         </row>
         <col gap={4}>
           <text size={15} weight="semibold" color="text">New task</text>
-          <Caption text="Create a workspace for your agent." />
+          <Caption text="Create a workspace for your agent. Want a manager to run it? Ask it in its chat." />
         </col>
         <box grow={1} />
         {m.shortcut !== undefined && (

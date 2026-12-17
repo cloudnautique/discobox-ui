@@ -101,7 +101,14 @@ pub fn purge_note(archived_at: Option<i64>, now: i64) -> String {
     }
 }
 
-fn archived(rows: &boxes::Rows, s: &State, found: Vec<(&crate::app::Host, &crate::model::Sandbox)>) -> ArchivedSection {
+/// The Archived section over `found`; `narrowed` (a search or filter hides something) keeps it
+/// open, since a match folded away would read as no match.
+pub(super) fn archived(
+    rows: &boxes::Rows,
+    s: &State,
+    found: Vec<(&crate::app::Host, &crate::model::Sandbox)>,
+    narrowed: bool,
+) -> ArchivedSection {
     let now = chrono::Utc::now().timestamp();
     let several = s.scoped_hosts().count() > 1;
     // The ticks among the boxes listed here, as `boxes::visible_picks` has them, without listing
@@ -135,8 +142,7 @@ fn archived(rows: &boxes::Rows, s: &State, found: Vec<(&crate::app::Host, &crate
         Some((_, ready)) => format!("Purge {}", ready.len()),
         None => format!("Purge {picked}"),
     };
-    // Narrowed, every section is open: a match folded away would read as no match.
-    ArchivedSection { open: s.boxes.archived_open() || s.sidebar.narrowed(), rows, picked, purge_label }
+    ArchivedSection { open: s.boxes.archived_open() || narrowed, rows, picked, purge_label }
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -161,6 +167,10 @@ pub struct ShellSidebarModel {
     pub home: bool,
     /// The Work page is.
     pub work: bool,
+    /// The Tasks page is.
+    pub taskboard: bool,
+    /// What *Tasks* counts: every task in scope that isn't archived. Managers aren't tasks.
+    pub task_count: u32,
     pub needs: Vec<Need>,
     /// The computer refused to list requests: *Nothing needs you* would be a guess.
     pub needs_unreadable: bool,
@@ -318,6 +328,12 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
         loaded: s.loaded(),
         home: super::home::shown(s),
         work: super::work::shown(s),
+        taskboard: super::taskboard::shown(s),
+        task_count: s
+            .scoped_hosts()
+            .flat_map(|h| h.boxes())
+            .filter(|b| !b.is_archived() && !crate::features::managers::is_manager(b))
+            .count() as u32,
         needs: needs(s),
         needs_unreadable: s.approvals.error().is_some(),
         needs_unread: s.approvals.unread(),
@@ -333,7 +349,7 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
         groups,
         find: super::find::model(s, nothing),
         current: list.current.map(|(h, b)| rows.item(h, b)),
-        archived: archived(&rows, s, list.archived),
+        archived: archived(&rows, s, list.archived, s.sidebar.narrowed()),
         bulk: super::bulk::model(s),
         harness: match s.harness_health() {
             Health::Loading | Health::Unreadable => HarnessState::Loading,
@@ -355,6 +371,8 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
 pub enum ShellAction {
     Home {},
     Work {},
+    /// The sidebar's *Tasks*: the Tasks page.
+    Taskboard {},
     NewManager {},
     /// One request's review sheet.
     Review {
@@ -390,6 +408,7 @@ pub fn apply(s: &mut State, action: ShellAction, tx: Option<&mut Tx>) {
         ShellAction::FoldSection { key } => s.toggle_sidebar_section(&key),
         ShellAction::Home {} => s.open_home(),
         ShellAction::Work {} => s.open_work(),
+        ShellAction::Taskboard {} => s.open_taskboard(),
         ShellAction::NewManager {} => s.new_manager(),
         ShellAction::Review { host, kind, id } => s.review_approval_row(Key { host, kind, id }),
         ShellAction::Setup { target } => match target {

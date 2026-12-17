@@ -188,6 +188,16 @@ impl State {
         self.shelling(|sh, cx| sh.open_work(cx));
     }
 
+    /// The Tasks page, from the sidebar's *Tasks*.
+    pub fn open_taskboard(&mut self) {
+        self.shelling(|sh, cx| sh.open_taskboard(cx));
+    }
+
+    /// The Tasks page is open, and no box over it.
+    pub fn taskboard_showing(&self) -> bool {
+        self.shell.page() == Page::Taskboard && self.selected_box().is_none()
+    }
+
     /// Reads each computer's harness configurations while the new shell shows.
     pub(super) fn tick_shell(&mut self, now: f64) -> bool {
         // A box opened from anywhere leaves Home.

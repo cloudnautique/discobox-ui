@@ -5,7 +5,14 @@ fn scene_new_box() {
     let a11y = scene(new_box());
     says(
         &a11y,
-        &["New task", "Create a workspace for your agent.", "DESTINATION & AGENT", "Computer", "Pool", "Harness"],
+        &[
+            "New task",
+            "Create a workspace for your agent. Want a manager to run it? Ask it in its chat.",
+            "DESTINATION & AGENT",
+            "Computer",
+            "Pool",
+            "Harness",
+        ],
     );
     says(&a11y, &["Demo computer", "Development", "Demo agent · Default", "Recent repositories", "Starting prompt"]);
     says(&a11y, &["MANAGER ACCESS", "Discobox API access", "Harness default · Off", "Task secrets", "Optional"]);

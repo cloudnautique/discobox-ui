@@ -16,15 +16,15 @@ impl State {
             && (self.manager_tab().is_page() || self.panel_showing())
     }
 
-    /// The managers whose folders are on screen: the selected one's page or panel, and on Home
-    /// every running manager in scope. A stopped manager isn't read.
+    /// The managers whose folders are on screen: the selected one's page or panel, and on Home and
+    /// the Tasks page (its *Next:*) every running manager in scope. A stopped manager isn't read.
     fn manager_files_targets(&self) -> Vec<BoxRef> {
         let mut out: Vec<BoxRef> =
             self.selection.selected().cloned().filter(|_| self.manager_files_wanted()).into_iter().collect();
         // Home's reads of every running manager are scheduled ones: Manual refresh and Pause
         // details switch them off (sec3:t7). The open manager's own page is the person looking.
         let policy = self.prefs.discobox_refresh_policy;
-        if self.home_showing() && !policy.manual && !policy.pause_details {
+        if (self.home_showing() || self.taskboard_showing()) && !policy.manual && !policy.pause_details {
             for h in self.scoped_hosts().filter(|h| h.connection().is_connected()) {
                 for m in crate::features::managers::live_managers(h).filter(|m| m.has_running_runtime()) {
                     let target = BoxRef::new(h.id(), &m.id);

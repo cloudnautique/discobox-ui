@@ -355,11 +355,17 @@ pub(crate) fn next_purge(s: &State, picks: &[BoxRef]) -> Option<(String, Vec<Box
 /// something purgeable. It never does nothing silently: what can't go now, and what waits for the
 /// next round, is said in a notice, and stays ticked.
 pub(crate) fn purge_picked(s: &mut State) {
+    purge_listed(s, State::listed_archived);
+}
+
+/// [`purge_picked`], over the ticks among the archived boxes `listed` says a list shows now (the
+/// sidebar's, or the Tasks page's).
+pub(crate) fn purge_listed(s: &mut State, listed: impl Fn(&State) -> Vec<BoxRef>) {
     // Ticks of boxes no longer archived are forgotten; ticks of another computer than the one in
     // scope, or that a filter hides, are kept for when they show again, but never acted on here.
     let v = crate::view!(s);
     s.boxes.forget_unarchived(&v);
-    let picks = visible_picks(s);
+    let picks = if s.boxes.picks().is_empty() { Vec::new() } else { s.boxes.visible_picks(&listed(s)) };
     if picks.is_empty() {
         return;
     }

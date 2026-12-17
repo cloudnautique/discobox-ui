@@ -24,6 +24,7 @@ mod shell_sidebar;
 mod shells;
 pub mod sidebar;
 mod task_rail;
+mod taskboard;
 pub(crate) mod terminal;
 mod terminal_status;
 mod usage;

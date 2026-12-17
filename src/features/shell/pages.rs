@@ -19,7 +19,7 @@ pub enum Page {
     /// Signing a harness in: the sign-in box's terminal under its header (`signin.rs`).
     SignIn,
     /// The Tasks page (Act 6, board 32): every manager's tasks, grouped. On screen it is *Tasks*;
-    /// `tasks` already names the work inbox's task rail. Nothing opens it yet.
+    /// `tasks` already names the work inbox's task rail.
     Taskboard,
 }
 

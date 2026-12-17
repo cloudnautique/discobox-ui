@@ -50,7 +50,9 @@ fn nothing_found_says_so_and_clears() {
 fn opening_a_match_leaves_every_row_where_it_is() {
     let mut s = open_box("demo-api");
     s.sidebar.search_mut().replace_text("triage");
-    let mut rt = runtime(s);
+    // Tall enough that the match is in view above the sidebar's foot (Tasks, then Setup).
+    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 950.0), Env::new(true, 1.0));
+    rt.frame(0.0);
     let row = "side-box-demo-demo-worker-triage";
     let before = (rect_of(&rt, "side-current-box"), rect_of(&rt, row));
     press(&mut rt, row);

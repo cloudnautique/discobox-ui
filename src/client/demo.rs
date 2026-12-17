@@ -57,6 +57,8 @@ struct Inner {
     box_files: HashMap<String, super::demo_files::DemoFiles>,
     /// The shape of a sign-in that leads no box: harnesses, requests and files are refused.
     refused: bool,
+    /// The Tasks page's boxes and request are listed too (`taskboard`).
+    tasks: bool,
     /// The manager's conversation, played from a recording (`chat`).
     chat: Option<super::replay::ReplayClient>,
 }
@@ -143,6 +145,9 @@ impl DemoClient {
     fn all_boxes(inner: &Inner) -> Vec<Value> {
         let list: Value = serde_json::from_str(BOXES).expect("fixture");
         let mut boxes = list["sandboxes"].as_array().cloned().unwrap_or_default();
+        if inner.tasks {
+            boxes.extend(taskboard::boxes());
+        }
         boxes.extend(inner.new_boxes.iter().cloned());
         boxes
             .into_iter()
@@ -211,6 +216,7 @@ fn approval_fixtures(inner: &Inner) -> Vec<Value> {
             "policy":{"statements":[{"effect":"allow","actions":["read"],"resource":{"type":"issue"}}],
                       "resolved":{"primary.repo":"acme/terraform-provider-acme"}}}}));
     }
+    rows.extend(taskboard::requests(inner));
     if inner.worker_approval_pending {
         rows.push(json!({"kind":"apiAccess","apiAccess":{
             "id":"demo-worker-consent","requesterSandboxId":"demo-api","sandboxId":"demo-ui","status":"pending",

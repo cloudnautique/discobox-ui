@@ -96,7 +96,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::Services { action } => inspector::apply(s, action, tx),
         Action::Shell { action } => shell::apply(s, action, tx),
         Action::StatusBar { action } => statusbar::apply(s, action),
-        Action::Taskboard { action } => taskboard::apply(s, action),
+        Action::Taskboard { action } => taskboard::apply(s, action, tx),
         Action::Tasks { action } => tasks::apply(s, action, tx),
         Action::Work { action } => work::apply(s, action),
         Action::Workspace { action } => workspace::apply(s, action, tx),

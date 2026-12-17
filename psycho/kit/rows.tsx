@@ -11,7 +11,7 @@ export function Hairline({ variant = "full", indent = 38 }: { variant?: "full" |
 }
 
 /** A shell navigation row with an icon, label, and optional note. */
-export function NavRow(p: { k: string; icon: "home" | "inbox" | "sparkles" | "gear" | "key"; label: string; selected?: boolean; note?: string; hot?: boolean; onPress: () => void }) {
+export function NavRow(p: { k: string; icon: "home" | "inbox" | "sparkles" | "gear" | "key" | "tasks"; label: string; selected?: boolean; note?: string; hot?: boolean; onPress: () => void }) {
   const on = p.selected === true;
   return (
     <row key={p.k} h={30} px={8} gap={10} align="center" radius={8} {...(on ? { fill: "selection" as const } : {})}
@@ -266,6 +266,29 @@ export function ItemRow(p: { title: string; caption: string; status: string; ok:
     <row w="full" gap={10} align="center">
       {text}
       <row gap={6} align="center">{p.actions}</row>
+    </row>
+  );
+}
+
+/** A task on a page (Act 6, board 32), 42 high: its light, its name, what it is doing (in 500
+ *  weight when it wants something of you), its agent, a time and a chevron. `depth` indents a task
+ *  another task started below its parent. The whole row is one button. */
+export function TaskRow(p: {
+  k: string; label: string; light: Child; name: string; doing: string; strong: boolean; agent: Child; when: string;
+  depth: number; reachable: boolean; onPress: () => void;
+}) {
+  return (
+    <row key={p.k} w="full" h={42} pl={14} pr={12} gap={12} align="center" opacity={p.reachable ? 1 : 0.6}
+      role="button" label={p.label} cursor="pointer" focusable hover="hover" onPress={p.onPress}>
+      <row w={1} grow={2} minW={0} gap={12} align="center">
+        {p.depth > 0 && <box w={p.depth * 18 - 12} />}
+        <row w={12} center>{p.light}</row>
+        <text size={13} weight={500} color="text" noWrap truncate grow={1} minW={0}>{p.name}</text>
+      </row>
+      <text size={12.5} weight={p.strong ? 500 : 400} color={p.strong ? "text" : "text-secondary"} noWrap truncate w={1} grow={3} minW={0}>{p.doing}</text>
+      {p.agent}
+      <text {...T.caption} tabular noWrap w={56} textAlign="end">{p.when}</text>
+      <icon size={11} color="text-tertiary">{"chevron-right" as const}</icon>
     </row>
   );
 }
