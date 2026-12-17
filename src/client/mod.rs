@@ -256,6 +256,33 @@ impl ClientError {
         ClientError { message: message.into(), kind: ErrorKind::Other, http_status: None, step: None }
     }
 
+    /// The one reading of an error status, for every transport: 401 and 403 are a refused
+    /// sign-in, 502 to 504 a hop that couldn't reach the server (recovery retries), and anything
+    /// else the server's own answer.
+    pub fn from_status(status: u16, message: impl Into<String>) -> ClientError {
+        let kind = match status {
+            401 | 403 => ErrorKind::Unauthorized,
+            502..=504 => ErrorKind::Transport,
+            _ => ErrorKind::Other,
+        };
+        ClientError { message: message.into(), kind, http_status: Some(status), step: None }
+    }
+
+    /// An error status answered with `body`: the server's reason, or `fallback` when it gave none.
+    pub fn answered(status: u16, body: &[u8], fallback: impl FnOnce() -> String) -> ClientError {
+        let message = server_error_message(body);
+        ClientError::from_status(status, if message.is_empty() { fallback() } else { message })
+    }
+
+    /// A terminal connection is tried again after any server error (5xx), not only a gateway's:
+    /// a terminal that couldn't open is worth another try, where a request may have been done.
+    pub fn retry_server_errors(mut self) -> ClientError {
+        if self.http_status.is_some_and(|status| (500..600).contains(&status)) {
+            self.kind = ErrorKind::Transport;
+        }
+        self
+    }
+
     /// The server said this sign-in may not do that: asking again won't change the answer for a
     /// while, so callers wait minutes, not seconds.
     pub fn refused(&self) -> bool {

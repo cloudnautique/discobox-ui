@@ -1,4 +1,4 @@
-use super::{ApiClient, ClientError, Operation, Request, Result, server_error_message, valid_id};
+use super::{ApiClient, ClientError, Operation, Request, Result, valid_id};
 use crate::net::transport::Response;
 use bytes::Bytes;
 use serde::Serialize;
@@ -77,10 +77,8 @@ impl ApiClient {
                         ClientError::new("Token rotation could not be confirmed; check the credential before retrying.")
                     })?;
                 if !(200..300).contains(&response.status) {
-                    return Err(ClientError {
-                        http_status: Some(response.status),
-                        ..ClientError::new(format!("Token rotation was refused (HTTP {}).", response.status))
-                    });
+                    let refused = format!("Token rotation was refused (HTTP {}).", response.status);
+                    return Err(ClientError::from_status(response.status, refused));
                 }
                 let confirmed: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
                 let kind = request.payload.as_ref().and_then(|p| p["type"].as_str()).unwrap_or("token");
@@ -105,11 +103,7 @@ impl ApiClient {
         if (200..300).contains(&response.status) {
             Ok(response)
         } else {
-            let message = server_error_message(&response.body);
-            let mut error =
-                ClientError::new(if message.is_empty() { format!("HTTP {}", response.status) } else { message });
-            error.http_status = Some(response.status);
-            Err(error)
+            Err(ClientError::answered(response.status, &response.body, || format!("HTTP {}", response.status)))
         }
     }
 }

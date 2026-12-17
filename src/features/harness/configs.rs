@@ -7,14 +7,13 @@ use crate::api::Api;
 use crate::app::Msg;
 use crate::client::{ClientError, Result};
 use crate::cx::{Cx, View};
+use crate::data::{Poll, REFUSED_SECONDS};
 use crate::features::harness::HarnessMsg;
 use crate::features::shell::Page;
 use serde::Deserialize;
 
 /// How often a computer's harness configurations are read again.
 const HARNESS_SECONDS: f64 = 30.0;
-/// A sign-in that may not list harnesses isn't let in a few seconds later.
-const REFUSED_SECONDS: f64 = 300.0;
 
 /// One harness configuration, as `…/harness-configs` lists it.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -236,8 +235,7 @@ fn details_summary(details: &serde_json::Value, now: f64) -> String {
 #[derive(Default)]
 pub struct LoginRead {
     login: Option<Login>,
-    reading: bool,
-    next: f64,
+    poll: Poll,
 }
 
 pub struct LoginReply {
@@ -252,9 +250,7 @@ pub struct LoginReply {
 pub struct Harnesses {
     /// Each harness's sign-in, read from its details while a page that shows it is open.
     logins: std::collections::HashMap<String, LoginRead>,
-    generation: u64,
-    reading: bool,
-    next: f64,
+    poll: Poll,
     /// None until the first read lands.
     configs: Option<Vec<HarnessConfig>>,
     /// The project's default harness, as the server last said.
@@ -346,7 +342,7 @@ impl Harness {
     pub fn set_configs(&mut self, host: &str, configs: Vec<HarnessConfig>) {
         if let Some(h) = self.harnesses.get_mut(host) {
             h.configs = Some(configs);
-            h.next = f64::INFINITY;
+            h.poll.schedule(f64::INFINITY);
         }
     }
 
@@ -395,7 +391,7 @@ impl Harness {
     }
 
     pub(super) fn apply_default(&mut self, reply: DefaultReply) {
-        let Some(state) = self.harnesses.get_mut(&reply.host).filter(|s| s.generation == reply.generation) else {
+        let Some(state) = self.harnesses.get_mut(&reply.host).filter(|s| s.poll.is_for(reply.generation)) else {
             return;
         };
         state.making_default = None;
@@ -418,21 +414,21 @@ impl Harness {
         let before = self.harnesses.len();
         let hosts = cx.hosts();
         self.harnesses.retain(|id, state| {
-            hosts.iter().any(|h| h.id() == *id && h.connection().is_connected() && h.generation() == state.generation)
+            hosts.iter().any(|h| h.id() == *id && h.connection().is_connected() && state.poll.is_for(h.generation()))
         });
         changed |= before != self.harnesses.len();
         for id in live {
             let Some(host) = cx.host(&id) else { continue };
             let Some(project) = host.project_id().map(str::to_owned) else { continue };
-            let state = self.harnesses.entry(id.clone()).or_insert_with(|| Harnesses {
-                generation: host.generation(),
-                next: now,
-                ..Default::default()
-            });
-            if state.reading || state.next > now || (manual && state.configs.is_some()) {
+            let state = self
+                .harnesses
+                .entry(id.clone())
+                .or_insert_with(|| Harnesses { poll: Poll::new(host.generation(), now), ..Default::default() });
+            // Manual refresh reads a computer's harnesses once, then when asked.
+            if !state.poll.due(now) || (manual && state.configs.is_some()) {
                 continue;
             }
-            state.reading = true;
+            state.poll.start();
             let default_revision = state.default_revision;
             let (client, generation) = (host.transport().clone(), host.generation());
             cx.spawn(move || {
@@ -464,7 +460,7 @@ impl Harness {
                     continue;
                 }
                 let read = state.logins.get(&c.id);
-                if read.is_some_and(|r| r.reading || r.next > now) {
+                if read.is_some_and(|r| !r.poll.due(now)) {
                     continue;
                 }
                 jobs.push((h.id().to_owned(), h.generation(), h.transport().clone(), project.clone(), c.id.clone()));
@@ -473,7 +469,7 @@ impl Harness {
         let changed = !jobs.is_empty();
         for (host, generation, client, project, id) in jobs {
             let read = self.harnesses.get_mut(&host).unwrap().logins.entry(id.clone()).or_default();
-            read.reading = true;
+            read.poll.start();
             let api = Api::new(client, project);
             cx.spawn(move || {
                 let result = api.harness_details(&id, None).map_err(ClientError::from).map(|details| {
@@ -497,41 +493,32 @@ impl Harness {
     /// Reads a harness's configuration and login again, now.
     pub fn reread(&mut self, host: &str, harness: &str) {
         if let Some(state) = self.harnesses.get_mut(host) {
-            state.next = 0.0;
+            state.poll.soon();
             if let Some(read) = state.logins.get_mut(harness) {
-                read.next = 0.0;
+                read.poll.soon();
                 read.login = None;
             }
         }
     }
 
     pub(super) fn apply_login(&mut self, reply: LoginReply, now: f64) {
-        let Some(state) = self.harnesses.get_mut(&reply.host).filter(|s| s.generation == reply.generation) else {
+        let Some(state) = self.harnesses.get_mut(&reply.host).filter(|s| s.poll.is_for(reply.generation)) else {
             return;
         };
         let read = state.logins.entry(reply.id).or_default();
-        read.reading = false;
-        match reply.result {
-            Ok(login) => {
-                read.login = Some(login);
-                read.next = now + 2.0 * HARNESS_SECONDS;
-            }
-            // Refused, or unreadable: say Unknown and don't ask again for a while.
-            Err(e) => {
-                read.login = Some(Login::Unknown);
-                let refused =
-                    e.kind == crate::client::ErrorKind::Unauthorized || matches!(e.http_status, Some(401 | 403));
-                read.next = now + if refused { REFUSED_SECONDS } else { 2.0 * HARNESS_SECONDS };
-            }
-        }
+        read.poll.finish(now, &reply.result);
+        // Refused: don't ask again for a while.
+        read.poll.schedule(now + read.poll.after(2.0 * HARNESS_SECONDS, REFUSED_SECONDS));
+        // Refused, or unreadable: say Unknown.
+        read.login = Some(reply.result.unwrap_or(Login::Unknown));
     }
 
     pub(super) fn apply_configs(&mut self, reply: Reply, now: f64) {
-        let Some(state) = self.harnesses.get_mut(&reply.host).filter(|s| s.generation == reply.generation) else {
+        let Some(state) = self.harnesses.get_mut(&reply.host).filter(|s| s.poll.is_for(reply.generation)) else {
             return;
         };
-        state.reading = false;
-        state.next = now + HARNESS_SECONDS;
+        state.poll.finish(now, &reply.result);
+        state.poll.schedule(now + state.poll.after(HARNESS_SECONDS, REFUSED_SECONDS));
         match reply.result {
             Ok((configs, default)) => {
                 state.configs = Some(configs);
@@ -541,19 +528,13 @@ impl Harness {
                 }
                 state.error = None;
             }
-            Err(error) => {
-                if error.kind == crate::client::ErrorKind::Unauthorized || matches!(error.http_status, Some(401 | 403))
-                {
-                    state.next = now + REFUSED_SECONDS;
-                }
-                state.error = Some(error.message);
-            }
+            Err(error) => state.error = Some(error.message),
         }
     }
 
     /// When the next read is due.
     pub fn configs_wake(&self) -> Option<f64> {
-        self.harnesses.values().filter(|h| !h.reading).map(|h| h.next).reduce(f64::min)
+        self.harnesses.values().filter_map(|h| h.poll.wake()).reduce(f64::min)
     }
 
     /// Whether a harness is signed in, with the evidence: what its details said, and a check that

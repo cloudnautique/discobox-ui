@@ -5,7 +5,7 @@ mod wire;
 
 pub use session::{Event, Input, Session, Status};
 
-use super::{ClientError, ErrorKind, server_error_message};
+use super::{ClientError, ErrorKind};
 use crate::model::{Exec, Sandbox};
 use crate::net::transport::{Response, Transport, WebSocket};
 use std::time::Duration;
@@ -99,14 +99,8 @@ fn decode<T: serde::de::DeserializeOwned>(response: Response) -> super::Result<T
         return serde_json::from_slice(&response.body)
             .map_err(|e| ClientError::new(format!("Couldn’t check terminal availability: {e}")));
     }
-    let kind = match response.status {
-        401 | 403 => ErrorKind::Unauthorized,
-        500..=599 => ErrorKind::Transport,
-        _ => ErrorKind::Other,
-    };
-    let message = server_error_message(&response.body);
-    let message = if message.is_empty() { format!("The terminal check answered {}", response.status) } else { message };
-    Err(ClientError { kind, message, http_status: Some(response.status), step: None })
+    let fallback = || format!("The terminal check answered {}", response.status);
+    Err(ClientError::answered(response.status, &response.body, fallback).retry_server_errors())
 }
 
 #[cfg(test)]

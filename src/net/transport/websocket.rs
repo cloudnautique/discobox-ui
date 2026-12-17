@@ -114,14 +114,7 @@ async fn http_upgrade(client: &reqwest::Client, url: &str) -> Result<WebSocket, 
 }
 
 fn rejected(status: u16, body: &[u8]) -> ClientError {
-    let message = crate::client::server_error_message(body);
-    let message = if message.is_empty() { format!("The terminal websocket answered {status}") } else { message };
-    let kind = match status {
-        401 | 403 => ErrorKind::Unauthorized,
-        500..=599 => ErrorKind::Transport,
-        _ => ErrorKind::Other,
-    };
-    ClientError { message, kind, http_status: Some(status), step: None }
+    ClientError::answered(status, body, || format!("The terminal websocket answered {status}")).retry_server_errors()
 }
 
 #[cfg(all(test, unix))]

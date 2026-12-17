@@ -165,15 +165,7 @@ pub fn wake_when(at: f64, now: f64) -> String {
     format!("{day} \u{b7} {}", when.format("%H:%M"))
 }
 
-/// A report's title: its first heading, else its file name.
-pub fn report_title(text: &str, name: &str) -> String {
-    text.lines()
-        .map(str::trim)
-        .find(|l| l.starts_with('#'))
-        .map(|l| l.trim_start_matches('#').trim().to_owned())
-        .filter(|t| !t.is_empty())
-        .unwrap_or_else(|| name.to_owned())
-}
+pub use crate::features::managers::files::report_title;
 
 /// A report's first paragraph: the first run of plain lines after the heading.
 pub fn report_summary(text: &str) -> String {

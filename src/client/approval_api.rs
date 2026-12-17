@@ -1,4 +1,4 @@
-use super::{ApiClient, ClientError, ErrorKind, Operation, Request, Result, server_error_message, valid_id};
+use super::{ApiClient, ClientError, ErrorKind, Operation, Request, Result, valid_id};
 use bytes::Bytes;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -215,11 +215,7 @@ impl ApiClient {
         if (200..300).contains(&response.status) {
             Ok(response.body)
         } else {
-            let detail = server_error_message(&response.body);
-            let mut error =
-                ClientError::new(if detail.is_empty() { format!("HTTP {}", response.status) } else { detail });
-            error.http_status = Some(response.status);
-            Err(error)
+            Err(ClientError::answered(response.status, &response.body, || format!("HTTP {}", response.status)))
         }
     }
 }

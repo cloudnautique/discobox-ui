@@ -4,14 +4,9 @@
 //! `Window` owns the focus and presence behind private fields; moving to a new presence says
 //! whether the window came forward, and the app then has the computers read sooner.
 
-/// How present the window is, which sets how often hosts are polled (§5.3).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Presence {
-    #[default]
-    Focused,
-    Visible,
-    Hidden,
-}
+/// How present the window is, which sets how often hosts are polled (§5.3). It is the data
+/// layer's, since every read's schedule depends on it.
+pub use crate::data::Presence;
 
 impl Presence {
     /// Lower is more present.

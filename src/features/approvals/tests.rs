@@ -64,7 +64,7 @@ fn inbox_poll_debounces_events_backs_off_and_reports_only_changes() {
     state.set_window_visible(false);
 
     state.approval_inventory_changed("demo", 23.0);
-    assert_eq!(state.approvals.queues["demo"].failures, 0);
+    assert_eq!(state.approvals.queues["demo"].poll.failures(), 0);
     assert_eq!(state.approvals_wake(), Some(23.5));
     state.tick_approvals(23.5);
     assert_eq!(state.jobs.drain().len(), 1);
@@ -90,7 +90,10 @@ fn inbox_poll_debounces_events_backs_off_and_reports_only_changes() {
 
 #[test]
 fn long_backoff_is_capped_only_for_the_focused_host() {
-    let q = Queue { failures: 5, read_at: Some(10.0), ..Queue::default() };
+    let mut q = Queue::default();
+    for _ in 0..5 {
+        q.poll.finish(10.0, &Err::<(), _>(ClientError::new("temporary failure")));
+    }
     assert_eq!(q.wake(20.0, false, Presence::Focused, true), Some(40.0));
     assert_eq!(q.wake(20.0, false, Presence::Focused, false), Some(330.0));
     assert_eq!(q.wake(20.0, false, Presence::Hidden, true), Some(330.0));

@@ -91,14 +91,7 @@ impl ApiClient {
         if (200..300).contains(&res.status) {
             return Ok(res);
         }
-        let message = server_error_message(&res.body);
-        let kind = match res.status {
-            401 | 403 => ErrorKind::Unauthorized,
-            502..=504 => ErrorKind::Transport,
-            _ => ErrorKind::Other,
-        };
-        let message = if message.is_empty() { format!("The server answered {}", res.status) } else { message };
-        Err(ClientError { message, kind, http_status: Some(res.status), step: None })
+        Err(ClientError::answered(res.status, &res.body, || format!("The server answered {}", res.status)))
     }
 }
 impl Client for ApiClient {
@@ -179,12 +172,7 @@ impl Client for ApiClient {
             let base = format!("/projects/{project}/sandboxes/{sandbox}");
             let res = self.transport.request("GET", &base, None, DEFAULT_DEADLINE).await?;
             if res.status != 200 {
-                let mut error = ClientError::new(server_error_message(&res.body));
-                error.http_status = Some(res.status);
-                if matches!(res.status, 401 | 403) {
-                    error.kind = ErrorKind::Unauthorized;
-                }
-                return Err(error);
+                return Err(ClientError::answered(res.status, &res.body, String::new));
             }
             let b: crate::model::Sandbox = serde_json::from_slice(&res.body).map_err(super::files::file_error)?;
             if !b.runtime_confirmed_running() {
