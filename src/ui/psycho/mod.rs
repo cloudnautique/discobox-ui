@@ -122,6 +122,8 @@ pub struct PsychoUi<A = Action> {
     script: Script,
     actions: Rc<RefCell<Vec<A>>>,
     views: Rc<RefCell<[Option<JsFn>; VIEWS.len()]>>,
+    /// For each view, the hash of the last model that couldn't become JSON, and why.
+    unreadable: RefCell<[Option<(u64, String)>; VIEWS.len()]>,
 }
 
 impl PsychoUi {
@@ -150,7 +152,7 @@ impl<A: RootAction> PsychoUi<A> {
         {
             eprintln!("psycho: not watching {}: {e}", dir.display());
         }
-        PsychoUi { script, actions, views }
+        PsychoUi { script, actions, views, unreadable: RefCell::new(std::array::from_fn(|_| None)) }
     }
 
     pub fn set_waker(&self, waker: rune::Waker) {
@@ -175,17 +177,34 @@ impl<A: RootAction> PsychoUi<A> {
                 .color(p.danger)
                 .padding(14.0);
         };
-        // A model that can't become JSON would reach the script as null and throw there; say so
-        // here, in words, instead of drawing nothing.
-        let json = match serde_json::to_value(model) {
-            Ok(json) => json,
-            Err(e) => return failure(name, &format!("its data can’t be read: {e}"), p),
-        };
         let mut hasher = std::hash::DefaultHasher::new();
         model.hash(&mut hasher);
-        let result = self.script.render_fn_with::<A::Window>(name, hasher.finish(), p.dark, &f, |ctx| {
-            vec![Data::from_json(&json).to_val(ctx)]
+        let hash = hasher.finish();
+        // A model that can't become JSON would reach the script as null and throw there; say so
+        // here, in words, instead of drawing nothing. It is found on a miss, and an equal model
+        // (the same hash) can't become JSON either, so it is said again without asking the script.
+        if let Some((failed, why)) = &self.unreadable.borrow()[index]
+            && *failed == hash
+        {
+            return failure(name, why, p);
+        }
+        let unreadable: RefCell<Option<String>> = RefCell::default();
+        let result = self.script.render_fn_with::<A::Window>(name, hash, p.dark, &f, |ctx| {
+            #[cfg(test)]
+            tests::SERIALISED.set(tests::SERIALISED.get() + 1);
+            match serde_json::to_value(model) {
+                Ok(json) => vec![Data::from_json(&json).to_val(ctx)],
+                Err(e) => {
+                    *unreadable.borrow_mut() = Some(format!("its data can’t be read: {e}"));
+                    vec![Data::Nil.to_val(ctx)]
+                }
+            }
         });
+        if let Some(why) = unreadable.into_inner() {
+            let card = failure(name, &why, p);
+            self.unreadable.borrow_mut()[index] = Some((hash, why));
+            return card;
+        }
         #[cfg(feature = "psycho-dev")]
         dev::note_reload_rendered(&self.script);
         match result {

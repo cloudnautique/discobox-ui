@@ -18,6 +18,8 @@ pub mod names;
 mod sheet;
 
 #[cfg(test)]
+pub(crate) use flow::LOOKUPS;
+#[cfg(test)]
 mod guard;
 #[cfg(test)]
 mod tests;

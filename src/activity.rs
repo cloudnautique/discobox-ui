@@ -110,7 +110,9 @@ impl Activity {
         if !power.current {
             return make(ActivityState::Unavailable, &power.label, power.message);
         }
-        let status = b.runtime.agent_status.clone().unwrap_or(Value::Null);
+        // Read in place: a report can be large, and every row of the sidebar asks.
+        static NULL: Value = Value::Null;
+        let status = b.runtime.agent_status.as_ref().unwrap_or(&NULL);
         if let Some(observed) = status.get("observedAt").and_then(Value::as_str).filter(|s| !s.is_empty()) {
             match parse_server_date(observed) {
                 Some(t) if (now - t).abs() <= MAXIMUM_REPORT_AGE => {}
@@ -123,26 +125,26 @@ impl Activity {
                 }
             }
         }
-        let session = primary_session(&status);
+        let session = primary_session(status);
         let str_at = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-        let process = session.as_ref().map(|s| str_at(s, "execStatus")).unwrap_or_default();
-        let report = session.as_ref().and_then(|s| s.get("programStatus")).cloned().unwrap_or(Value::Null);
-        let reported = str_at(&report, "state");
+        let process = session.map(|s| str_at(s, "execStatus")).unwrap_or_default();
+        let report = session.and_then(|s| s.get("programStatus")).unwrap_or(&NULL);
+        let reported = str_at(report, "state");
         let completed =
             matches!(reported.as_str(), "done" | "error") && matches!(process.as_str(), "exited" | "failed");
-        let session_observed = session.as_ref().and_then(|s| s.get("observedAt")).is_some_and(|v| !v.is_null());
+        let session_observed = session.and_then(|s| s.get("observedAt")).is_some_and(|v| !v.is_null());
         if b.project_program.is_none()
             && !((process.is_empty() || process == "running" || completed) && !session_observed)
         {
             return make(ActivityState::Unavailable, "Activity unavailable", "Terminal is not running".into());
         }
-        let kind = str_at(&report, "kind");
+        let kind = str_at(report, "kind");
         let (state_report, kind_report) = b
             .project_program
             .as_ref()
             .map_or((reported.as_str(), kind.as_str()), |p| (p.state.as_str(), p.kind.as_deref().unwrap_or("")));
         let message = if state_report == reported && kind_report == kind {
-            clean_text(&str_at(&report, "msg"), 240)
+            clean_text(&str_at(report, "msg"), 240)
         } else {
             String::new()
         };
@@ -165,7 +167,7 @@ impl Activity {
 }
 
 /// The latest-started primary session in an agent status report.
-pub fn primary_session(status: &Value) -> Option<Value> {
+pub fn primary_session(status: &Value) -> Option<&Value> {
     let sessions = status.get("sessions")?.as_array()?;
     let mut best: Option<(f64, &Value)> = None;
     for s in sessions.iter().filter(|s| s.get("primary") == Some(&Value::Bool(true))) {
@@ -174,7 +176,7 @@ pub fn primary_session(status: &Value) -> Option<Value> {
             best = Some((t, s));
         }
     }
-    best.map(|(_, s)| s.clone())
+    best.map(|(_, s)| s)
 }
 
 /// Text from a report, without control or format characters, trimmed and capped.

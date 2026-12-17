@@ -154,10 +154,18 @@ fn prune<'a>(nodes: Vec<Node<'a>>, base: u32, keep: impl Fn(&Host, &Sandbox) -> 
     out
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many listings this thread has made, for the tests that count them.
+    pub(crate) static LISTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Sidebar {
     /// What the sidebar lists now. While it is narrowed every section, manager and group is open:
     /// a match folded away would read as no match.
     pub fn listing<'a>(&self, v: &View<'a>) -> Listing<'a> {
+        #[cfg(test)]
+        LISTED.set(LISTED.get() + 1);
         let narrowed = self.narrowed();
         let query = self.search.text.to_lowercase();
         let keep = |h: &Host, b: &Sandbox| self.admits(v, &query, h.id(), b);

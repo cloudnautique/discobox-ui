@@ -16,6 +16,11 @@ use crate::prefs::Prefs;
 use crate::scenes::fixtures::connect_demo;
 use rune::{Env, Runtime};
 
+thread_local! {
+    /// How many models this thread has turned into JSON for a script (`PsychoUi::render`).
+    pub(super) static SERIALISED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The demo with `box_id` selected and its services read.
 fn demo(box_id: &str) -> State {
     let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
@@ -213,5 +218,6 @@ mod new_box_tests;
 mod new_shell;
 mod pool_list;
 mod pool_sheet;
+mod render_memo;
 mod scoped_controls;
 mod settings_window;

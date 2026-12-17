@@ -1,20 +1,45 @@
 use super::destroy;
 use super::sheet::Run;
 use super::*;
+use crate::app::Host;
+use crate::model::Sandbox;
+
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread has looked a box up to ask what it allows, for the tests that
+    /// count them.
+    pub(crate) static LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 impl Boxes {
     pub fn can_act(&self, v: &View, target: &BoxRef, action: Action) -> bool {
-        self.can_dispatch(v, target, action)
-            && self.run.as_ref().is_none_or(|run| !run.targets.iter().any(|t| &t.id == target))
+        self.can_dispatch(v, target, action) && self.not_running(target)
+    }
+
+    /// The actions [`can_act`](Self::can_act) allows on `b`, a box `h` lists, in `Action::ALL`
+    /// order: a view that already holds the box doesn't look it up again for each action.
+    pub fn actions_on(&self, h: &Host, b: &Sandbox) -> Vec<Action> {
+        let target = BoxRef::new(h.id(), &b.id);
+        Action::ALL.into_iter().filter(|a| self.dispatchable(h, b, &target, *a) && self.not_running(&target)).collect()
     }
 
     fn can_dispatch(&self, v: &View, target: &BoxRef, action: Action) -> bool {
-        !self.is_pending(target)
-            && v.host(&target.host).is_some_and(|h| {
-                h.connection().is_connected()
-                    && h.project_id().is_some()
-                    && h.find(&target.id).is_some_and(|b| action.available(b))
-            })
+        #[cfg(test)]
+        LOOKUPS.set(LOOKUPS.get() + 1);
+        v.host(&target.host)
+            .and_then(|h| Some((h, h.find(&target.id)?)))
+            .is_some_and(|(h, b)| self.dispatchable(h, b, target, action))
+    }
+
+    /// `action` may be sent for `b` (`target`) on `h`: nothing is in flight for it, its computer
+    /// is connected with a project, and the box allows it.
+    fn dispatchable(&self, h: &Host, b: &Sandbox, target: &BoxRef, action: Action) -> bool {
+        !self.is_pending(target) && h.connection().is_connected() && h.project_id().is_some() && action.available(b)
+    }
+
+    /// No sheet's run is acting on `target`.
+    fn not_running(&self, target: &BoxRef) -> bool {
+        self.run.as_ref().is_none_or(|run| !run.targets.iter().any(|t| &t.id == target))
     }
 
     /// Run an explicit box action from the workspace or start prompt. An archive or a purge opens

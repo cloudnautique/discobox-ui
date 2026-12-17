@@ -9,6 +9,8 @@ mod rows;
 
 pub use filters::ActivityFilter;
 pub use order::natural_cmp;
+#[cfg(test)]
+pub(crate) use rows::LISTED;
 pub use rows::{Group, Listing, grouping};
 
 use crate::cx::{Cx, View};

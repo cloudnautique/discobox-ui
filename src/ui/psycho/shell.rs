@@ -101,28 +101,32 @@ pub fn purge_note(archived_at: Option<i64>, now: i64) -> String {
     }
 }
 
-fn archived(s: &State, found: Vec<(&crate::app::Host, &crate::model::Sandbox)>) -> ArchivedSection {
+fn archived(rows: &boxes::Rows, s: &State, found: Vec<(&crate::app::Host, &crate::model::Sandbox)>) -> ArchivedSection {
     let now = chrono::Utc::now().timestamp();
     let several = s.scoped_hosts().count() > 1;
+    // The ticks among the boxes listed here, as `boxes::visible_picks` has them, without listing
+    // them all again.
+    let listed: Vec<_> = found.iter().map(|(h, b)| crate::app::BoxRef::new(h.id(), &b.id)).collect();
+    let picks = s.boxes.visible_picks(&listed);
     let rows: Vec<ArchivedRow> = found
         .into_iter()
         .map(|(h, b)| {
             let target = crate::app::BoxRef::new(h.id(), &b.id);
+            let actions = s.boxes.actions_on(h, b);
             ArchivedRow {
-                item: boxes::item(s, h, b),
+                item: rows.item(h, b),
                 note: if several {
                     format!("{} · {}", purge_note(b.archived_at(), now), h.name())
                 } else {
                     purge_note(b.archived_at(), now)
                 },
                 picked: s.boxes.is_picked(&target),
-                can_restore: s.can_box_action(&target, crate::features::boxes::Action::Restore),
-                can_purge: s.can_box_action(&target, crate::features::boxes::Action::Purge),
+                can_restore: actions.contains(&crate::features::boxes::Action::Restore),
+                can_purge: actions.contains(&crate::features::boxes::Action::Purge),
             }
         })
         .collect();
     let picked = rows.iter().filter(|r| r.picked).count() as u32;
-    let picks = boxes::visible_picks(s);
     let purge_label = match boxes::next_purge(s, &picks) {
         Some((host, ready)) if picks.iter().any(|t| t.host != host) => {
             let name = s.host(&host).map_or(host, |h| h.name().to_owned());
@@ -266,8 +270,8 @@ fn needs_you(s: &State, item: &BoxItem) -> bool {
     item.error.is_some() || s.approvals.host_items(&item.key.host).any(|n| n.sandbox() == item.key.id)
 }
 
-fn tree_box(s: &State, node: &Node) -> TreeBox {
-    TreeBox { item: boxes::item(s, node.host, node.b), depth: node.depth }
+fn tree_box(rows: &boxes::Rows, node: &Node) -> TreeBox {
+    TreeBox { item: rows.item(node.host, node.b), depth: node.depth }
 }
 
 fn computer(s: &State) -> Option<String> {
@@ -281,22 +285,23 @@ fn computer(s: &State) -> Option<String> {
 
 pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
     let list = s.sidebar_listing();
+    let rows = boxes::Rows::new(s);
     let nothing = list.is_empty();
     let managers: Vec<ManagerRow> = list
         .managers
         .iter()
         .map(|m| {
-            let workers: Vec<TreeBox> = m.workers.iter().map(|n| tree_box(s, n)).collect();
+            let workers: Vec<TreeBox> = m.workers.iter().map(|n| tree_box(&rows, n)).collect();
             ManagerRow {
-                item: boxes::item(s, m.host, m.b),
+                item: rows.item(m.host, m.b),
                 workers_open: m.open,
                 workers_needs: workers.iter().any(|w| needs_you(s, &w.item)),
                 workers,
             }
         })
         .collect();
-    let box_rows: Vec<TreeBox> = list.boxes.iter().map(|n| tree_box(s, n)).collect();
-    let groups: Vec<_> = list.groups.iter().map(|g| super::find::group(s, g, |b| needs_you(s, b))).collect();
+    let box_rows: Vec<TreeBox> = list.boxes.iter().map(|n| tree_box(&rows, n)).collect();
+    let groups: Vec<_> = list.groups.iter().map(|g| super::find::group(s, &rows, g, |b| needs_you(s, b))).collect();
     let managers_needs = managers.iter().any(|m| needs_you(s, &m.item) || m.workers_needs);
     let boxes_needs = box_rows.iter().any(|b| needs_you(s, &b.item)) || groups.iter().any(|g| g.needs);
     ShellSidebarModel {
@@ -327,8 +332,8 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
         grouped: crate::features::sidebar::grouping(&s.view()) != crate::prefs::Grouping::Parent,
         groups,
         find: super::find::model(s, nothing),
-        current: list.current.map(|(h, b)| boxes::item(s, h, b)),
-        archived: archived(s, list.archived),
+        current: list.current.map(|(h, b)| rows.item(h, b)),
+        archived: archived(&rows, s, list.archived),
         bulk: super::bulk::model(s),
         harness: match s.harness_health() {
             Health::Loading | Health::Unreadable => HarnessState::Loading,

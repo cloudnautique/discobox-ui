@@ -30,6 +30,10 @@ fn ready(s: &State, picked: &[BoxRef]) -> Vec<BoxAction> {
 }
 
 pub fn model(s: &State) -> Option<BulkBar> {
+    // The drawn picks are some of these: fewer than two, and there is nothing to list again.
+    if s.selection.picks().len() < 2 {
+        return None;
+    }
     let picked = s.visible_box_selection();
     if picked.len() < 2 {
         return None;
