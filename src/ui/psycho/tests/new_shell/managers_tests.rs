@@ -1,4 +1,5 @@
 use super::*;
+use crate::scenes::fixtures::advance;
 
 #[test]
 fn scene_manager_tabs() {
@@ -52,9 +53,7 @@ fn refused() -> State {
     let mut s = State::new(vec![crate::hosts::demo_refused()], Prefs::default());
     s.jobs.set_inline(true);
     s.connect_all();
-    for t in 0..8 {
-        s.tick(f64::from(t));
-    }
+    advance(&mut s, 0.0, 1.0, 8);
     s
 }
 

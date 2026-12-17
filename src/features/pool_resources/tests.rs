@@ -2,14 +2,11 @@ use super::*;
 use crate::app::State;
 use crate::prefs::Prefs;
 use crate::resources::GIB;
+use crate::scenes::fixtures::connect_demo;
 
 fn sheet() -> State {
     let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
-    s.jobs.set_inline(true);
-    s.connect_all();
-    for _ in 0..4 {
-        s.tick(0.0);
-    }
+    connect_demo(&mut s, 4);
     s.open_pool_resources("demo");
     s.tick(0.0);
     s

@@ -294,16 +294,13 @@ impl Settings {
 mod tests {
     use super::*;
     use crate::app::State;
+    use crate::scenes::fixtures::connect_demo;
     use crate::settings::Tab;
 
     #[test]
     fn credential_limits_and_rotation_run_against_demo_metadata() {
         let mut state = State::new(vec![crate::hosts::demo()], Default::default());
-        state.jobs.set_inline(true);
-        state.connect_all();
-        for _ in 0..4 {
-            state.tick(0.0);
-        }
+        connect_demo(&mut state, 4);
 
         let mut settings = Settings::new(Default::default());
         settings.jobs.set_inline(true);

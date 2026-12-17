@@ -4,6 +4,7 @@ use crate::app::State;
 use crate::client::{Client, ClientError, DemoClient, Operation, Request, decode};
 use crate::model::Sandbox;
 use crate::prefs::Prefs;
+use crate::scenes::fixtures::advance;
 use std::sync::{Arc, Mutex};
 
 /// The demo, with one operation made to go wrong and a record of what was asked.
@@ -78,9 +79,7 @@ fn state() -> (State, Arc<Wrapped>) {
     let mut s = State::new(vec![host], Prefs::default());
     s.jobs.set_inline(true);
     s.connect_all();
-    for t in 0..4 {
-        s.tick(f64::from(t));
-    }
+    advance(&mut s, 0.0, 1.0, 4);
     (s, client)
 }
 

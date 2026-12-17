@@ -13,16 +13,13 @@ use super::*;
 use crate::app::{BoxRef, State};
 use crate::features::github::settings::IdentityAction;
 use crate::prefs::Prefs;
+use crate::scenes::fixtures::connect_demo;
 use rune::{Env, Runtime};
 
 /// The demo with `box_id` selected and its services read.
 fn demo(box_id: &str) -> State {
     let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
-    s.jobs.set_inline(true);
-    s.connect_all();
-    for _ in 0..4 {
-        s.tick(0.0);
-    }
+    connect_demo(&mut s, 4);
     s.select(BoxRef::new("demo", box_id));
     for _ in 0..4 {
         s.tick(0.0);

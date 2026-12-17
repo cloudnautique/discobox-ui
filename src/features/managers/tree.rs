@@ -195,15 +195,12 @@ fn visit<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scenes::fixtures::connect_demo;
 
     #[test]
     fn a_manager_wears_its_tag_else_its_place_and_a_worker_wears_its_managers() {
         let mut s = crate::app::State::new(vec![crate::hosts::demo()], crate::prefs::Prefs::default());
-        s.jobs.set_inline(true);
-        s.connect_all();
-        for _ in 0..4 {
-            s.tick(0.0);
-        }
+        connect_demo(&mut s, 4);
         let (host, manager) = {
             let (h, b) = s.hosts.iter().find_map(|h| h.boxes().iter().find(|b| is_manager(b)).map(|b| (h, b))).unwrap();
             (h.id().to_owned(), b.id.clone())

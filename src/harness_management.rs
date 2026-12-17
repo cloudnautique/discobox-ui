@@ -295,6 +295,7 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scenes::fixtures::connect_demo;
 
     #[test]
     fn the_fingerprint_ignores_field_order() {
@@ -314,11 +315,7 @@ mod tests {
     #[test]
     fn demo_save_updates_the_files_and_default_is_scoped_to_the_fixture() {
         let mut app = crate::app::State::new(vec![crate::hosts::demo()], Default::default());
-        app.jobs.set_inline(true);
-        app.connect_all();
-        for _ in 0..4 {
-            app.tick(0.0);
-        }
+        connect_demo(&mut app, 4);
         let mut settings = Settings::new(Default::default());
         settings.jobs.set_inline(true);
         settings.load(app.settings_snapshot());

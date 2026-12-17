@@ -1,6 +1,7 @@
 use super::link::rewrite;
 use super::*;
 use crate::app::{Msg, State};
+use crate::scenes::fixtures::connect_demo;
 
 #[test]
 fn failed_port_poll_preserves_addresses_and_retry_reactivates_them() {
@@ -8,11 +9,7 @@ fn failed_port_poll_preserves_addresses_and_retry_reactivates_them() {
     use crate::client::{ClientError, DemoClient};
     let host = Host::new("demo", "Demo", "demo://", true, Arc::new(DemoClient::new(false)));
     let mut state = State::new(vec![host], Default::default());
-    state.jobs.set_inline(true);
-    state.connect_all();
-    for _ in 0..4 {
-        state.tick(0.0);
-    }
+    connect_demo(&mut state, 4);
     state.select(BoxRef::new("demo", "demo-ui"));
     state.tick(0.0);
     state.tick(0.0);
@@ -43,11 +40,7 @@ fn failed_port_poll_preserves_addresses_and_retry_reactivates_them() {
 #[test]
 fn reconnect_with_no_selection_ignores_an_in_flight_ports_reply() {
     let mut state = State::new(vec![crate::hosts::demo()], Default::default());
-    state.jobs.set_inline(true);
-    state.connect_all();
-    for _ in 0..4 {
-        state.tick(0.0);
-    }
+    connect_demo(&mut state, 4);
     state.select(BoxRef::new("demo", "demo-ui"));
     state.tick(0.0);
     assert!(state.services.workspace.identity.is_some());
@@ -66,11 +59,7 @@ fn reconnect_with_no_selection_ignores_an_in_flight_ports_reply() {
 fn manual_refresh_queues_one_more_ports_read_while_a_read_is_in_flight() {
     for manual in [true, false] {
         let mut state = State::new(vec![crate::hosts::demo()], Default::default());
-        state.jobs.set_inline(true);
-        state.connect_all();
-        for _ in 0..4 {
-            state.tick(0.0);
-        }
+        connect_demo(&mut state, 4);
         state.select(BoxRef::new("demo", "demo-ui"));
         state.tick(0.0);
         state.tick(0.0);
@@ -106,11 +95,7 @@ fn ports_obey_policy_and_presence_and_only_publish_changes() {
     use crate::client::{ClientError, DemoClient};
     let host = Host::new("demo", "Demo", "demo://", true, Arc::new(DemoClient::new(false)));
     let mut state = State::new(vec![host], Default::default());
-    state.jobs.set_inline(true);
-    state.connect_all();
-    for _ in 0..4 {
-        state.tick(0.0);
-    }
+    connect_demo(&mut state, 4);
     state.select(BoxRef::new("demo", "demo-ui"));
     state.tick(0.0);
     state.tick(0.0);
