@@ -10,10 +10,9 @@ impl State {
         self.managers.files(target)
     }
 
-    /// The selected manager's folders are on screen: one of its pages, or the panel.
+    /// The selected manager's folders are on screen: its reports, its chat, or the pane's Summary.
     fn manager_files_wanted(&self) -> bool {
         self.selected_manager().is_some_and(|(_, b)| b.has_running_runtime())
-            && (self.manager_tab().is_page() || self.panel_showing())
     }
 
     /// The managers whose folders are on screen: the selected one's page or panel, and on Home and
@@ -96,6 +95,11 @@ impl State {
     pub fn set_manager_files_empty_for_test(&mut self, target: &BoxRef) {
         let generation = self.host(&target.host).map_or(0, |h| h.generation());
         self.managers.set_empty_for_test(target, generation);
+    }
+
+    #[cfg(test)]
+    pub fn set_manager_wakes_for_test(&mut self, target: &BoxRef, wakes: &[(&str, f64)]) {
+        self.managers.set_wakes_for_test(target, wakes);
     }
 
     #[cfg(test)]

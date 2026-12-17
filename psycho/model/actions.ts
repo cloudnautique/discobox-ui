@@ -13,6 +13,7 @@ import type { HomeAction } from "./home";
 import type { ManagersAction } from "./managers";
 import type { NewBoxAction } from "./newBox";
 import type { OnboardingAction } from "./onboarding";
+import type { PaneAction } from "./pane";
 import type { PanelAction } from "./panel";
 import type { PoolAction } from "./pool";
 import type { RailAction } from "./rail";
@@ -34,7 +35,7 @@ import type { WorkspaceAction } from "./workspace";
  * A script's `disabled` is presentation, not permission: each area's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "activity", action: ActivityAction, } | { "type": "approvals", action: ApprovalsAction, } | { "type": "asks", action: AsksAction, } | { "type": "boxes", action: BoxesAction, } | { "type": "chat", action: ChatAction, } | { "type": "commands", action: CommandsAction, } | { "type": "github", action: GithubAction, } | { "type": "harness", action: HarnessAction, } | { "type": "harnesses", action: HarnessesAction, } | { "type": "home", action: HomeAction, } | { "type": "managers", action: ManagersAction, } | { "type": "newBox", action: NewBoxAction, } | { "type": "onboarding", action: OnboardingAction, } | { "type": "panel", action: PanelAction, } | { "type": "pool", action: PoolAction, } | { "type": "rail", action: RailAction, } | { "type": "services", action: ServicesAction, } | { "type": "shell", action: ShellAction, } | { "type": "statusBar", action: StatusBarAction, } | { "type": "taskboard", action: TaskboardAction, } | { "type": "tasks", action: TasksAction, } | { "type": "work", action: WorkAction, } | { "type": "workspace", action: WorkspaceAction, };
+export type Action = { "type": "activity", action: ActivityAction, } | { "type": "approvals", action: ApprovalsAction, } | { "type": "asks", action: AsksAction, } | { "type": "boxes", action: BoxesAction, } | { "type": "chat", action: ChatAction, } | { "type": "commands", action: CommandsAction, } | { "type": "github", action: GithubAction, } | { "type": "harness", action: HarnessAction, } | { "type": "harnesses", action: HarnessesAction, } | { "type": "home", action: HomeAction, } | { "type": "managers", action: ManagersAction, } | { "type": "newBox", action: NewBoxAction, } | { "type": "onboarding", action: OnboardingAction, } | { "type": "pane", action: PaneAction, } | { "type": "panel", action: PanelAction, } | { "type": "pool", action: PoolAction, } | { "type": "rail", action: RailAction, } | { "type": "services", action: ServicesAction, } | { "type": "shell", action: ShellAction, } | { "type": "statusBar", action: StatusBarAction, } | { "type": "taskboard", action: TaskboardAction, } | { "type": "tasks", action: TasksAction, } | { "type": "work", action: WorkAction, } | { "type": "workspace", action: WorkspaceAction, };
 
 /**
  * [`Action`] for the Settings and harness windows.

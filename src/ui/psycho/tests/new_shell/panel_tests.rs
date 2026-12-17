@@ -17,16 +17,12 @@ fn scene_panel() {
     says(&a11y, &["Typing in the terminal tucks it back into the pill bar."]);
     never_says(&a11y, &["Activity", "Scheduled"]);
 
-    // A manager's panel adds Workers and Activity, and its Jobs.
+    // A manager has no panel: its tasks, schedule and services are in the pane.
     let mut s = open_box("demo-manager");
-    // Before its box is read (Home may have read it already).
-    s.clear_manager_files_for_test();
     s.open_panel(PanelTab::Overview);
     let a11y = scene(s);
-    says(
-        &a11y,
-        &["Tasks", "Activity", "Tasks", "Scheduled", "Nothing scheduled yet.", "Triage 4 new issues", "Showing"],
-    );
+    says(&a11y, &["Summary", "Tasks", "Scheduled", "Triage 4 new issues"]);
+    never_says(&a11y, &["Tuck the panel", "Open the panel", "Move the panel"]);
 
     // Docked: Undock and its own footer.
     let mut s = open_box("demo-ui");
@@ -122,15 +118,20 @@ fn pills_open_the_panel_at_their_section_and_the_toggle_tucks_it() {
     assert_eq!(rt.state.shell.panel().tab(), PanelTab::Overview);
 }
 
+/// A manager has the pane beside its chat instead: no pills and no panel, and the panel's chord
+/// hides and shows the pane.
 #[test]
-fn a_manager_has_a_workers_pill_that_opens_its_workers() {
+fn a_manager_has_the_pane_instead_of_the_panel() {
     let mut rt = runtime(open_box("demo-manager"));
-    press(&mut rt, "pill-workers");
-    assert!(rt.state.shell.panel().open() && rt.state.shell.panel().tab() == PanelTab::Workers);
-    says(&rt.a11y_json(), &["Nudge reviews over 7 days", "Triage 4 new issues", "Open"]);
-    press(&mut rt, "panel-open-demo-worker-triage");
-    assert_eq!(rt.state.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-worker-triage")));
-    assert_eq!(crate::ui::psycho::panel::tab(&rt.state, false), PanelTab::Overview, "a task has no Tasks section");
+    let a11y = rt.a11y_json();
+    never_says(&a11y, &["pill-toggle", "pill-workers", "pill-usage", "shell-panel", "box-tasks"]);
+    assert!(!rt.state.panel_available());
+    rt.state.open_panel(PanelTab::Overview);
+    assert!(!rt.state.panel_showing(), "nothing opens the panel over a manager");
+    rt.state.toggle_panel();
+    assert_eq!(rt.state.pane_shows(), None, "the chord hides the pane");
+    rt.state.toggle_panel();
+    assert_eq!(rt.state.pane_shows(), Some(crate::features::shell::PaneShows::Summary));
 }
 
 #[test]
@@ -240,9 +241,11 @@ fn the_box_switcher_lists_the_manager_and_its_workers_and_switches_between_them(
     assert!(menu.find("page").is_none(), "a task has no manager page");
     rt.resolve_popup(Some("box:demo-manager")).unwrap();
     assert_eq!(rt.state.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-manager")));
-    assert!(rt.state.shell.panel().open(), "the panel keeps its state across the move");
-    press(&mut rt, "panel-box-menu");
-    assert!(rt.popup_menu().expect("the manager's switcher").find("page").is_some());
+    // A manager shows the pane, not the panel; the panel is back on the next task.
+    assert!(!rt.state.panel_showing());
+    assert_eq!(rt.state.pane_shows(), Some(crate::features::shell::PaneShows::Summary));
+    rt.state.select(BoxRef::new("demo", "demo-worker-triage"));
+    assert!(rt.state.panel_showing(), "the panel keeps its state across the move");
 }
 
 #[test]
@@ -259,22 +262,16 @@ fn the_terminal_is_the_same_node_tucked_floating_and_docked() {
 }
 
 /// P3: a press held on one request's *Review* opens that request, even when a request listed
-/// above it goes while the button is down: in the panel, on a manager's Overview and on the
-/// Needs you page. A request is (host, kind, id): ids are only unique within a kind, so three
+/// above it goes while the button is down: in the panel and on the Needs you page. A request is
+/// (host, kind, id): ids are only unique within a kind, so three
 /// requests of different kinds share one here.
 #[test]
 fn a_held_review_opens_the_request_it_was_pressed_on() {
     use crate::features::approvals::Key;
-    for surface in ["panel", "manager", "page"] {
-        let mut s = open_box(if surface == "manager" { "demo-manager" } else { "demo-ui" });
+    for surface in ["panel", "page"] {
+        let mut s = open_box("demo-ui");
         match surface {
             "panel" => s.open_panel(PanelTab::Overview),
-            "manager" => {
-                // The manager's own Overview lists its workers' requests as banners.
-                s.hosts[0].boxes_mut().iter_mut().find(|b| b.id == "demo-ui").unwrap().parent_sandbox_id =
-                    Some("demo-manager".into());
-                s.set_manager_tab(crate::features::shell::ManagerTab::Overview);
-            }
             _ => s.open_approvals(),
         }
         let shared = ["demo-scoped", "demo-trust", "demo-consent"];
@@ -288,7 +285,6 @@ fn a_held_review_opens_the_request_it_was_pressed_on() {
         rt.frame(0.1);
         let review = |k: &str| match surface {
             "panel" => k.starts_with("panel-review-"),
-            "manager" => k.starts_with("banner-review-"),
             _ => k.starts_with("needs-row-demo-"),
         };
         let buttons: Vec<_> =

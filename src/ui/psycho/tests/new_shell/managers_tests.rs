@@ -1,37 +1,30 @@
 use super::*;
+use crate::features::shell::{ManagerPaneTab, PaneShows};
 use crate::scenes::fixtures::advance;
 
 #[test]
 fn scene_manager_tabs() {
     let a11y = scene(open_box("demo-manager"));
-    // A manager opens on its chat (Act 6), with its six tabs, its status and its workers counted.
-    says(
-        &a11y,
-        &["Chat", "Terminal", "Files", "Overview", "Reports", "Scheduled", "terraform-manager", "Watching", "2 tasks"],
-    );
-    says(&a11y, &["Conversation with terraform-manager", "Open terminal"]);
-    never_says(&a11y, &["Agent terminal"]);
-    never_says(&a11y, &["box-details", "box-desktop", "box-primary"]);
-    let overview = scene(manager_on(ManagerTab::Overview));
-    says(&overview, &["Working on acme/terraform-provider-acme \u{b7} from discobox-ai/factory-demo"]);
-    says(&overview, &["Tasks \u{b7} 2", "Triage 4 new issues", "Nudge reviews over 7 days", "Open task"]);
-    never_says(&overview, &["Agent terminal"]);
-    // Before its box has been read, the pages say so rather than that nothing is there.
+    // A manager opens on its chat (Act 6), with two tabs, its status, and Summary beside it.
+    says(&a11y, &["Chat", "Reports", "terraform-manager", "Terminal", "Conversation with terraform-manager"]);
+    says(&a11y, &["Summary", "Tasks", "Triage 4 new issues", "Repository", "acme/terraform-provider-acme"]);
+    // Its terminal, files and schedule are in the pane, not tabs; there is no Overview.
+    never_says(&a11y, &["box-tab-Terminal", "box-tab-Files", "box-tab-Overview", "box-tab-Scheduled"]);
+    never_says(&a11y, &["Agent terminal", "box-details", "box-desktop", "box-primary", "pill-workers", "pill-usage"]);
+    // Before its box has been read, Reports says so rather than that nothing is there.
     let mut s = open_box("demo-manager");
     s.clear_manager_files_for_test();
     s.set_manager_tab(ManagerTab::Reports);
     says(&scene(s), &["Reading its files…"]);
-    let a11y = scene(manager_on(ManagerTab::Jobs));
-    says(&a11y, &["Scheduled", "Scheduled tasks are the manager\u{2019}s own."]);
 }
 
-/// The leader's `f` shows the Files tab from a manager's page, and from a plain box's terminal.
+/// The leader's `f` shows a manager's files in the pane, and a plain box's beside its terminal.
 #[test]
 fn the_leader_files_key_shows_the_files_tab() {
     let mut s = manager_on(ManagerTab::Reports);
-    assert_eq!(s.manager_tab(), ManagerTab::Reports);
     s.show_files_tab();
-    assert_eq!(s.manager_tab(), ManagerTab::Files);
+    assert_eq!(s.manager_tab(), ManagerTab::Reports, "the page stays");
+    assert_eq!(s.pane_shows(), Some(PaneShows::Manager(ManagerPaneTab::Files)));
     assert!(s.files.visible());
     s.show_files_tab();
     assert!(s.files.visible(), "pressing it again keeps Files showing");
@@ -120,7 +113,17 @@ fn a_sign_in_that_may_not_read_harnesses_gets_home_and_the_sidebar_that_say_so()
 fn a_manager_this_sign_in_does_not_lead_says_so_instead_of_claiming_it_is_empty() {
     let mut s = refused();
     s.select(BoxRef::new("demo", "demo-manager"));
-    s.set_manager_tab(ManagerTab::Overview);
+    s.pane_to_summary();
+    s.tick(10.0);
+    s.tick(10.0);
+    // Summary says it can't read the schedule, never that there is none.
+    let a11y = scene(s);
+    says(&a11y, &["Scheduled", "Can\u{2019}t read its schedule"]);
+    never_says(&a11y, &["Latest report", "discobox adopt", "HTTP 403"]);
+    // Reports says the same of the reports.
+    let mut s = refused();
+    s.select(BoxRef::new("demo", "demo-manager"));
+    s.set_manager_tab(ManagerTab::Reports);
     s.tick(10.0);
     s.tick(10.0);
     let a11y = scene(s);
@@ -131,31 +134,7 @@ fn a_manager_this_sign_in_does_not_lead_says_so_instead_of_claiming_it_is_empty(
             "This sign-in doesn\u{2019}t lead this task, so Discobox can\u{2019}t open it from here.",
         ],
     );
-    never_says(&a11y, &["No reports yet", "Nothing scheduled yet", "Latest report", "discobox adopt", "HTTP 403"]);
-    // The Reports and Jobs pages say the same.
-    for tab in [ManagerTab::Reports, ManagerTab::Jobs] {
-        let mut s = refused();
-        s.select(BoxRef::new("demo", "demo-manager"));
-        s.set_manager_tab(tab);
-        s.tick(10.0);
-        s.tick(10.0);
-        let a11y = scene(s);
-        says(&a11y, &["Can\u{2019}t read its reports and what it has scheduled"]);
-        never_says(&a11y, &["No reports yet", "Nothing scheduled yet"]);
-    }
-}
-
-#[test]
-fn the_panel_says_a_refused_read_of_the_wakes_instead_of_no_jobs_yet() {
-    let mut s = refused();
-    s.select(BoxRef::new("demo", "demo-manager"));
-    s.set_manager_tab(ManagerTab::Overview);
-    s.tick(10.0);
-    s.tick(10.0);
-    s.open_panel(PanelTab::Overview);
-    let a11y = scene(s);
-    says(&a11y, &["Can\u{2019}t read what it has scheduled"]);
-    never_says(&a11y, &["Nothing scheduled yet."]);
+    never_says(&a11y, &["No reports yet", "Nothing scheduled yet"]);
 }
 
 #[test]
@@ -164,7 +143,7 @@ fn a_refused_read_of_a_managers_box_is_not_repeated_every_fifteen_seconds() {
     // Home asked first; this pins the manager page's own read.
     s.clear_manager_files_for_test();
     s.select(BoxRef::new("demo", "demo-manager"));
-    s.set_manager_tab(ManagerTab::Overview);
+    s.pane_to_summary();
     s.tick(100.0);
     s.tick(100.0);
     let next = s.manager_files_wake().expect("it asks again, eventually");
@@ -203,19 +182,41 @@ fn scene_manager_reports() {
 }
 
 #[test]
-fn scene_manager_jobs_and_overview() {
-    let a11y = scene(manager_on(ManagerTab::Jobs));
-    // Soonest first; a wake's title is its note's first line; a file in .done/ is not a wake.
-    says(&a11y, &["Triage new issues", "Starts tomorrow \u{b7} 09:00", "Nudge reviews that have waited over 7 days"]);
-    // The second is three days out, on a clean time too.
-    assert_eq!(a11y.matches("\u{b7} 09:00").count(), 2, "both wakes at 09:00: {a11y}");
-    says(&a11y, &["/home/demo/.discobox/wake/triage-new-issues"]);
-    never_says(&a11y, &["triage-last-week", "Nothing scheduled yet."]);
-    let a11y = scene(manager_on(ManagerTab::Overview));
-    says(&a11y, &["Latest report", "Review queue, week 50", "Finished 1 hr ago", "Open report"]);
-    says(&a11y, &["Two pull requests moved this week, and three are still waiting on a first review."]);
-    says(&a11y, &["/home/demo/reports/2026-w50-review-queue.md", "Triage new issues"]);
+fn scene_manager_summary() {
+    let a11y = scene(manager_on(ManagerTab::Chat));
+    // Soonest first, by the day; a wake's title is its note's first line; a file in .done/ is not
+    // a wake, and the wake's path isn't shown.
+    says(&a11y, &["Scheduled", "Triage new issues", "Tomorrow, 09:00", "Nudge reviews that have waited over 7 days"]);
+    assert_eq!(a11y.matches(", 09:00").count(), 2, "both wakes at 09:00: {a11y}");
+    never_says(&a11y, &["triage-last-week", "/home/demo/.discobox/wake", "Nothing scheduled yet."]);
+    says(&a11y, &["Latest report", "Review queue, week 50", "1 hr ago"]);
     never_says(&a11y, &["No reports yet"]);
+}
+
+#[test]
+fn scheduled_shows_three_then_more_and_an_overdue_wake_first() {
+    let now = crate::features::usage::unix_now() as f64;
+    assert_eq!(crate::ui::psycho::pane::scheduled_when(now - 7_200.0, now), ("Due 2 hr ago".into(), true));
+    let (when, due) = crate::ui::psycho::pane::scheduled_when(now + 60.0, now);
+    assert!(!due && (when.starts_with("Today, ") || when.starts_with("Tomorrow, ")), "{when}");
+    let mut s = manager_on(ManagerTab::Chat);
+    let target = BoxRef::new("demo", "demo-manager");
+    s.set_manager_wakes_for_test(
+        &target,
+        &[
+            ("Overdue", now - 7_200.0),
+            ("A", now + 3_600.0),
+            ("B", now + 7_200.0),
+            ("C", now + 9_000.0),
+            ("D", now + 10_000.0),
+        ],
+    );
+    let mut rt = runtime(s);
+    let a11y = rt.a11y_json();
+    says(&a11y, &["Overdue", "Due 2 hr ago", "A", "B", "2 more"]);
+    never_says(&a11y, &["\"t\":\"C\""]);
+    press(&mut rt, "pane-scheduled-more");
+    says(&rt.a11y_json(), &["\"t\":\"C\"", "\"t\":\"D\""]);
 }
 
 #[test]
@@ -227,8 +228,8 @@ fn a_manager_with_nothing_in_its_folders_says_so_and_a_stopped_one_is_not_read()
         scene(s)
     };
     says(&empty(ManagerTab::Reports), &["No reports yet", "The first assessment is still running."]);
-    says(&empty(ManagerTab::Jobs), &["Nothing scheduled yet."]);
-    says(&empty(ManagerTab::Overview), &["No reports yet"]);
+    // Summary leaves out what isn't there.
+    never_says(&empty(ManagerTab::Chat), &["Latest report", "Can\u{2019}t read its schedule", "Tomorrow, 09:00"]);
     // Stopped: nothing is asked of its box, and the page says it is stopped.
     let mut s = open_box("demo-manager");
     // What Home read while the manager ran.
@@ -246,53 +247,54 @@ fn a_manager_with_nothing_in_its_folders_says_so_and_a_stopped_one_is_not_read()
 }
 
 #[test]
-fn the_panel_lists_a_managers_wakes_and_what_it_wrote() {
-    let mut s = manager_on(ManagerTab::Terminal);
-    s.open_panel(crate::features::shell::PanelTab::Overview);
-    s.tick(0.0);
-    s.tick(0.0);
-    let a11y = scene(s);
-    says(&a11y, &["Triage new issues", "Nudge reviews that have waited over 7 days", "Starts "]);
-    let mut s = manager_on(ManagerTab::Terminal);
-    s.open_panel(crate::features::shell::PanelTab::Activity);
-    s.tick(0.0);
-    s.tick(0.0);
-    says(&scene(s), &["Wrote 2026-w50-review-queue.md", "Wrote first-assessment.md", "1 hr ago"]);
-}
-
-#[test]
 fn open_in_files_leaves_the_files_tab_in_the_reports_folder() {
     let mut rt = runtime(manager_on(ManagerTab::Reports));
     press(&mut rt, "report-files");
-    assert_eq!(rt.state.manager_tab(), ManagerTab::Files);
+    assert_eq!(rt.state.pane_shows(), Some(PaneShows::Manager(ManagerPaneTab::Files)));
     rt.state.tick(1.0);
     assert_eq!(rt.state.files.directory(), "/home/demo/reports", "the folder the report is in");
 }
 
 #[test]
-fn the_tabs_switch_pages_and_a_manager_reopens_on_its_chat() {
+fn the_tabs_switch_pages_terminal_toggles_and_a_manager_reopens_on_its_chat() {
     let mut rt = runtime(open_box("demo-manager"));
-    press(&mut rt, "box-tab-Overview");
-    assert_eq!(rt.state.manager_tab(), ManagerTab::Overview);
-    press(&mut rt, "box-tab-Files");
-    assert_eq!(rt.state.manager_tab(), ManagerTab::Files);
-    assert!(rt.state.files.visible());
-    press(&mut rt, "box-tab-Scheduled");
-    press(&mut rt, "box-tab-Terminal");
-    assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal);
-    assert!(!rt.state.files.visible());
+    assert_eq!(rt.state.pane_shows(), Some(PaneShows::Summary), "the pane opens on Summary");
     press(&mut rt, "box-tab-Reports");
+    assert_eq!(rt.state.manager_tab(), ManagerTab::Reports);
+    press(&mut rt, "manager-terminal");
+    assert_eq!(rt.state.pane_shows(), Some(PaneShows::Manager(ManagerPaneTab::Terminal)));
+    press(&mut rt, "pane-tab-Files");
+    assert!(rt.state.files.visible());
+    press(&mut rt, "pane-tab-Terminal");
+    assert!(!rt.state.files.visible(), "leaving Files closes it");
+    // Pressed again, Terminal goes back to Summary; so does ✕.
+    press(&mut rt, "manager-terminal");
+    assert_eq!(rt.state.pane_shows(), Some(PaneShows::Summary));
+    press(&mut rt, "manager-terminal");
+    press(&mut rt, "pane-close");
+    assert_eq!(rt.state.pane_shows(), Some(PaneShows::Summary));
+    // The panel icon hides the pane, and shows it again.
+    press(&mut rt, "manager-pane-toggle");
+    assert_eq!(rt.state.pane_shows(), None);
+    press(&mut rt, "manager-pane-toggle");
+    assert_eq!(rt.state.pane_shows(), Some(PaneShows::Summary));
+    press(&mut rt, "manager-terminal");
     rt.state.select(BoxRef::new("demo", "demo-ui"));
     rt.state.select(BoxRef::new("demo", "demo-manager"));
     assert_eq!(rt.state.manager_tab(), ManagerTab::Chat, "leaving a manager forgets its page");
+    assert_eq!(rt.state.pane_shows(), Some(PaneShows::Summary), "and its pane");
 }
 
 #[test]
-fn open_box_on_a_worker_selects_it() {
+fn a_task_row_in_summary_opens_the_task_beside_the_chat() {
     let mut rt = runtime(open_box("demo-manager"));
-    press(&mut rt, "box-tab-Overview");
-    press(&mut rt, "worker-open-demo-worker-triage");
-    assert_eq!(rt.state.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-worker-triage")));
+    press(&mut rt, "pane-task-demo-demo-worker-triage");
+    assert_eq!(rt.state.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-manager")));
+    assert_eq!(rt.state.pane_shows(), Some(PaneShows::Task));
+    assert_eq!(rt.state.active_task().map(|t| t.tab()), Some(crate::features::task_rail::TaskTab::Activity));
+    says(&rt.a11y_json(), &["Conversation with terraform-manager", "Triage 4 new issues", "Activity", "Changes"]);
+    press(&mut rt, "pane-close");
+    assert_eq!(rt.state.pane_shows(), Some(PaneShows::Summary));
 }
 
 #[test]
@@ -303,9 +305,9 @@ fn a_stopped_manager_offers_start_and_says_so_on_its_pages() {
             b.runtime.runtime_state = Some("stopped".into());
         }
     }
-    s.set_manager_tab(ManagerTab::Overview);
+    s.pane_to_summary();
     let a11y = scene(s);
-    says(&a11y, &["Start", "Stopped", "terraform-manager is stopped."]);
+    says(&a11y, &["Start", "Stopped", "terraform-manager is stopped", "Open terminal", "Summary"]);
 }
 
 /// In a narrow window the split stacks (terminal above, files below) rather than squeezing the
@@ -331,11 +333,11 @@ fn a_narrow_window_stacks_the_files_split() {
 }
 
 #[test]
-fn a_manager_has_no_details_button_but_its_panel_has_the_details_section() {
+fn a_manager_has_no_details_button_but_its_pane_has_the_details_tab() {
     never_says(&scene(open_box("demo-manager")), &["box-details"]);
     let mut s = open_box("demo-manager");
-    s.open_panel(PanelTab::Details);
-    says(&scene(s), &["Details", "Tags"]);
+    s.show_manager_in_pane(ManagerPaneTab::Details);
+    says(&scene(s), &["Details", "Box ID", "demo-manager"]);
 }
 
 /// Files splits the workspace: the terminal stays live beside it, with a draggable divider
@@ -413,7 +415,9 @@ fn a_home_tick_and_each_view_derive_the_tree_at_most_once() {
         let (h, b) = s.selected_box().unwrap();
         assert_eq!(trees(|| drop(workspace::box_header_model(&s, h, b, false, 1200.0))), 1, "{id}: header");
         assert_eq!(trees(|| drop(panel::model(&s, h, b, false))), 1, "{id}: panel");
-        assert_eq!(trees(|| drop(managers::page(&s, h, b, false))), 1, "{id}: page");
+        assert!(trees(|| drop(managers::page(&s, h, b, false))) <= 1, "{id}: page");
+        let summary = crate::features::shell::PaneShows::Summary;
+        assert!(trees(|| drop(crate::ui::psycho::pane::model(&s, h, b, summary, false, false))) <= 1, "{id}: pane");
         // A row walks up from its own box.
         assert_eq!(trees(|| drop(boxes::item(&s, h, b))), 0, "{id}: row");
         assert_eq!(trees(|| assert_eq!(s.worker_tab().is_some(), id == "demo-worker-triage")), 0, "{id}: tabs");

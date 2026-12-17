@@ -13,6 +13,8 @@ mod read;
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/tasks.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum TaskTab {
+    /// What it did: only beside a manager's chat (Act 6), where a task opens on it.
+    Activity,
     #[default]
     Terminal,
     Files,

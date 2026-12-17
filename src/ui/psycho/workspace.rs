@@ -103,8 +103,6 @@ pub struct PillBar {
     pub stats: String,
     /// The stats pill has room beside everything else at full size.
     pub stats_fit: bool,
-    /// Workers under a manager.
-    pub workers: u32,
     /// The harness's usage, in a line.
     pub usage: super::panel::UsageLine,
     /// The panel is open or docked: the bar's outline is accent.
@@ -112,7 +110,7 @@ pub struct PillBar {
     /// The panel's shortcut, as this platform writes it.
     pub shortcut: String,
     /// How much of the pill bar the header has room for: 0 all of it, 1 the usage as numbers,
-    /// 2 and no shortcut hint, 3 and no usage pill, 4 and no ports or workers pills, 5 and a
+    /// 2 and no shortcut hint, 3 and no usage pill, 4 and no ports pill, 5 and a
     /// shorter name column. The menu never leaves the window.
     pub compact: u8,
 }
@@ -200,7 +198,7 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
     let tree = crate::features::managers::derive([h]);
     let workers = super::managers::workers(&tree, h, b);
     let needs = super::managers::needs(s, h, b, workers).len() as u32;
-    let manager = crate::features::managers::is_manager(b).then(|| super::managers::header(s, b, workers, needs > 0));
+    let manager = crate::features::managers::is_manager(b).then(|| super::managers::header(s, h, b, workers, needs));
     let mut model = BoxHeaderModel {
         header: model(s, h, b, animate_lights),
         initials: initials(b.title()),
@@ -215,7 +213,8 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
             }
         },
         details: s.details_showing(),
-        tasks: s.has_tasks().then(|| s.task_rail_visible()),
+        // A manager's tasks are in the pane beside its chat.
+        tasks: (s.has_tasks() && manager.is_none()).then(|| s.task_rail_visible()),
         maximized: s.in_focus_mode(),
         tools: ToolsFit::Menu,
         pills: PillBar {
@@ -223,7 +222,6 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
             ports: ports as u32,
             stats: crate::resources::box_stats(b).pill(),
             stats_fit: false,
-            workers: manager.as_ref().map_or(0, |m| m.workers),
             usage: super::panel::usage(s, h, b),
             open: s.panel_showing(),
             shortcut: crate::keys::display(crate::keys::PANEL_CHORD),
@@ -332,8 +330,8 @@ fn header_width(m: &BoxHeaderModel, tools: ToolsFit, level: u8, extra: f32) -> f
     let p = &m.pills;
     let manager = m.manager.is_some();
     let tabs = if manager {
-        // Chat, Terminal, Files, Overview, Reports, Scheduled.
-        6.0 * 35.0 + 37.0 * 5.8 + 14.0
+        // Chat and Reports.
+        2.0 * 35.0 + 11.0 * 5.8 + 14.0
     } else if m.worker.is_some() {
         3.0 * 35.0 + 21.0 * 5.8 + 16.0
     } else {
@@ -347,7 +345,6 @@ fn header_width(m: &BoxHeaderModel, tools: ToolsFit, level: u8, extra: f32) -> f
     let rail = 36.0 * (u8::from(m.tasks.is_some()) + u8::from(m.maximized)) as f32;
     let fixed = 28.0 + NAME_WIDTH + tabs + rail + buttons + 10.0 * children + 28.0;
     let needs = if p.needs > 0 { needs_pill_width(p.needs) } else { 0.0 };
-    let workers = if p.workers > 0 { pill_width(&format!("{} tasks", p.workers)) } else { 0.0 };
     let ports = if p.ports > 0 { pill_width(&format!("{} ports", p.ports)) } else { 0.0 };
     let usage = match level {
         0 => usage_pill_width(&p.usage, true),
@@ -356,7 +353,11 @@ fn header_width(m: &BoxHeaderModel, tools: ToolsFit, level: u8, extra: f32) -> f
     };
     // The gap before the toggle is in the pill before it.
     let toggle = 26.0;
-    let counts = if level >= 4 { 0.0 } else { workers + ports };
+    if manager {
+        // A manager has no pills: *Needs you N*, the panel icon and *Terminal ⌘2*.
+        return fixed + tools_width(m, tools) + 8.0 + needs + toggle + 120.0;
+    }
+    let counts = if level >= 4 { 0.0 } else { ports };
     let bar = 8.0 + needs + counts + usage + toggle + if level == 0 { extra } else { 0.0 };
     fixed + tools_width(m, tools) + bar
 }

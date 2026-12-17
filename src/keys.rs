@@ -127,8 +127,16 @@ pub fn fixed_settings() -> Chord {
     Chord::parse("mod+,").unwrap()
 }
 
-fn fixed_shortcuts() -> [Chord; 4] {
-    [fixed_refresh(), fixed_sidebar(), fixed_settings(), fixed_panel()]
+/// A manager's *Terminal* (Act 6, §2): its terminal in the pane beside the chat, or Summary again.
+/// Ctrl+2 reaches a terminal, so off macOS it takes Shift too (§7).
+pub const TERMINAL_CHORD: &str = if cfg!(target_os = "macos") { "mod+2" } else { "mod+shift+2" };
+
+pub fn fixed_terminal() -> Chord {
+    Chord::parse(TERMINAL_CHORD).unwrap()
+}
+
+fn fixed_shortcuts() -> [Chord; 5] {
+    [fixed_refresh(), fixed_sidebar(), fixed_settings(), fixed_panel(), fixed_terminal()]
 }
 
 impl AppShortcuts {

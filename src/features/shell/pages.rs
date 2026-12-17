@@ -35,28 +35,16 @@ pub enum HarnessTab {
     Usage,
 }
 
-/// A manager's tabs (§2), in the header's order. Terminal and Files are its box's panes; the rest
-/// are pages.
+/// A manager's tabs (Act 6, §2): its chat, and its reports. Its terminal, files and services are in
+/// the pane beside them (`pane.rs`).
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/shell.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum ManagerTab {
+    /// The conversation with the manager: what a manager opens on.
     #[default]
-    Terminal,
-    Files,
-    Overview,
-    Reports,
-    Jobs,
-    /// The conversation with the manager (Act 6): what a manager whose agent's hooks can be read
-    /// opens on.
     Chat,
-}
-
-impl ManagerTab {
-    /// A page the app draws, rather than one of the box's own panes.
-    pub fn is_page(self) -> bool {
-        matches!(self, Self::Overview | Self::Reports | Self::Jobs | Self::Chat)
-    }
+    Reports,
 }
 
 /// A worker's tabs, in the header's order (Act 4): Activity is a page, Terminal and Files are its

@@ -392,7 +392,7 @@ pub fn apply(s: &mut State, action: ChatAction) {
         ChatAction::Toggle { key } => s.toggle_chat_item(&target, &key),
         ChatAction::ShowEarlier { key } => s.show_earlier_updates(&target, &key),
         ChatAction::Older {} => s.read_older_chat(&target),
-        ChatAction::OpenTerminal {} => s.set_manager_tab(crate::features::shell::ManagerTab::Terminal),
+        ChatAction::OpenTerminal {} => s.show_manager_in_pane(crate::features::shell::ManagerPaneTab::Terminal),
         ChatAction::OpenTask { key } => {
             // Only a task of the manager whose chat this is.
             let ours = s
@@ -401,7 +401,7 @@ pub fn apply(s: &mut State, action: ChatAction) {
                 .and_then(|h| h.find(&key.id))
                 .is_some_and(|t| t.parent_sandbox_id.as_deref() == Some(target.id.as_str()));
             if ours {
-                s.select(key.as_ref());
+                s.open_task_in_pane(key.as_ref());
             }
         }
         ChatAction::OpenReport { path } => {

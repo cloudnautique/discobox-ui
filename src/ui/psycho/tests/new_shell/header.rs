@@ -12,7 +12,10 @@ fn scene_header_b() {
     let a11y = scene(open_box("demo-worker-triage"));
     says(&a11y, &["Triage 4 new issues", "a task for terraform-manager"]);
     let a11y = scene(open_box("demo-manager"));
-    says(&a11y, &["Watching"]);
+    // A manager: its status line, Chat and Reports, then Terminal and the pane's toggle; the
+    // pills and the Overview, Jobs and Scheduled tabs are gone.
+    says(&a11y, &["1 task running", "Chat", "Reports", "Terminal", "Hide the pane"]);
+    never_says(&a11y, &["Overview", "Jobs", "pill-workers", "pill-usage", "pill-toggle"]);
     // Nothing open: Home.
     let mut s = shell();
     s.open_home();
@@ -156,9 +159,9 @@ fn the_headers_menu_stays_inside_the_window_at_every_width() {
                     .map(|n| n["r"][0].as_f64().unwrap())
             };
             let tabs_right =
-                right_edge(&a11y, if id == "demo-manager" { "box-tab-Scheduled" } else { "box-tab-Files" }).unwrap();
-            let bar_left = left("pill-needs")
-                .or(left("pill-workers"))
+                right_edge(&a11y, if id == "demo-manager" { "box-tab-Reports" } else { "box-tab-Files" }).unwrap();
+            let bar_left = left("manager-terminal")
+                .or(left("pill-needs"))
                 .or(left("pill-ports"))
                 .or(left("pill-usage"))
                 .or(left("pill-toggle"))
@@ -263,7 +266,8 @@ fn the_needs_and_usage_estimates_cover_the_drawn_pills_down_to_the_narrowest_win
                 })
                 .map(|e| e.rect[0] + e.rect[2])
                 .fold(0.0, f32::max);
-            let bar = drawn("pill-bar").expect("the pill bar");
+            // A manager has its own bar (Needs you, Terminal and the pane's toggle) for the pills.
+            let bar = drawn("pill-bar").or_else(|| drawn("manager-bar")).expect("the pill bar");
             let drawn_width = room - (bar[0] - left - 20.0);
             let estimate = estimated_width(&header);
             assert!(estimate >= drawn_width, "{at}: sized as {estimate}, drawn {drawn_width}");
@@ -275,7 +279,7 @@ fn the_needs_and_usage_estimates_cover_the_drawn_pills_down_to_the_narrowest_win
                 assert!(estimate >= r[2] + 5.0, "{at}: usage pill is {}, estimated {estimate}", r[2]);
             }
             if width == 1000 {
-                let bar = drawn("pill-bar").expect("the pill bar");
+                let bar = drawn("pill-bar").or_else(|| drawn("manager-bar")).expect("the pill bar");
                 let next = drawn("box-editor").or_else(|| drawn("box-more")).expect("a button after the pills");
                 assert!(bar[0] + bar[2] <= next[0], "{at}: the pill bar runs into the next button");
                 let menu = drawn("box-more").expect("the menu");

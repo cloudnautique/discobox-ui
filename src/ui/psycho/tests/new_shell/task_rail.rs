@@ -164,13 +164,14 @@ fn maximizing_from_a_page_shows_the_agent_and_restoring_goes_back_to_the_page() 
     press(&mut rt, "box-restore-layout");
     assert!(!rt.state.in_focus_mode() && rt.state.worker_page());
 
-    for tab in [ManagerTab::Overview, ManagerTab::Reports, ManagerTab::Jobs] {
+    // A manager's agent fills the window from its chat or its reports, and they come back.
+    for tab in [ManagerTab::Chat, ManagerTab::Reports] {
         let mut s = open_box("demo-manager");
         s.set_manager_tab(tab);
         let mut rt = runtime(s);
         maximize_chord(&mut rt);
-        assert_eq!((rt.state.in_focus_mode(), rt.state.manager_tab()), (true, ManagerTab::Terminal));
-        assert!(rt.find("pane-agent").is_some(), "{tab:?}");
+        assert!(rt.state.in_focus_mode());
+        assert!(rt.find("pane-agent").is_some() && rt.find("chat-page").is_none(), "{tab:?}");
         press(&mut rt, "box-restore-layout");
         assert_eq!((rt.state.in_focus_mode(), rt.state.manager_tab()), (false, tab));
     }

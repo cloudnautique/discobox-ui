@@ -64,7 +64,7 @@ bind: string, };
 /**
  * What the open task shows.
  */
-export type TaskTab = "terminal" | "files" | "changes" | "services";
+export type TaskTab = "activity" | "terminal" | "files" | "changes" | "services";
 
 /**
  * One issue or pull request under the lead, with the task boxes that carry it.

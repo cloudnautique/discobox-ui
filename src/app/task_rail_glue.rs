@@ -11,13 +11,16 @@ impl State {
         self.shell.page() == Page::Box && self.selected_family().is_some_and(|f| f.has_tasks())
     }
 
-    /// The rail shows beside the terminal: wanted, and the box's terminal is what is on screen.
+    /// The rail shows beside the terminal: wanted, and the box's terminal is what is on screen. A
+    /// manager has no rail: its open task shows in the pane beside its chat, unless that is hidden.
     pub fn task_rail_visible(&self) -> bool {
+        if self.selected_manager().is_some() {
+            return self.shell.page() == Page::Box && !self.in_focus_mode() && !self.shell.pane_hidden();
+        }
         self.task_rail.is_open()
             && !self.in_focus_mode()
             && !self.files.visible()
             && !self.worker_page()
-            && !(self.selected_manager().is_some() && self.manager_tab().is_page())
             && self.has_tasks()
     }
 
@@ -55,6 +58,11 @@ impl State {
     /// Shows a task of the open box's family in the rail. The lead and the open box have their own
     /// terminal already.
     pub fn open_task(&mut self, target: BoxRef) {
+        self.open_task_on(target, TaskTab::Terminal);
+    }
+
+    /// Shows a task of the open box's family, on `tab`.
+    pub(super) fn open_task_on(&mut self, target: BoxRef, tab: TaskTab) {
         if self.selection.selected() == Some(&target)
             || !self.selected_family().is_some_and(|family| {
                 family.lead.key() != (target.host.as_str(), target.id.as_str())
@@ -64,7 +72,7 @@ impl State {
             return;
         }
         let Some(generation) = self.host(&target.host).map(|h| h.generation()) else { return };
-        let pane = self.task_rail.new_pane(generation, target, TaskTab::Terminal);
+        let pane = self.task_rail.new_pane(generation, target, tab);
         self.task_rail.show_task(pane);
         self.read_task_pane();
     }
@@ -125,6 +133,8 @@ impl State {
             }
             TaskTab::Services => self.refresh_services_in(crate::features::services::Slot::Task),
             TaskTab::Changes => self.read_task_changes(),
+            // What it did comes from the inventory and the requests, which are read anyway.
+            TaskTab::Activity => {}
             TaskTab::Terminal => {
                 let terminals_live = self.terminals.live();
                 let mut cx = crate::cx!(self);

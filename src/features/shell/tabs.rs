@@ -10,33 +10,22 @@ impl Shell {
         v.selected_box().filter(|(_, b)| crate::features::managers::is_manager(b))
     }
 
-    /// The tab the selected manager shows. Files is the box's own Files pane. A manager opens on
-    /// its chat when its agent's conversation can be read, else on its terminal.
+    /// The tab the selected manager shows: its chat unless Reports was chosen.
     pub fn manager_tab(&self, v: &View) -> ManagerTab {
         match &self.manager_tab {
-            Some((target, tab)) if v.selected == Some(target) && *tab != ManagerTab::Terminal => *tab,
-            _ if v.files_visible => ManagerTab::Files,
-            // Chosen: the terminal, not the chat it would open on.
-            Some((target, _)) if v.selected == Some(target) => ManagerTab::Terminal,
-            _ if Self::selected_manager(v).is_some_and(|(_, b)| crate::features::chat::readable(b)) => ManagerTab::Chat,
-            _ => ManagerTab::Terminal,
+            Some((target, tab)) if v.selected == Some(target) => *tab,
+            _ => ManagerTab::Chat,
         }
     }
 
     /// Shows one of the selected manager's tabs.
     pub fn set_manager_tab(&mut self, cx: &mut Cx, tab: ManagerTab) {
-        let (target, files_visible) = {
+        let target = {
             let v = cx.view();
-            (v.selected.cloned().filter(|_| Self::selected_manager(&v).is_some()), v.files_visible)
+            v.selected.cloned().filter(|_| Self::selected_manager(&v).is_some())
         };
-        let Some(target) = target else { return };
-        if tab.is_page() {
+        if let Some(target) = target {
             self.manager_tab = Some((target, tab));
-            return;
-        }
-        self.manager_tab = (tab == ManagerTab::Terminal).then_some((target, tab));
-        if (tab == ManagerTab::Files) != files_visible {
-            cx.emit(Effect::ToggleFiles);
         }
     }
 
@@ -94,7 +83,7 @@ impl Shell {
         if worker {
             self.set_worker_tab(cx, WorkerTab::Files);
         } else if manager {
-            self.set_manager_tab(cx, ManagerTab::Files);
+            self.show_manager_in_pane(cx, super::ManagerPaneTab::Files);
         } else if !files_visible && any {
             cx.emit(Effect::ToggleFiles);
         }
@@ -106,28 +95,34 @@ impl Shell {
         v.files_visible && self.files_max
     }
 
-    /// The selected box's terminals are drawn: it is not on a page, and Files doesn't cover them.
+    /// The selected box's terminals are drawn: it is not on a page, and Files doesn't cover them. A
+    /// manager's is drawn in the pane, on its Terminal tab.
     pub fn terminals_showing(&self, v: &View) -> bool {
-        v.selected.is_some() && !self.worker_page(v) && !self.manager_tab(v).is_page() && !self.files_cover_terminal(v)
+        if Self::selected_manager(v).is_some() {
+            return !self.pane_hidden() && self.pane_manager_tab(v) == Some(super::ManagerPaneTab::Terminal);
+        }
+        v.selected.is_some() && !self.worker_page(v) && !self.files_cover_terminal(v)
     }
 
-    /// Brings the selected box's terminals on screen: the Terminal tab instead of a page, and the
-    /// split instead of maximized Files. The keyboard stays where it is, for what asked for this.
+    /// Brings the selected box's terminals on screen: the Terminal tab instead of a page (a
+    /// manager's, in the pane), and the split instead of maximized Files. The keyboard stays where
+    /// it is, for what asked for this.
     pub fn show_terminals(&mut self, cx: &mut Cx) {
-        let (worker, page, files_visible, selected) = {
+        let (worker, manager, files_visible) = {
             let v = cx.view();
-            let worker = v.selected.cloned().filter(|_| self.worker_page(&v));
-            let page = worker.is_some() || self.manager_tab(&v).is_page();
-            (worker, page, v.files_visible, v.selected.cloned())
+            (
+                v.selected.cloned().filter(|_| self.worker_page(&v)),
+                Self::selected_manager(&v).is_some(),
+                v.files_visible,
+            )
         };
         self.files_max = false;
-        if !page {
+        if manager {
+            self.show_manager_in_pane(cx, super::ManagerPaneTab::Terminal);
             return;
         }
-        match worker {
-            Some(target) => self.worker_tab = Some((target, WorkerTab::Terminal)),
-            None => self.manager_tab = selected.map(|t| (t, ManagerTab::Terminal)),
-        }
+        let Some(target) = worker else { return };
+        self.worker_tab = Some((target, WorkerTab::Terminal));
         if files_visible {
             cx.emit(Effect::ToggleFiles);
         }

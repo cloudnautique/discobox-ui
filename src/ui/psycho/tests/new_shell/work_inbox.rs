@@ -115,8 +115,7 @@ fn a_lead_row_opens_its_work_and_its_menu_leaves_the_page_alone() {
     assert!(s.selection.selected().is_none() && !s.task_rail.is_open());
 }
 
-/// A manager left on one of its pages opens from Work on its terminal, or its rail would stay
-/// hidden.
+/// A manager opens from Work with its terminal in the pane beside its chat.
 #[test]
 fn a_manager_opens_from_work_on_its_terminal() {
     let mut s = inbox();
@@ -127,9 +126,12 @@ fn a_manager_opens_from_work_on_its_terminal() {
     });
     let target = manager.map(|f| BoxRef::new(&f.lead.host, &f.lead.b.id)).expect("the demo has a manager");
     s.select(target.clone());
-    s.set_manager_tab(ManagerTab::Overview);
+    s.pane_to_summary();
     s.open_work();
     s.open_lead(target);
-    assert_eq!(s.manager_tab(), ManagerTab::Terminal);
-    assert!(s.task_rail_visible());
+    assert_eq!(s.manager_tab(), ManagerTab::Chat);
+    assert_eq!(
+        s.pane_shows(),
+        Some(crate::features::shell::PaneShows::Manager(crate::features::shell::ManagerPaneTab::Terminal))
+    );
 }

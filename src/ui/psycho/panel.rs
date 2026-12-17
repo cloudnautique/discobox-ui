@@ -2,7 +2,7 @@
 //! it is the pill bar in the header; open it floats over the terminal where it was dropped, or docks as a
 //! column beside it. Drawn by `psycho/panel/panel.tsx`; `src/ui/workspace.rs` places it.
 
-use super::managers::{self, WorkerRow};
+use super::managers;
 use super::shell::Need;
 use super::usage::Number;
 use crate::app::BoxRef;
@@ -69,20 +69,11 @@ pub struct PanelModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub switch: Option<String>,
-    pub manager: bool,
     pub needs: Vec<Need>,
     /// Requests couldn't be listed: *Nothing needs you* would be a guess.
     pub needs_unreadable: bool,
     /// Not asked yet, or the answer hasn't come.
     pub needs_unread: bool,
-    pub workers: Vec<WorkerRow>,
-    /// A manager's wakes, soonest first, and what it wrote lately.
-    pub jobs: Vec<managers::JobRow>,
-    /// Why the wakes couldn't be read: *No jobs yet* would be a guess.
-    #[cfg_attr(test, ts(optional))]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub jobs_error: Option<String>,
-    pub activity: Vec<managers::ActivityLine>,
     /// The box's facts, as the separate Details view listed them.
     pub facts: Vec<super::inspector::Fact>,
     #[cfg_attr(test, ts(optional))]
@@ -161,21 +152,15 @@ fn pill_texts(name: &str, windows: &[crate::features::usage::Window]) -> (String
     }
 }
 
-/// The panel's tab, kept to the ones this workspace has: Workers and Activity are a manager's.
-pub fn tab(s: &State, manager: bool) -> PanelTab {
-    match s.shell.panel().tab() {
-        PanelTab::Workers | PanelTab::Activity if !manager => PanelTab::Overview,
-        tab => tab,
-    }
+/// The panel's tab.
+pub fn tab(s: &State) -> PanelTab {
+    s.shell.panel().tab()
 }
 
-/// The box switcher's label: what the panel is about. A plain box has no one to switch to.
+/// The box switcher's label: what the panel is about. A plain box has no one to switch to; a
+/// manager has the pane beside its chat instead of the panel.
 fn switch(tree: &Tree, h: &Host, b: &Sandbox) -> Option<String> {
-    if crate::features::managers::is_manager(b) {
-        Some("Manager".into())
-    } else {
-        tree.owner_of_task(&BoxRef::new(h.id(), &b.id)).map(|_| "Task".into())
-    }
+    tree.owner_of_task(&BoxRef::new(h.id(), &b.id)).map(|_| "Task".into())
 }
 
 /// The grip above the floating panel's header: drag it to move the panel, or focus it and use the
@@ -234,55 +219,28 @@ pub fn box_menu(s: &State, tx: &mut rune::Tx) {
             PopupItem::new(format!("box:{}", w.b.id), format!("Task \u{2014} {}", w.b.title())).checked(w.b.id == b.id),
         );
     }
-    if top.id == b.id {
-        let page = s.manager_tab().is_page();
-        menu = menu.separator().item(PopupItem::new("page", if page { "Its task" } else { "Manager page" }));
-    }
     let host = h.id().to_owned();
-    tx.popup_menu(menu, "panel-box", move |s: &mut State, picked, _tx| match picked {
-        Some("page") => {
-            let to = if s.manager_tab().is_page() {
-                crate::features::shell::ManagerTab::Terminal
-            } else {
-                crate::features::shell::ManagerTab::Overview
-            };
-            s.set_manager_tab(to);
+    tx.popup_menu(menu, "panel-box", move |s: &mut State, picked, _tx| {
+        if let Some(id) = picked.and_then(|p| p.strip_prefix("box:")).filter(|id| ids.iter().any(|i| i == id)) {
+            s.select(BoxRef::new(&host, id));
         }
-        Some(other) => {
-            if let Some(id) = other.strip_prefix("box:").filter(|id| ids.iter().any(|i| i == id)) {
-                s.select(BoxRef::new(&host, id));
-            }
-        }
-        None => {}
     });
 }
 
 pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
-    let manager = crate::features::managers::is_manager(b);
     let tree = crate::features::managers::derive([h]);
     let workers = managers::workers(&tree, h, b);
     let details = super::inspector::model(s, h, b);
-    let (jobs, jobs_error) = if manager {
-        let files = managers::files_view(s, h, b);
-        (files.jobs, files.error)
-    } else {
-        (Vec::new(), None)
-    };
     PanelModel {
         docked: s.prefs.panel_docked,
         max_height: s.shell.panel().sections_height(),
-        tab: tab(s, manager),
+        tab: tab(s),
         shortcut: crate::keys::display(crate::keys::PANEL_CHORD),
         name: b.title().to_owned(),
         switch: switch(&tree, h, b),
-        manager,
         needs: managers::needs(s, h, b, workers),
         needs_unreadable: s.approvals.error().is_some(),
         needs_unread: s.approvals.unread(),
-        workers: managers::worker_rows(s, h, workers),
-        jobs,
-        jobs_error,
-        activity: if manager { managers::activity(s, h, b) } else { Vec::new() },
         facts: {
             let mut facts = details.facts;
             facts.extend(stat_facts(b));

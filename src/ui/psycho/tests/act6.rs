@@ -10,9 +10,14 @@ fn a_manager_opens_on_its_chat() {
     let mut s = State::new(vec![crate::hosts::demo()], Default::default());
     crate::scenes::managers_scene(&mut s, Some("demo-manager"));
     assert_eq!(s.manager_tab(), ManagerTab::Chat);
-    let text = r#"{"type":"managers","action":{"op":"tab","tab":"terminal"}}"#;
+    // Its tabs are Chat and Reports: the others went to the pane, or went.
+    for gone in ["terminal", "files", "overview", "jobs"] {
+        let text = format!(r#"{{"type":"managers","action":{{"op":"tab","tab":"{gone}"}}}}"#);
+        assert!(Action::decode(&json(&text)).is_err(), "{gone}");
+    }
+    let text = r#"{"type":"managers","action":{"op":"tab","tab":"reports"}}"#;
     crate::ui::psycho::apply(&mut s, Action::decode(&json(text)).unwrap(), None);
-    assert_eq!(s.manager_tab(), ManagerTab::Terminal);
+    assert_eq!(s.manager_tab(), ManagerTab::Reports);
     let text = r#"{"type":"managers","action":{"op":"tab","tab":"chat"}}"#;
     crate::ui::psycho::apply(&mut s, Action::decode(&json(text)).unwrap(), None);
     assert_eq!(s.manager_tab(), ManagerTab::Chat);

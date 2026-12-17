@@ -7,16 +7,13 @@ pub(super) const SCENES: Scenes<State> = &[
     ("shell-box", |s| managers_scene(s, Some("demo-ui"))),
     ("shell-box-stopped", |s| managers_scene(s, Some("demo-worker-reviews"))),
     ("shell-manager", |s| managers_scene(s, Some("demo-manager"))),
-    ("shell-manager-overview", |s| manager_page_scene(s, crate::features::shell::ManagerTab::Overview)),
     ("shell-manager-reports", |s| manager_page_scene(s, crate::features::shell::ManagerTab::Reports)),
-    ("shell-manager-jobs", |s| manager_page_scene(s, crate::features::shell::ManagerTab::Jobs)),
     ("shell-panel", |s| {
-        managers_scene(s, Some("demo-manager"));
+        managers_scene(s, Some("demo-ui"));
         s.open_panel(crate::features::shell::PanelTab::Overview);
-        read_manager_files(s);
     }),
     ("shell-panel-docked", |s| {
-        managers_scene(s, Some("demo-manager"));
+        managers_scene(s, Some("demo-ui"));
         s.dock_panel(true);
     }),
     ("shell-services-rail", |s| managers_scene(s, Some("demo-ui"))),

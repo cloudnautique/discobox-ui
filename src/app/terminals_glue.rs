@@ -15,6 +15,8 @@ impl State {
             return None;
         }
         let (target, exec) = match slot {
+            // A manager's terminal is attached only while the pane shows it: its chat wakes nothing.
+            Slot::Workspace if self.manager_terminal_hidden() => return None,
             Slot::Workspace => {
                 let details = self.details.current().filter(|d| {
                     Some(d.target()) == self.selection.selected() && Some(d.target()) == self.selection.live()
@@ -40,12 +42,18 @@ impl State {
         .then(|| Want { target: target.clone(), exec: exec.id.clone(), harness: exec.is_harness() })
     }
 
+    /// The selected box is a manager whose terminal the pane doesn't show.
+    fn manager_terminal_hidden(&self) -> bool {
+        self.selected_manager().is_some() && !self.shell.terminals_showing(&self.view())
+    }
+
     /// The box a slot is about to show, while its exec list loads.
     fn terminal_pending(&self, slot: Slot) -> Option<crate::app::BoxRef> {
         if self.files_cover_terminal() {
             return None;
         }
         match slot {
+            Slot::Workspace if self.manager_terminal_hidden() => None,
             Slot::Workspace => self
                 .selection
                 .selected()

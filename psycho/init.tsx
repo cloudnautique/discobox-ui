@@ -2,8 +2,8 @@
 // as `name(view, model)`; the app lists them in `VIEWS` and pins them whenever the script
 // (re)starts. Models are generated from Rust into ./model/.
 export { boxHeader } from "./workspace/header";
-export { managerPage } from "./manager/overview";
-export { workerActivity } from "./worker/activity";
+export { managerPage } from "./manager/reports";
+export { paneActivity, workerActivity } from "./worker/activity";
 export { panel } from "./panel/panel";
 export { servicesRail } from "./inspector/rail";
 export { settingsPage } from "./settings/pages";
@@ -25,5 +25,6 @@ export { taskHeader, taskList } from "./work/rail";
 export { taskServices } from "./inspector/services";
 // Act 6's lanes, empty until each fills its own.
 export { chat, chatFooter } from "./chat/view";
+export { managerPane } from "./manager/pane";
 export { asksPage } from "./asks/page";
 export { taskboard } from "./taskboard/view";

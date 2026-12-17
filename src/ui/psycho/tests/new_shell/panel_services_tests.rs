@@ -118,7 +118,7 @@ fn a_held_press_does_not_land_on_another_boxs_port() {
             let (x, y) = find_port(&rt, prefix, part).expect("the first task's port");
             rt.pointer_down(x, y);
             if switch {
-                rt.state.select(BoxRef::new("demo", "demo-manager"));
+                rt.state.select(BoxRef::new("demo", "demo-worker-triage"));
                 for _ in 0..4 {
                     rt.state.tick(0.0);
                 }

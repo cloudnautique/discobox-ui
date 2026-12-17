@@ -513,6 +513,10 @@ fn keyboard_navigation_attaches_and_box_links_show_a_preview() {
     s.select_relative(row(&running) - row(&stopped));
     settle_terminal(&mut s);
     assert_eq!(s.selection.selected(), Some(&running));
+    // A manager opens on its chat (Act 6): its terminal attaches when the pane shows it.
+    assert!(s.terminal_in(Slot::Workspace).is_none(), "nothing attaches under the chat");
+    s.show_manager_in_pane(crate::features::shell::ManagerPaneTab::Terminal);
+    settle_terminal(&mut s);
     assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting));
 
     s.select(stopped);

@@ -3,6 +3,7 @@
 //! and changes it through the methods here, which take a `View` (to read) or a `Cx` (to write).
 
 mod pages;
+mod pane;
 mod panel;
 mod tabs;
 
@@ -11,6 +12,7 @@ use crate::cx::Cx;
 use crate::prefs::Prefs;
 
 pub use pages::{HarnessTab, ManagerTab, Page, WorkerTab};
+pub use pane::{ManagerPaneTab, PaneShows};
 #[cfg(test)]
 pub use panel::PANEL_SNAP;
 pub use panel::{PANEL_MARGIN, PanelTab};
@@ -21,13 +23,15 @@ pub struct Shell {
     /// Files fills the workspace (*Maximize*) instead of splitting it with the terminal. Reset
     /// whenever Files opens.
     files_max: bool,
-    /// The page a manager is on, for the manager it names; a manager opens on Terminal.
+    /// The tab a manager is on, for the manager it names; a manager opens on its chat.
     manager_tab: Option<(BoxRef, ManagerTab)>,
     /// The tab a worker is on, for the worker it names; a worker opens on Activity.
     worker_tab: Option<(BoxRef, WorkerTab)>,
     /// *Show N earlier steps* was pressed for this worker.
     steps_open: Option<BoxRef>,
     panel: panel::Panel,
+    /// The pane beside a manager's chat.
+    pane: pane::Pane,
 }
 
 impl Shell {
@@ -76,6 +80,7 @@ impl Shell {
         self.manager_tab = None;
         self.worker_tab = None;
         self.steps_open = None;
+        self.forget_pane();
     }
 
     #[cfg(test)]

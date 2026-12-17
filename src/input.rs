@@ -90,8 +90,13 @@ pub(crate) fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.toggle_sidebar();
         return true;
     }
-    if keys::fixed_panel().matches(ev) && s.panel_available() {
+    // On a manager the panel's chord hides and shows the pane beside its chat.
+    if keys::fixed_panel().matches(ev) && (s.panel_available() || s.selected_manager().is_some()) {
         s.toggle_panel();
+        return true;
+    }
+    if keys::fixed_terminal().matches(ev) && s.selected_manager().is_some() {
+        s.toggle_manager_terminal();
         return true;
     }
     false
@@ -122,6 +127,15 @@ pub(crate) fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     match ev.key {
+        // The pane beside a manager's chat: Esc, outside its terminal, goes back to Summary.
+        rune::Key::Escape
+            if !s.chooser.is_open()
+                && !s.commands_open
+                && s.pane_shows().is_some_and(|p| p != crate::features::shell::PaneShows::Summary) =>
+        {
+            s.pane_to_summary();
+            true
+        }
         // Files beside the terminal: Esc, outside the terminal, goes back to the terminal alone.
         rune::Key::Escape if s.files.visible() && !s.chooser.is_open() && !s.commands_open => {
             s.close_files();

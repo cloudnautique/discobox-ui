@@ -16,14 +16,15 @@ const BESIDE: f32 = 760.0;
 /// `terminal` (and the panel floating over it) with the rail beside it, or under it in a narrow window, behind a draggable divider
 /// whose ratio is remembered, like Files. `width` is what the two have together.
 pub fn attach(s: &State, terminal: El, width: f32, animate_lights: bool, p: &Palette) -> El {
-    if !s.task_rail_visible() {
+    // A manager's open task is in the pane beside its chat (`manager_page.rs`).
+    if !s.task_rail_visible() || s.selected_manager().is_some() {
         return terminal;
     }
     let rail = col().key("task-rail").w_full().h_full().min_w(0.0).min_h(0.0).fill(p.surface);
     let rail = match s.active_task() {
         Some(pane) => rail
             .child(s.psycho.render("taskHeader", &super::psycho::tasks::header(s, pane), p))
-            .child(content(s, pane, p)),
+            .child(content(s, pane, animate_lights, p)),
         None => match s.selected_family() {
             Some(family) => {
                 rail.child(s.psycho.render("taskList", &super::psycho::tasks::model(s, &family, animate_lights), p))
@@ -47,8 +48,9 @@ fn title(label: &str, p: &Palette) -> El {
     text(label.to_string()).font(font::HEADLINE).color(p.text).max_lines(2)
 }
 
-fn content(s: &State, pane: &Pane, p: &Palette) -> El {
+pub(super) fn content(s: &State, pane: &Pane, animate: bool, p: &Palette) -> El {
     match pane.tab() {
+        TaskTab::Activity => super::manager_page::task_activity(s, pane, animate, p),
         TaskTab::Terminal => terminal(s, pane, p),
         TaskTab::Files => el().w_full().grow(1.0).min_h(0.0).child(super::files::task_pane(s, p)),
         TaskTab::Services => super::psycho::inspector::task_services(s, p),

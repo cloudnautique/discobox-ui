@@ -89,13 +89,13 @@ fn the_tools_button_opens_audit_and_tools() {
 /// The pages and panes that draw no terminals: what the tools open must not stay behind them.
 fn covered() -> [(&'static str, State); 4] {
     let mut overview = open_box("demo-manager");
-    overview.set_manager_tab(ManagerTab::Overview);
+    overview.pane_to_summary();
     let mut files = open_box("demo-ui");
     files.toggle_files();
     files.toggle_files_max();
     // A page over an open Files pane.
     let mut behind = open_box("demo-manager");
-    behind.set_manager_tab(ManagerTab::Files);
+    behind.show_manager_in_pane(crate::features::shell::ManagerPaneTab::Files);
     behind.set_manager_tab(ManagerTab::Reports);
     [
         ("a task on Activity", open_box("demo-worker-triage")),
@@ -143,11 +143,11 @@ fn a_hidden_audit_or_session_is_not_polled() {
     let reads = |s: &State| s.extras.audit.as_ref().expect("audit stays open").last_read;
     let first = reads(&s);
     assert!(first.is_some());
-    s.set_manager_tab(ManagerTab::Overview);
+    s.pane_to_summary();
     ticks(&mut s, 60.0);
     assert_eq!(reads(&s), first, "hidden: not read");
     assert!(s.extras.wake(&s.view(), s.terminals_showing(), false).is_none(), "and nothing wakes for it");
-    s.set_manager_tab(ManagerTab::Terminal);
+    s.show_manager_in_pane(crate::features::shell::ManagerPaneTab::Terminal);
     ticks(&mut s, 70.0);
     assert_ne!(reads(&s), first, "shown again: read");
 
@@ -159,10 +159,10 @@ fn a_hidden_audit_or_session_is_not_polled() {
     let due = |s: &State| s.extras.session.as_ref().expect("the session stays open").screen_wake();
     let first = due(&s);
     assert!(first.is_some(), "a running session is read again");
-    s.set_manager_tab(ManagerTab::Overview);
+    s.pane_to_summary();
     ticks(&mut s, 160.0);
     assert_eq!(due(&s), first, "hidden: not read");
-    s.set_manager_tab(ManagerTab::Terminal);
+    s.show_manager_in_pane(crate::features::shell::ManagerPaneTab::Terminal);
     ticks(&mut s, 170.0);
     assert_ne!(due(&s), first, "shown again: read");
 }
