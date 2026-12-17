@@ -2,7 +2,55 @@
  "agent": "codex",
  "scenario": "reading",
  "description": "Hook history from box start (including Codex's background memory agent in the same session), then a turn with one tool call.",
- "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first time in this file. 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first hook or step in this file (a screen's outputAt or an until.after can be earlier). 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "hookEvents": [
+  "SessionStart",
+  "SessionEnd",
+  "UserPromptSubmit",
+  "UserPromptExpansion",
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "PermissionRequest",
+  "PermissionDenied",
+  "Notification",
+  "Stop",
+  "StopFailure",
+  "SubagentStart",
+  "SubagentStop",
+  "PreCompact",
+  "PostCompact",
+  "MessageDisplay",
+  "TaskCreated",
+  "TaskCompleted",
+  "TeammateIdle",
+  "Setup",
+  "ConfigChange",
+  "InstructionsLoaded",
+  "Elicitation",
+  "ElicitationResult",
+  "WorktreeCreate",
+  "WorktreeRemove",
+  "CwdChanged",
+  "FileChanged"
+ ],
+ "programStates": [
+  {
+   "state": "idle"
+  },
+  {
+   "state": "working"
+  },
+  {
+   "state": "blocked"
+  },
+  {
+   "state": "done"
+  },
+  {
+   "state": "error"
+  }
+ ],
  "segments": [
   {
    "segment": "history from start",
@@ -15,37 +63,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "1999-12-31T23:17:59Z"
       },
       "timeoutSeconds": 2
@@ -82,37 +100,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:00.592576461Z"
       },
       "timeoutSeconds": 2
@@ -150,37 +138,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:00.598129336Z"
       },
       "timeoutSeconds": 2
@@ -217,37 +175,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:00.862062044Z"
       },
       "timeoutSeconds": 2
@@ -285,37 +213,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:00.868115419Z"
       },
       "timeoutSeconds": 2
@@ -354,37 +252,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:02.249909711Z"
       },
       "timeoutSeconds": 2
@@ -424,37 +292,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:03.169926837Z"
       },
       "timeoutSeconds": 2
@@ -495,37 +333,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:03.186200378Z"
       },
       "timeoutSeconds": 2
@@ -565,37 +373,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:08.551686798Z"
       },
       "timeoutSeconds": 2
@@ -635,37 +413,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:08.551923881Z"
       },
       "timeoutSeconds": 2
@@ -705,37 +453,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:08.552003256Z"
       },
       "timeoutSeconds": 2
@@ -775,37 +493,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:08.552070673Z"
       },
       "timeoutSeconds": 2
@@ -846,37 +534,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:08.563057006Z"
       },
       "timeoutSeconds": 2
@@ -917,37 +575,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:08.563292714Z"
       },
       "timeoutSeconds": 2
@@ -988,37 +616,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:08.566081839Z"
       },
       "timeoutSeconds": 2
@@ -1059,37 +657,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:08.566604798Z"
       },
       "timeoutSeconds": 2
@@ -1129,37 +697,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:12.091365758Z"
       },
       "timeoutSeconds": 2
@@ -1200,37 +738,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:12.103785466Z"
       },
       "timeoutSeconds": 2
@@ -1269,37 +777,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:14.625213092Z"
       },
       "timeoutSeconds": 2
@@ -1398,55 +876,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:02:38.409346327Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -1483,55 +915,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:02:38.558370036Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -1572,55 +958,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:02:48.001467124Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -1662,55 +1002,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:02:51.022022958Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -1788,446 +1082,5 @@
     }
    ]
   }
- ],
- "hooksPage": {
-  "note": "Reconstructed, not fetched: GET agent/harness-hooks answered 403 to this identity. Every distinct hook record the /wait calls returned, in the order the server recorded them (by the nanosecond resumeAfter each /wait returned). createdAt has whole seconds only and ids are random, so sorting by (createdAt, id) can reorder events within a second. Shaped as HarnessHookLogsResponse (order=asc).",
-  "hooks": [
-   {
-    "canonicalEvent": "SessionStart",
-    "createdAt": "2000-01-01T00:00:00Z",
-    "event": "SessionStart",
-    "id": "evt-1",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
-     "cwd": "/workspace",
-     "hook_event_name": "SessionStart",
-     "model": "gpt-6.3-astra",
-     "permission_mode": "bypassPermissions",
-     "source": "startup"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "UserPromptSubmit",
-    "createdAt": "2000-01-01T00:00:00Z",
-    "event": "UserPromptSubmit",
-    "id": "evt-2",
-    "payload": {
-     "session_id": "id-1",
-     "turn_id": "id-2",
-     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
-     "cwd": "/workspace",
-     "hook_event_name": "UserPromptSubmit",
-     "model": "gpt-6.3-astra",
-     "permission_mode": "bypassPermissions",
-     "prompt": "Reply with exactly the word: ready"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "SessionStart",
-    "createdAt": "2000-01-01T00:00:00Z",
-    "event": "SessionStart",
-    "id": "evt-3",
-    "payload": {
-     "session_id": "id-3",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "SessionStart",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "source": "startup"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "UserPromptSubmit",
-    "createdAt": "2000-01-01T00:00:00Z",
-    "event": "UserPromptSubmit",
-    "id": "evt-4",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "UserPromptSubmit",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "prompt": "## Memory Writing Agent: Phase 2 (Consolidation)\n<rest scrubbed: Codex memory-agent prompt>"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "Stop",
-    "createdAt": "2000-01-01T00:00:02Z",
-    "event": "Stop",
-    "id": "evt-5",
-    "payload": {
-     "session_id": "id-1",
-     "turn_id": "id-2",
-     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
-     "cwd": "/workspace",
-     "hook_event_name": "Stop",
-     "model": "gpt-6.3-astra",
-     "permission_mode": "bypassPermissions",
-     "stop_hook_active": false,
-     "last_assistant_message": "ready"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PreToolUse",
-    "createdAt": "2000-01-01T00:00:03Z",
-    "event": "PreToolUse",
-    "id": "evt-6",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "PreToolUse",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": "<scrubbed: Codex memory agent>",
-     "tool_use_id": "tool-1"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PostToolUse",
-    "createdAt": "2000-01-01T00:00:03Z",
-    "event": "PostToolUse",
-    "id": "evt-7",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "PostToolUse",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": "<scrubbed: Codex memory agent>",
-     "tool_response": "<scrubbed: Codex memory agent>",
-     "tool_use_id": "tool-1"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PreToolUse",
-    "createdAt": "2000-01-01T00:00:08Z",
-    "event": "PreToolUse",
-    "id": "evt-8",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "PreToolUse",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": "<scrubbed: Codex memory agent>",
-     "tool_use_id": "tool-2"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PreToolUse",
-    "createdAt": "2000-01-01T00:00:08Z",
-    "event": "PreToolUse",
-    "id": "evt-9",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "PreToolUse",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": "<scrubbed: Codex memory agent>",
-     "tool_use_id": "tool-3"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PreToolUse",
-    "createdAt": "2000-01-01T00:00:08Z",
-    "event": "PreToolUse",
-    "id": "evt-10",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "PreToolUse",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": "<scrubbed: Codex memory agent>",
-     "tool_use_id": "tool-4"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PreToolUse",
-    "createdAt": "2000-01-01T00:00:08Z",
-    "event": "PreToolUse",
-    "id": "evt-11",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "PreToolUse",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": "<scrubbed: Codex memory agent>",
-     "tool_use_id": "tool-5"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PostToolUse",
-    "createdAt": "2000-01-01T00:00:08Z",
-    "event": "PostToolUse",
-    "id": "evt-12",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "PostToolUse",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": "<scrubbed: Codex memory agent>",
-     "tool_response": "<scrubbed: Codex memory agent>",
-     "tool_use_id": "tool-5"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PostToolUse",
-    "createdAt": "2000-01-01T00:00:08Z",
-    "event": "PostToolUse",
-    "id": "evt-13",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "PostToolUse",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": "<scrubbed: Codex memory agent>",
-     "tool_response": "<scrubbed: Codex memory agent>",
-     "tool_use_id": "tool-3"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PostToolUse",
-    "createdAt": "2000-01-01T00:00:08Z",
-    "event": "PostToolUse",
-    "id": "evt-14",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "PostToolUse",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": "<scrubbed: Codex memory agent>",
-     "tool_response": "<scrubbed: Codex memory agent>",
-     "tool_use_id": "tool-2"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PostToolUse",
-    "createdAt": "2000-01-01T00:00:08Z",
-    "event": "PostToolUse",
-    "id": "evt-15",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "PostToolUse",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": "<scrubbed: Codex memory agent>",
-     "tool_response": "<scrubbed: Codex memory agent>",
-     "tool_use_id": "tool-4"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PreToolUse",
-    "createdAt": "2000-01-01T00:00:12Z",
-    "event": "PreToolUse",
-    "id": "evt-16",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "PreToolUse",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": "<scrubbed: Codex memory agent>",
-     "tool_use_id": "tool-6"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PostToolUse",
-    "createdAt": "2000-01-01T00:00:12Z",
-    "event": "PostToolUse",
-    "id": "evt-17",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "PostToolUse",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": "<scrubbed: Codex memory agent>",
-     "tool_response": "<scrubbed: Codex memory agent>",
-     "tool_use_id": "tool-6"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "Stop",
-    "createdAt": "2000-01-01T00:00:14Z",
-    "event": "Stop",
-    "id": "evt-18",
-    "payload": {
-     "session_id": "id-3",
-     "turn_id": "id-4",
-     "transcript_path": null,
-     "cwd": "/home/user/.codex/memories",
-     "hook_event_name": "Stop",
-     "model": "gpt-6.1-terra",
-     "permission_mode": "bypassPermissions",
-     "stop_hook_active": false,
-     "last_assistant_message": "<scrubbed: Codex memory agent reply>"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "UserPromptSubmit",
-    "createdAt": "2000-01-01T00:02:38Z",
-    "event": "UserPromptSubmit",
-    "id": "evt-19",
-    "payload": {
-     "session_id": "id-1",
-     "turn_id": "id-5",
-     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
-     "cwd": "/workspace",
-     "hook_event_name": "UserPromptSubmit",
-     "model": "gpt-6.3-astra",
-     "permission_mode": "bypassPermissions",
-     "prompt": "Use your shell tool to run `echo one; sleep 3; echo two`, then reply in one short sentence with what it printed."
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PreToolUse",
-    "createdAt": "2000-01-01T00:02:48Z",
-    "event": "PreToolUse",
-    "id": "evt-20",
-    "payload": {
-     "session_id": "id-1",
-     "turn_id": "id-5",
-     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
-     "cwd": "/workspace",
-     "hook_event_name": "PreToolUse",
-     "model": "gpt-6.3-astra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": {
-      "command": "echo one; sleep 3; echo two"
-     },
-     "tool_use_id": "tool-7"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PostToolUse",
-    "createdAt": "2000-01-01T00:02:51Z",
-    "event": "PostToolUse",
-    "id": "evt-21",
-    "payload": {
-     "session_id": "id-1",
-     "turn_id": "id-5",
-     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
-     "cwd": "/workspace",
-     "hook_event_name": "PostToolUse",
-     "model": "gpt-6.3-astra",
-     "permission_mode": "bypassPermissions",
-     "tool_name": "Bash",
-     "tool_input": {
-      "command": "echo one; sleep 3; echo two"
-     },
-     "tool_response": "one\ntwo\n",
-     "tool_use_id": "tool-7"
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "Stop",
-    "createdAt": "2000-01-01T00:02:58Z",
-    "event": "Stop",
-    "id": "evt-22",
-    "payload": {
-     "session_id": "id-1",
-     "turn_id": "id-5",
-     "transcript_path": "/home/user/.codex/sessions/2000/01/01/rollout-2000-01-01T00-00-00-id-1.jsonl",
-     "cwd": "/workspace",
-     "hook_event_name": "Stop",
-     "model": "gpt-6.3-astra",
-     "permission_mode": "bypassPermissions",
-     "stop_hook_active": false,
-     "last_assistant_message": "It printed `one`, then `two` three seconds later."
-    },
-    "provider": "codex-cli",
-    "terminalId": "exec-1"
-   }
-  ]
- }
+ ]
 }

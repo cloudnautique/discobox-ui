@@ -1,7 +1,7 @@
 //! A recorded conversation played back instead of a server. Each recording under
 //! `tests/fixtures/act6/<area>/` was made against a real box and scrubbed (its README says how). It
-//! holds every hook record the box made, in the order the server recorded them, and every `/wait`
-//! and `/input` call with its answer.
+//! holds every `/wait` and `/input` call with its answer, and so every hook record the box made, in
+//! the order the server recorded them.
 //!
 //! The replay answers the conversation's operations from it, so the code that reads them runs as
 //! it would live: `harness-hooks` as a page, `/wait` as the next answer after a point, `/input` as
@@ -24,6 +24,8 @@ pub struct Recording {
     hooks: Vec<Value>,
     /// Every `/wait` answer that wasn't a time-out, by its `resumeAfter`, in recorded order.
     waits: Vec<(Instant, Value)>,
+    /// Every `/wait` request body, as sent (each `"*"` written out).
+    wait_requests: Vec<Value>,
     /// Every `/input` call's status and answer, in the order they were made.
     inputs: Vec<(u16, Value)>,
 }
@@ -41,11 +43,15 @@ impl Instant {
 }
 
 impl Recording {
-    /// A recording's JSON (`{segments: [{steps}], hooksPage: {hooks}}`).
+    /// A recording's JSON (`{hookEvents, programStates, segments: [{steps}]}`). A `/wait` request's
+    /// `"*"` stands for the file's whole `hookEvents` or `programStates` list. The hook records are
+    /// the ones the `/wait` answers carried, in their true order (the box's identity couldn't read
+    /// a `harness-hooks` page, so walking `/wait` from before the box existed is how they were read).
     pub fn parse(text: &str) -> Result<Recording> {
-        let file: Value = serde_json::from_str(text).map_err(|e| ClientError::new(format!("recording: {e}")))?;
-        let hooks = file["hooksPage"]["hooks"].as_array().cloned().unwrap_or_default();
+        let fail = |e: String| ClientError::new(format!("recording: {e}"));
+        let file: Value = serde_json::from_str(text).map_err(|e| fail(e.to_string()))?;
         let mut waits = Vec::new();
+        let mut wait_requests = Vec::new();
         let mut inputs = Vec::new();
         let steps = file["segments"].as_array().into_iter().flatten().flat_map(|s| s["steps"].as_array()).flatten();
         for step in steps.filter(|s| s["kind"] == "http") {
@@ -53,15 +59,31 @@ impl Recording {
             let status = step["status"].as_u64().unwrap_or(0) as u16;
             if path.ends_with("/input") {
                 inputs.push((status, step["response"].clone()));
-            } else if path.ends_with("/wait") && status == 200 && step["response"]["reason"] != "timeout" {
-                let Some(at) = step["response"]["resumeAfter"].as_str().and_then(Instant::parse) else { continue };
-                if !waits.iter().any(|(seen, _)| *seen == at) {
-                    waits.push((at, step["response"].clone()));
+            } else if path.ends_with("/wait") {
+                let mut request = step["request"].clone();
+                for list in ["hookEvents", "programStates"] {
+                    if request["until"][list] == "*" {
+                        let whole = file[list].as_array().ok_or_else(|| fail(format!("no {list} for \"*\"")))?;
+                        request["until"][list] = Value::Array(whole.clone());
+                    }
+                }
+                wait_requests.push(request);
+                if status == 200 && step["response"]["reason"] != "timeout" {
+                    let Some(at) = step["response"]["resumeAfter"].as_str().and_then(Instant::parse) else { continue };
+                    if !waits.iter().any(|(seen, _)| *seen == at) {
+                        waits.push((at, step["response"].clone()));
+                    }
                 }
             }
         }
         waits.sort_by_key(|(at, _)| *at);
-        Ok(Recording { hooks, waits, inputs })
+        let hooks = waits.iter().filter(|(_, a)| a["reason"] == "hook").map(|(_, a)| a["hook"].clone()).collect();
+        Ok(Recording { hooks, waits, wait_requests, inputs })
+    }
+
+    /// Every `/wait` request body in the recording, in the order it was sent.
+    pub fn wait_requests(&self) -> &[Value] {
+        &self.wait_requests
     }
 
     /// The hook records in recorded order.

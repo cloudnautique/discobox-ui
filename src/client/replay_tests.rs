@@ -22,14 +22,16 @@ fn ids(hooks: &[Value]) -> Vec<&str> {
     hooks.iter().map(|h| h["id"].as_str().unwrap()).collect()
 }
 
+/// The widest `until` the recording sent: every hook event the harness knows.
 fn every_event(r: &Recording) -> Value {
-    let mut names: Vec<&Value> = r.hooks().iter().map(|h| &h["canonicalEvent"]).collect();
-    names.extend(r.hooks().iter().map(|h| &h["event"]));
-    json!(names)
+    let widest = r.wait_requests().iter().map(|w| &w["until"]["hookEvents"]).max_by_key(|e| e.as_array().map(Vec::len));
+    widest.cloned().expect("a recorded /wait")
 }
 
-/// Walking `/wait` from before the box existed gives back every record, in the server's order,
-/// as the recording was made; sorting by (`createdAt`, `id`) would not.
+/// Walking `/wait` with the recording's own `hookEvents` from before the box existed gives back
+/// every record, in the server's order, as the recording was made; sorting by (`createdAt`, `id`)
+/// would not. (When the files also stored a `harness-hooks`-shaped copy of the records, this walk
+/// returned it exactly, record for record, so the copy was dropped and the records are derived.)
 #[test]
 fn waits_replay_every_record_in_true_order() {
     let mut reordered = 0;

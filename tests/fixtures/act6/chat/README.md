@@ -30,19 +30,25 @@ and written up by hand with the same requests and answers: `claude/sending.json`
 
 ```jsonc
 {
-  "agent": "claude" | "codex", "scenario": "...", "description": "...",
+  "agent": "claude" | "codex", "scenario": "...", "description": "...", "time": "...",
+  "hookEvents": [ "SessionStart", ... ],          // every hook event the driver named, once per file
+  "programStates": [ { "state": "idle" }, ... ],  // the program states it named, once per file
   "segments": [ { "segment": "label", "steps": [
       { "t": 0.13, "dt": 0.07, "kind": "http", "method": "POST", "path": "/agent/execs/primary/wait",
-        "request": { ... }, "status": 200, "response": { "reason": "hook", "hook": { HarnessHookLog }, "resumeAfter": "..." } },
-      { "t": 0.2, "kind": "note", "note": "what happened outside HTTP" } ] } ],
-  "hooksPage": { "hooks": [ HarnessHookLog, ... ] }   // every distinct record seen, in true recorded order: serve as a harness-hooks page (order=asc)
+        "request": { "until": { "after": "...", "hookEvents": "*", "programStates": "*" }, "timeoutSeconds": 15 },
+        "status": 200, "response": { "reason": "hook", "hook": { HarnessHookLog }, "resumeAfter": "..." } },
+      { "t": 0.2, "kind": "note", "note": "what happened outside HTTP" } ] } ]
 }
 ```
 
-`hooksPage` keeps the order the server recorded (from each `/wait`'s nanosecond `resumeAfter`).
-`createdAt` has whole seconds only and hook ids are random, so a reader sorting by (`createdAt`, `id`) will
-reorder events within a second. The tests should expect that. Paths are relative to
-`/projects/default/sandboxes/{box}`. `t` is seconds from the segment's start; `dt` is the
+In a request, `"*"` stands for the file's whole `hookEvents` or `programStates` list, which is what was sent.
+Short lists (one event) are written out.
+
+There is no stored `harness-hooks` page. The hook records are the ones the `/wait` answers carried, in the
+order the server recorded them (from each `/wait`'s nanosecond `resumeAfter`). The replay (`src/client/replay.rs`)
+derives them, and serves them as a page. `createdAt` has whole seconds only and hook ids are random, so a reader
+sorting by (`createdAt`, `id`) will reorder events within a second. The tests should expect that. Paths are
+relative to `/projects/default/sandboxes/{box}`. `t` is seconds from the segment's start; `dt` is the
 call's duration.
 
 ## Scrubbing

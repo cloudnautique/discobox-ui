@@ -2,7 +2,55 @@
  "agent": "claude",
  "scenario": "watch",
  "description": "agent/watch, harness-hooks and exec-events refused (403) to a box's own --discobox-api identity; send-to-hook latency measured with /wait instead.",
- "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first time in this file. 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first hook or step in this file (a screen's outputAt or an until.after can be earlier). 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "hookEvents": [
+  "SessionStart",
+  "SessionEnd",
+  "UserPromptSubmit",
+  "UserPromptExpansion",
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "PermissionRequest",
+  "PermissionDenied",
+  "Notification",
+  "Stop",
+  "StopFailure",
+  "SubagentStart",
+  "SubagentStop",
+  "PreCompact",
+  "PostCompact",
+  "MessageDisplay",
+  "TaskCreated",
+  "TaskCompleted",
+  "TeammateIdle",
+  "Setup",
+  "ConfigChange",
+  "InstructionsLoaded",
+  "Elicitation",
+  "ElicitationResult",
+  "WorktreeCreate",
+  "WorktreeRemove",
+  "CwdChanged",
+  "FileChanged"
+ ],
+ "programStates": [
+  {
+   "state": "idle"
+  },
+  {
+   "state": "working"
+  },
+  {
+   "state": "blocked"
+  },
+  {
+   "state": "done"
+  },
+  {
+   "state": "error"
+  }
+ ],
  "segments": [
   {
    "segment": "refusals and latency",
@@ -86,55 +134,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:00.248645849Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -171,55 +173,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:00.267342141Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -260,56 +216,5 @@
     }
    ]
   }
- ],
- "hooksPage": {
-  "note": "Reconstructed, not fetched: GET agent/harness-hooks answered 403 to this identity. Every distinct hook record the /wait calls returned, in the order the server recorded them (by the nanosecond resumeAfter each /wait returned). createdAt has whole seconds only and ids are random, so sorting by (createdAt, id) can reorder events within a second. Shaped as HarnessHookLogsResponse (order=asc).",
-  "hooks": [
-   {
-    "canonicalEvent": "UserPromptSubmit",
-    "createdAt": "2000-01-01T00:00:00Z",
-    "event": "UserPromptSubmit",
-    "id": "evt-1",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-2",
-     "permission_mode": "auto",
-     "hook_event_name": "UserPromptSubmit",
-     "prompt": "Reply with exactly: latency check."
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "Stop",
-    "createdAt": "2000-01-01T00:00:01Z",
-    "event": "Stop",
-    "id": "evt-2",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-2",
-     "permission_mode": "auto",
-     "effort": {
-      "level": "medium"
-     },
-     "model": "claude-sonnet-5-5",
-     "context_window": {
-      "context_window_size": 1000000
-     },
-     "hook_event_name": "Stop",
-     "stop_hook_active": false,
-     "last_assistant_message": "latency check.",
-     "background_tasks": [],
-     "session_crons": []
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   }
-  ]
- }
+ ]
 }

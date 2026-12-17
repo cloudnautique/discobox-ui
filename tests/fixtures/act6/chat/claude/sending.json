@@ -2,7 +2,55 @@
  "agent": "claude",
  "scenario": "sending",
  "description": "Send to an idle agent (two-line message), send while working (queued, read mid-turn), and send to a stopped box (409, which starts it).",
- "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first time in this file. 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "time": "All timestamps are rebased: 2000-01-01T00:00:00Z is the first hook or step in this file (a screen's outputAt or an until.after can be earlier). 't' and 'dt' are seconds from the segment's start and the call's duration.",
+ "hookEvents": [
+  "SessionStart",
+  "SessionEnd",
+  "UserPromptSubmit",
+  "UserPromptExpansion",
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "PermissionRequest",
+  "PermissionDenied",
+  "Notification",
+  "Stop",
+  "StopFailure",
+  "SubagentStart",
+  "SubagentStop",
+  "PreCompact",
+  "PostCompact",
+  "MessageDisplay",
+  "TaskCreated",
+  "TaskCompleted",
+  "TeammateIdle",
+  "Setup",
+  "ConfigChange",
+  "InstructionsLoaded",
+  "Elicitation",
+  "ElicitationResult",
+  "WorktreeCreate",
+  "WorktreeRemove",
+  "CwdChanged",
+  "FileChanged"
+ ],
+ "programStates": [
+  {
+   "state": "idle"
+  },
+  {
+   "state": "working"
+  },
+  {
+   "state": "blocked"
+  },
+  {
+   "state": "done"
+  },
+  {
+   "state": "error"
+  }
+ ],
  "segments": [
   {
    "segment": "idle",
@@ -135,55 +183,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:00.905576052Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -220,55 +222,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:00.924325177Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -559,55 +515,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:06.065814138Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -644,55 +554,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:06.083568555Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -741,55 +605,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:07.578206305Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -826,55 +644,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:12.334536391Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -935,55 +707,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:13.60114635Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -1023,55 +749,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:15.792340934Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -1126,55 +806,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:15.792521476Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -1198,55 +832,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:15.799443101Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -1270,55 +858,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:32.617933859Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -1355,55 +897,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:32.634872817Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -1443,55 +939,9 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:00:33.667637943Z",
-       "programStates": [
-        {
-         "state": "idle"
-        },
-        {
-         "state": "working"
-        },
-        {
-         "state": "blocked"
-        },
-        {
-         "state": "done"
-        },
-        {
-         "state": "error"
-        }
-       ]
+       "programStates": "*"
       },
       "timeoutSeconds": 20
      },
@@ -1614,7 +1064,7 @@
     {
      "t": 47,
      "kind": "note",
-     "note": "restart emitted SessionStart source=resume with the same session_id: see hooksPage"
+     "note": "restart emitted SessionStart source=resume with the same session_id: see the waits after it"
     }
    ]
   },
@@ -1629,37 +1079,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:05:47Z"
       },
       "timeoutSeconds": 2
@@ -1748,37 +1168,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:06:07.616621685Z"
       },
       "timeoutSeconds": 2
@@ -1819,37 +1209,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:06:08.919570811Z"
       },
       "timeoutSeconds": 2
@@ -1897,37 +1257,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:06:08.919742353Z"
       },
       "timeoutSeconds": 2
@@ -1965,37 +1295,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:07:08.92865659Z"
       },
       "timeoutSeconds": 2
@@ -2035,37 +1335,7 @@
      "path": "/agent/execs/primary/wait",
      "request": {
       "until": {
-       "hookEvents": [
-        "SessionStart",
-        "SessionEnd",
-        "UserPromptSubmit",
-        "UserPromptExpansion",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "PermissionRequest",
-        "PermissionDenied",
-        "Notification",
-        "Stop",
-        "StopFailure",
-        "SubagentStart",
-        "SubagentStop",
-        "PreCompact",
-        "PostCompact",
-        "MessageDisplay",
-        "TaskCreated",
-        "TaskCompleted",
-        "TeammateIdle",
-        "Setup",
-        "ConfigChange",
-        "InstructionsLoaded",
-        "Elicitation",
-        "ElicitationResult",
-        "WorktreeCreate",
-        "WorktreeRemove",
-        "CwdChanged",
-        "FileChanged"
-       ],
+       "hookEvents": "*",
        "after": "2000-01-01T00:08:23.100071625Z"
       },
       "timeoutSeconds": 2
@@ -2079,444 +1349,5 @@
     }
    ]
   }
- ],
- "hooksPage": {
-  "note": "Reconstructed, not fetched: GET agent/harness-hooks answered 403 to this identity. Every distinct hook record the /wait calls returned, in the order the server recorded them (by the nanosecond resumeAfter each /wait returned). createdAt has whole seconds only and ids are random, so sorting by (createdAt, id) can reorder events within a second. Shaped as HarnessHookLogsResponse (order=asc).",
-  "hooks": [
-   {
-    "canonicalEvent": "UserPromptSubmit",
-    "createdAt": "2000-01-01T00:00:00Z",
-    "event": "UserPromptSubmit",
-    "id": "evt-1",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-2",
-     "permission_mode": "auto",
-     "hook_event_name": "UserPromptSubmit",
-     "prompt": "Reply with exactly: pong. Then stop.\nSecond line of the same message."
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "Stop",
-    "createdAt": "2000-01-01T00:00:01Z",
-    "event": "Stop",
-    "id": "evt-2",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-2",
-     "permission_mode": "auto",
-     "effort": {
-      "level": "medium"
-     },
-     "model": "claude-sonnet-5-5",
-     "context_window": {
-      "context_window_size": 1000000
-     },
-     "hook_event_name": "Stop",
-     "stop_hook_active": false,
-     "last_assistant_message": "pong",
-     "background_tasks": [],
-     "session_crons": []
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "UserPromptSubmit",
-    "createdAt": "2000-01-01T00:00:06Z",
-    "event": "UserPromptSubmit",
-    "id": "evt-3",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-3",
-     "permission_mode": "auto",
-     "hook_event_name": "UserPromptSubmit",
-     "prompt": "Use your shell tool to run `sleep 25 && echo slept`, then reply with exactly: first done."
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PreToolUse",
-    "createdAt": "2000-01-01T00:00:07Z",
-    "event": "PreToolUse",
-    "id": "evt-4",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-3",
-     "permission_mode": "auto",
-     "effort": {
-      "level": "medium"
-     },
-     "model": "claude-sonnet-5-5",
-     "context_window": {
-      "context_window_size": 1000000
-     },
-     "hook_event_name": "PreToolUse",
-     "tool_name": "Bash",
-     "tool_input": {
-      "command": "sleep 25 && echo slept",
-      "description": "Sleep 25 seconds then print"
-     },
-     "tool_use_id": "tool-1"
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "UserPromptSubmit",
-    "createdAt": "2000-01-01T00:00:12Z",
-    "event": "UserPromptSubmit",
-    "id": "evt-5",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-3",
-     "permission_mode": "auto",
-     "hook_event_name": "UserPromptSubmit",
-     "prompt": "Second message sent while you work: when you can, reply with exactly: second seen."
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PostToolUse",
-    "createdAt": "2000-01-01T00:00:13Z",
-    "event": "PostToolUse",
-    "id": "evt-6",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-3",
-     "permission_mode": "auto",
-     "effort": {
-      "level": "medium"
-     },
-     "model": "claude-sonnet-5-5",
-     "context_window": {
-      "context_window_size": 1000000
-     },
-     "hook_event_name": "PostToolUse",
-     "tool_name": "Bash",
-     "tool_input": {
-      "command": "sleep 25 && echo slept",
-      "description": "Sleep 25 seconds then print"
-     },
-     "tool_response": {
-      "stdout": "",
-      "stderr": "",
-      "interrupted": false,
-      "isImage": false,
-      "noOutputExpected": false,
-      "backgroundTaskId": "task-1",
-      "backgroundOutputPath": "/var/lib/claude-code/claude-1000/-workspace/id-1/tasks/task-1.output",
-      "backgroundedToDeliverMessage": true,
-      "backgroundedForAgentReport": true
-     },
-     "tool_use_id": "tool-1",
-     "duration_ms": 6012
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "MessageDisplay",
-    "createdAt": "2000-01-01T00:00:15Z",
-    "event": "MessageDisplay",
-    "id": "evt-7",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-3",
-     "hook_event_name": "MessageDisplay",
-     "turn_id": "id-4",
-     "message_id": "id-5",
-     "index": 0,
-     "final": true,
-     "delta": "second seen"
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "Stop",
-    "createdAt": "2000-01-01T00:00:15Z",
-    "event": "Stop",
-    "id": "evt-8",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-3",
-     "permission_mode": "auto",
-     "effort": {
-      "level": "medium"
-     },
-     "model": "claude-sonnet-5-5",
-     "context_window": {
-      "context_window_size": 1000000
-     },
-     "hook_event_name": "Stop",
-     "stop_hook_active": false,
-     "last_assistant_message": "second seen",
-     "background_tasks": [
-      {
-       "id": "task-1",
-       "type": "shell",
-       "status": "running",
-       "description": "Sleep 25 seconds then print",
-       "command": "sleep 25 && echo slept"
-      }
-     ],
-     "session_crons": []
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "UserPromptSubmit",
-    "createdAt": "2000-01-01T00:00:32Z",
-    "event": "UserPromptSubmit",
-    "id": "evt-9",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-6",
-     "permission_mode": "auto",
-     "hook_event_name": "UserPromptSubmit",
-     "prompt": "<task-notification>\n<task-id>task-1</task-id>\n<tool-use-id>tool-1</tool-use-id>\n<output-file>/var/lib/claude-code/claude-1000/-workspace/id-1/tasks/task-1.output</output-file>\n<status>completed</status>\n<summary>Background command \"Sleep 25 seconds then print\" completed (exit code 0)</summary>\n</task-notification>"
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "MessageDisplay",
-    "createdAt": "2000-01-01T00:00:33Z",
-    "event": "MessageDisplay",
-    "id": "evt-10",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-6",
-     "hook_event_name": "MessageDisplay",
-     "turn_id": "id-7",
-     "message_id": "id-8",
-     "index": 0,
-     "final": true,
-     "delta": "first done"
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "Stop",
-    "createdAt": "2000-01-01T00:00:33Z",
-    "event": "Stop",
-    "id": "evt-11",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-6",
-     "permission_mode": "auto",
-     "effort": {
-      "level": "medium"
-     },
-     "model": "claude-sonnet-5-5",
-     "context_window": {
-      "context_window_size": 1000000
-     },
-     "hook_event_name": "Stop",
-     "stop_hook_active": false,
-     "last_assistant_message": "first done",
-     "background_tasks": [],
-     "session_crons": []
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "PostToolUse",
-    "createdAt": "2000-01-01T00:06:07Z",
-    "event": "PostToolUse",
-    "id": "evt-12",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-9",
-     "permission_mode": "auto",
-     "effort": {
-      "level": "medium"
-     },
-     "model": "claude-sonnet-5-5",
-     "context_window": {
-      "context_window_size": 1000000
-     },
-     "hook_event_name": "PostToolUse",
-     "tool_name": "AskUserQuestion",
-     "tool_input": {
-      "questions": [
-       {
-        "question": "Which colour do you prefer, red or blue?",
-        "header": "Colour",
-        "multiSelect": false,
-        "options": [
-         {
-          "label": "Red",
-          "description": "Choose red"
-         },
-         {
-          "label": "Blue",
-          "description": "Choose blue"
-         }
-        ]
-       }
-      ]
-     },
-     "tool_response": {
-      "questions": [
-       {
-        "question": "Which colour do you prefer, red or blue?",
-        "header": "Colour",
-        "options": [
-         {
-          "label": "Red",
-          "description": "Choose red"
-         },
-         {
-          "label": "Blue",
-          "description": "Choose blue"
-         }
-        ],
-        "multiSelect": false
-       }
-      ],
-      "answers": {
-       "Which colour do you prefer, red or blue?": "Red"
-      },
-      "annotations": {}
-     },
-     "tool_use_id": "tool-2",
-     "duration_ms": 0
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "MessageDisplay",
-    "createdAt": "2000-01-01T00:06:08Z",
-    "event": "MessageDisplay",
-    "id": "evt-13",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-9",
-     "hook_event_name": "MessageDisplay",
-     "turn_id": "id-10",
-     "message_id": "id-11",
-     "index": 0,
-     "final": true,
-     "delta": "You picked red."
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "Stop",
-    "createdAt": "2000-01-01T00:06:08Z",
-    "event": "Stop",
-    "id": "evt-14",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-9",
-     "permission_mode": "auto",
-     "effort": {
-      "level": "medium"
-     },
-     "model": "claude-sonnet-5-5",
-     "context_window": {
-      "context_window_size": 1000000
-     },
-     "hook_event_name": "Stop",
-     "stop_hook_active": false,
-     "last_assistant_message": "You picked red.",
-     "background_tasks": [],
-     "session_crons": []
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "Notification",
-    "createdAt": "2000-01-01T00:07:08Z",
-    "event": "Notification",
-    "id": "evt-15",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "prompt_id": "id-9",
-     "hook_event_name": "Notification",
-     "message": "Claude is waiting for your input",
-     "notification_type": "idle_prompt"
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   },
-   {
-    "canonicalEvent": "SessionStart",
-    "createdAt": "2000-01-01T00:08:23Z",
-    "event": "SessionStart",
-    "id": "evt-16",
-    "payload": {
-     "session_id": "id-1",
-     "transcript_path": "/home/user/.claude/projects/-workspace/id-1.jsonl",
-     "cwd": "/workspace",
-     "scratchpad_dir": "/var/lib/claude-code/claude-1000/-workspace/id-1/scratchpad",
-     "hook_event_name": "SessionStart",
-     "source": "resume",
-     "seconds_since_last_response": 134,
-     "context_tokens": 49188,
-     "prompt_cache_likely_expired": false,
-     "estimated_cache_write_usd": 0.1968
-    },
-    "provider": "claude-code",
-    "terminalId": "exec-1"
-   }
-  ]
- }
+ ]
 }
