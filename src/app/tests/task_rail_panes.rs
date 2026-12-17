@@ -142,6 +142,8 @@ fn task_services_say_finding_ports_until_the_workers_services_arrive() {
     assert!(rt.find("reconnect-ports").is_none());
 
     rt.state.jobs.set_inline(true);
+    // The read started above is still on its own thread: wait for its answer, not for ticks.
+    tick_until(&mut rt.state, "the services read", |s| !s.services_in(Slot::Task).reading());
     settle_terminal(&mut rt.state);
     rt.invalidate();
     rt.frame(4.0);

@@ -74,5 +74,17 @@ pub(super) fn settle_terminal(s: &mut State) {
         s.tick(1.0);
     }
 }
+
+/// Ticks until `done` holds, for a background job still on its thread when the test switched
+/// back to inline jobs: `settle_terminal`'s fixed ticks never wait for one, so a slow runner
+/// could leave it unanswered. Fails after 30 seconds rather than hanging.
+pub(super) fn tick_until(s: &mut State, what: &str, done: impl Fn(&State) -> bool) {
+    let start = std::time::Instant::now();
+    while !done(s) {
+        assert!(start.elapsed() < std::time::Duration::from_secs(30), "timed out waiting for {what}");
+        s.tick(1.0);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
 mod project_change;
 mod stale_reads;

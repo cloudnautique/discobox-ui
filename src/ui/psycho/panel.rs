@@ -8,6 +8,7 @@ use super::usage::Number;
 use crate::app::BoxRef;
 use crate::app::{Host, State};
 use crate::features::shell::PanelTab;
+use crate::features::usage::card;
 use crate::model::Sandbox;
 use rune::Tx;
 use serde::{Deserialize, Serialize};
@@ -126,12 +127,19 @@ pub fn usage(s: &State, h: &Host, b: &Sandbox) -> UsageLine {
             title: crate::ui::usage::short_title(&w.title).to_owned(),
             used: Number(f64::from((w.used / 100.0).clamp(0.0, 1.0) as f32)),
             text: format!("{:.0}% · {}", w.used, crate::ui::usage::reset_labels(w.reset, now).0),
-            hot: w.used >= 75.0,
+            hot: card::is_close(&w.title, w.used),
         })
         .collect();
-    let session = reading.windows[0].used;
+    let session = &reading.windows[0];
     let (pill, short) = pill_texts(&short, &reading.windows);
-    UsageLine { pill, short, hot: session >= 75.0, title: format!("{name} usage"), empty: None, rows }
+    UsageLine {
+        pill,
+        short,
+        hot: card::is_close(&session.title, session.used),
+        title: format!("{name} usage"),
+        empty: None,
+        rows,
+    }
 }
 
 /// The pill's long and short text. The first window names itself ("5h" or "wk"), so a

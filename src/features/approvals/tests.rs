@@ -224,3 +224,132 @@ fn a_refresh_review_key_follows_the_token_without_hashing_it() {
     review.token.replace_text("ghp_first_value");
     assert_eq!(first, review.bound(), "the same token, the same key");
 }
+
+mod preselect {
+    use super::super::item::{Item, Key};
+    use super::super::review::Review;
+    use serde_json::{Value, json};
+
+    fn review(routes: &[&str], secrets: Vec<Value>) -> Review {
+        let key = Key { host: "demo".into(), kind: "credential".into(), id: "r1".into() };
+        let data = json!({"id": "r1", "use": {"routes": routes}, "wellKnownId": "github"});
+        let mut review = Review::new(1, 1, Item { key, data });
+        review.context = json!({"secrets": secrets});
+        review
+    }
+
+    fn secret(id: &str, repos: &[&str]) -> Value {
+        let routes: Vec<Value> = repos
+            .iter()
+            .flat_map(|r| {
+                [
+                    json!({"hosts": ["github.com"], "paths": [format!("/{r}.git/**"), format!("/{r}/**")]}),
+                    json!({"hosts": ["api.github.com"], "paths": [format!("/repos/{r}/**")]}),
+                ]
+            })
+            .collect();
+        json!({"id": id, "wellKnownId": "github", "routes": routes})
+    }
+
+    const ROUTES: [&str; 2] = ["github.com/acme/web.git/**,/acme/web/**", "GET api.github.com/repos/acme/web/**"];
+
+    fn picked(review: &Review) -> Option<&str> {
+        review.matching_secret().and_then(|s| s["id"].as_str())
+    }
+
+    #[test]
+    fn no_credential_covering_the_request_preselects_nothing() {
+        assert_eq!(picked(&review(&ROUTES, vec![])), None);
+    }
+
+    #[test]
+    fn exactly_one_covering_credential_is_preselected() {
+        let r = review(&ROUTES, vec![secret("other", &["acme/docs"]), secret("mine", &["acme/web", "acme/docs"])]);
+        assert_eq!(picked(&r), Some("mine"));
+    }
+
+    #[test]
+    fn two_covering_credentials_preselect_nothing() {
+        assert_eq!(picked(&review(&ROUTES, vec![secret("a", &["acme/web"]), secret("b", &["acme/web"])])), None);
+    }
+
+    #[test]
+    fn the_same_owner_but_another_repository_is_not_covered() {
+        assert_eq!(picked(&review(&ROUTES, vec![secret("a", &["acme/docs"])])), None);
+    }
+
+    #[test]
+    fn a_credential_covering_only_some_of_the_routes_is_not_preselected() {
+        let only_api = json!({"id": "a", "wellKnownId": "github",
+            "routes": [{"hosts": ["api.github.com"], "paths": ["/repos/acme/web/**"]}]});
+        assert_eq!(picked(&review(&ROUTES, vec![only_api])), None);
+        let read_only = json!({"id": "b", "wellKnownId": "github", "routes": [
+            {"hosts": ["github.com"], "paths": ["/acme/web.git/**", "/acme/web/**"]},
+            {"hosts": ["api.github.com"], "methods": ["POST"], "paths": ["/repos/acme/web/**"]}]});
+        assert_eq!(picked(&review(&ROUTES, vec![read_only])), None, "wrong method");
+    }
+
+    #[test]
+    fn a_different_kind_of_credential_covering_the_routes_is_not_preselected() {
+        let mut other = secret("a", &["acme/web"]);
+        other["wellKnownId"] = json!("stripe");
+        let mut unnamed = secret("b", &["acme/web"]);
+        unnamed["wellKnownId"] = Value::Null;
+        assert_eq!(picked(&review(&ROUTES, vec![other, unnamed])), None);
+    }
+
+    #[test]
+    fn graphql_operations_and_fields_are_compared() {
+        let held = |graphql: Value| {
+            json!({"id": "g", "wellKnownId": "github",
+                "routes": [{"hosts": ["api.github.com"], "paths": ["/graphql"], "graphql": graphql}]})
+        };
+        let ask = |route: &str, graphql: Value| picked(&review(&[route], vec![held(graphql)])).is_some();
+        let query = json!({"operations": ["query"]});
+        assert!(ask("api.github.com/graphql graphql=query", query.clone()));
+        assert!(!ask("api.github.com/graphql graphql=mutation:markPullRequestReadyForReview", query.clone()));
+        assert!(!ask("api.github.com/graphql graphql=*", query));
+        let field = json!({"operations": ["mutation"], "fields": ["markPullRequestReadyForReview"]});
+        assert!(ask("api.github.com/graphql graphql=mutation:markPullRequestReadyForReview", field.clone()));
+        assert!(!ask("api.github.com/graphql graphql=mutation:mergePullRequest", field.clone()));
+        assert!(!ask("api.github.com/graphql graphql=mutation", field), "any field is wider than one");
+        assert!(ask(
+            "api.github.com/graphql graphql=mutation:merge",
+            json!({"operations": ["mutation"], "fields": ["merge*"]})
+        ));
+        assert!(!ask("api.github.com/graphql", json!({"operations": ["query"]})), "a plain route is wider");
+        assert!(!ask("api.github.com/graphql mcp=x", json!({})), "what cannot be compared is not covered");
+    }
+
+    #[test]
+    fn a_carve_out_that_matches_a_wanted_route_means_it_is_not_covered() {
+        let with = |blocked: Value| {
+            let mut s = secret("a", &["acme/web"]);
+            s["routes"].as_array_mut().unwrap().push(blocked);
+            s
+        };
+        let blocked = |methods: Value, path: &str| json!({"hosts": ["api.github.com"], "methods": methods, "paths": [path], "blocked": true});
+        let covered = |s: Value| picked(&review(&ROUTES, vec![s])).is_some();
+        assert!(covered(secret("a", &["acme/web"])));
+        assert!(!covered(with(blocked(json!(["GET"]), "/repos/acme/web/**"))));
+        assert!(!covered(with(blocked(json!([]), "/repos/acme/web/pulls/*/merge"))), "inside the wanted path");
+        assert!(!covered(with(blocked(json!([]), "/**"))));
+        assert!(covered(with(blocked(json!(["POST"]), "/repos/acme/web/**"))), "another method");
+        assert!(covered(with(blocked(json!(["GET"]), "/repos/acme/docs/**"))), "another repository");
+        assert!(covered(with(json!({"hosts": ["api.github.com"], "paths": ["/repos/acme/web/**"], "blocked": false}))));
+        // A route that is only blocked is no coverage.
+        let only_blocked = json!({"id": "a", "wellKnownId": "github", "routes": [
+            {"hosts": ["github.com"], "paths": ["/acme/web.git/**", "/acme/web/**"]},
+            {"hosts": ["api.github.com"], "paths": ["/repos/acme/web/**"], "blocked": true}]});
+        assert!(!covered(only_blocked));
+    }
+
+    #[test]
+    fn paths_compare_ignoring_case() {
+        let r = review(&ROUTES, vec![secret("a", &["Acme/Web"])]);
+        assert_eq!(picked(&r), Some("a"));
+        let r = review(&["GET api.github.com/repos/Acme/WEB/**"], vec![secret("a", &["acme/web"])]);
+        assert_eq!(picked(&r), Some("a"));
+        assert_eq!(picked(&review(&ROUTES, vec![secret("a", &["acme/webs"])])), None);
+    }
+}
