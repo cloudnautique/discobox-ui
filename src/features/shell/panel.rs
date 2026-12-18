@@ -15,8 +15,6 @@ pub enum PanelTab {
     /// The box's facts and tags (what the separate Details view used to show).
     Details,
     Services,
-    Workers,
-    Activity,
 }
 
 /// The panel's session state: tucked by default and not persisted. Docked and its corner are
@@ -89,9 +87,10 @@ impl Shell {
         self.panel.open = false;
     }
 
-    /// A workspace the panel can sit on: any open box.
+    /// A workspace the panel can sit on: any open box but a manager, which has the pane beside its
+    /// chat instead (`pane.rs`).
     pub fn panel_available(&self, v: &View) -> bool {
-        v.selected_box().is_some()
+        v.selected_box().is_some() && Self::selected_manager(v).is_none()
     }
 
     /// The panel is on screen, floating over the terminal or docked beside it.
@@ -109,7 +108,7 @@ impl Shell {
     fn panel_focus_terminal(&self, cx: &mut Cx) {
         let on_terminal = {
             let v = cx.view();
-            !v.files_visible && !self.manager_tab(&v).is_page() && !self.worker_page(&v)
+            !v.files_visible && !self.worker_page(&v)
         };
         if on_terminal {
             cx.emit(Effect::FocusAgent);
@@ -178,12 +177,17 @@ impl Shell {
     pub fn rail_showing(&self, v: &View) -> bool {
         v.prefs.inspector_compact_rail
             && !v.prefs.panel_docked
+            && self.panel_available(v)
             && v.selected_box().is_some_and(|(_, b)| b.has_running_runtime())
     }
 
     /// The toggle pill and the chord: opens the panel at its last section, or tucks it. Docked,
     /// it tucks and floats again.
     pub fn toggle_panel(&mut self, cx: &mut Cx) {
+        if Self::selected_manager(&cx.view()).is_some() {
+            self.toggle_pane_hidden();
+            return;
+        }
         if !self.panel_available(&cx.view()) {
             return;
         }

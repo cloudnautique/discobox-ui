@@ -96,19 +96,19 @@ fn a_page_without_terminals_takes_no_shell_action() {
     for (known, what) in [(false, "newShell"), (true, "toggleShells")] {
         let mut s = shell();
         s.select(BoxRef::new("demo", "demo-manager"));
-        s.set_manager_tab(crate::features::shell::ManagerTab::Terminal);
+        s.show_manager_in_pane(crate::features::shell::ManagerPaneTab::Terminal);
         // Its one shell is known once its terminals are read.
         for _ in 0..if known { 4 } else { 1 } {
             s.tick(0.0);
         }
         assert_eq!(statusbar::model(&s).shells.map(|c| c.any), Some(known));
         s.jobs.set_inline(false);
-        s.set_manager_tab(crate::features::shell::ManagerTab::Overview);
+        s.pane_to_summary();
         assert!(s.can_new_shell(), "the task itself could have one");
         assert!(statusbar::model(&s).shells.is_none());
         act(&mut s, what);
         assert!(!s.shell_busy() && !shown(&s), "{what} from Overview");
-        s.set_manager_tab(crate::features::shell::ManagerTab::Terminal);
+        s.show_manager_in_pane(crate::features::shell::ManagerPaneTab::Terminal);
         act(&mut s, what);
         assert!(s.shell_busy() || shown(&s), "{what} works where the bar offers it");
     }

@@ -60,6 +60,8 @@ pub struct RailFact {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/activity.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ActivityModel {
+    /// The task it is about, for what is pressed on it.
+    pub key: super::boxes::BoxKey,
     /// The steps showing, newest first.
     pub steps: Vec<Step>,
     /// Older steps folded into *Show N earlier steps*.
@@ -179,7 +181,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
     fact("Memory", Sort::Memory.reading(b).map(|n| bytes(Some(n))));
     fact("Disk", Sort::Disk.reading(b).map(|n| bytes(Some(n))));
 
-    ActivityModel { steps, earlier, asked, facts, animate }
+    ActivityModel { key: super::boxes::BoxKey::of(h, b), steps, earlier, asked, facts, animate }
 }
 
 /// What a script may ask of a worker's Activity (`Action::Activity`).

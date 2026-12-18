@@ -14,6 +14,11 @@ export type HarnessState = "loading" | "none" | "ready";
 export type HarnessTab = "harnesses" | "usage";
 
 /**
+ * The manager's tabs in the pane, in order.
+ */
+export type ManagerPaneTab = "terminal" | "files" | "services" | "details";
+
+/**
  * A manager's row in the sidebar.
  */
 export type ManagerRow = { item: BoxItem, 
@@ -24,10 +29,10 @@ export type ManagerRow = { item: BoxItem,
 said?: SaidLine, };
 
 /**
- * A manager's tabs (§2), in the header's order. Terminal and Files are its box's panes; the rest
- * are pages.
+ * A manager's tabs (Act 6, §2): its chat, and its reports. Its terminal, files and services are in
+ * the pane beside them (`pane.rs`).
  */
-export type ManagerTab = "terminal" | "files" | "overview" | "reports" | "jobs" | "chat";
+export type ManagerTab = "chat" | "reports";
 
 /**
  * One pending request, as a row under Needs you.

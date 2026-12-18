@@ -20,6 +20,7 @@ export const send = {
   managers: (action: M.ManagersAction) => dispatch({ type: "managers", action }),
   newBox: (action: M.NewBoxAction) => dispatch({ type: "newBox", action }),
   onboarding: (action: M.OnboardingAction) => dispatch({ type: "onboarding", action }),
+  pane: (action: M.PaneAction) => dispatch({ type: "pane", action }),
   panel: (action: M.PanelAction) => dispatch({ type: "panel", action }),
   pool: (action: M.PoolAction) => dispatch({ type: "pool", action }),
   rail: (action: M.RailAction) => dispatch({ type: "rail", action }),

@@ -49,13 +49,12 @@ pub(super) const SCENES: Scenes<State> = &[
     ("shell-refused-manager", |s| {
         refused_scene(s);
         s.select(app::BoxRef::new("demo", "demo-manager"));
-        s.set_manager_tab(crate::features::shell::ManagerTab::Overview);
         read_manager_files(s);
     }),
     ("shell-refused-files", |s| {
         refused_scene(s);
         s.select(app::BoxRef::new("demo", "demo-manager"));
-        s.set_manager_tab(crate::features::shell::ManagerTab::Files);
+        s.show_manager_in_pane(crate::features::shell::ManagerPaneTab::Files);
         s.jobs.set_inline(true);
         advance(s, 40.0, 1.0, 4);
         s.jobs.set_inline(false);

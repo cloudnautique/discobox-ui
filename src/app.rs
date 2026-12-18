@@ -30,6 +30,7 @@ mod focus_glue;
 mod new_box_glue;
 mod notifications_glue;
 mod onboard;
+mod pane_glue;
 mod pool_glue;
 mod selection_glue;
 mod services_glue;

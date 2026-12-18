@@ -96,10 +96,6 @@ stats: string,
  */
 statsFit: boolean, 
 /**
- * Workers under a manager.
- */
-workers: number, 
-/**
  * The harness's usage, in a line.
  */
 usage: UsageLine, 
@@ -113,7 +109,7 @@ open: boolean,
 shortcut: string, 
 /**
  * How much of the pill bar the header has room for: 0 all of it, 1 the usage as numbers,
- * 2 and no shortcut hint, 3 and no usage pill, 4 and no ports or workers pills, 5 and a
+ * 2 and no shortcut hint, 3 and no usage pill, 4 and no ports pill, 5 and a
  * shorter name column. The menu never leaves the window.
  */
 compact: number, };

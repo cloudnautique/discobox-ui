@@ -2,16 +2,16 @@
 // only the pill bar in the header (psycho/workspace/header.tsx); `src/ui/workspace.rs` places it.
 // Copy is verbatim from the prototype's panel.tsx.
 import { send } from "../send";
-import type { PanelModel, PanelTab, UsageLine, WorkerRow } from "../model";
+import type { PanelModel, PanelTab, UsageLine } from "../model";
 import { BoxFacts, Tags } from "../inspector/facts";
 import { Services } from "../inspector/services";
 import { Muted, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Section } from "../kit/cards";
-import { Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
+import { Dot } from "../kit/indicators";
 import { Hairline } from "../kit/rows";
 
-const TABS: [string, PanelTab][] = [["Overview", "overview"], ["Details", "details"], ["Services", "services"], ["Tasks", "workers"], ["Activity", "activity"]];
+const TABS: [string, PanelTab][] = [["Overview", "overview"], ["Details", "details"], ["Services", "services"]];
 
 function Needs({ m }: { m: PanelModel }) {
   if (m.needs.length === 0) return <Muted>{m.needsUnreadable ? "Couldn’t read requests." : m.needsUnread ? "Checking for requests…" : "Nothing needs you."}</Muted>;
@@ -24,59 +24,6 @@ function Needs({ m }: { m: PanelModel }) {
             <Button key={`panel-review-${n.host}-${n.kind}-${n.id}`} variant="primary" onPress={() => send.shell({ op: "review", host: n.host, kind: n.kind, id: n.id })} title="Review" />
           </row>
         </col>
-      ))}
-    </col>
-  );
-}
-
-function Workers({ m, all }: { m: PanelModel; all?: boolean }) {
-  if (m.workers.length === 0) return <Muted>Tasks it starts show up here.</Muted>;
-  const rows: WorkerRow[] = all === true ? m.workers : m.workers.slice(0, 3);
-  return (
-    <col w="full" gap={5}>
-      {rows.map((w) => {
-        const b = w.item;
-        const state = boxAttention(b) ? "attention" : b.working ? "working" : boxRunning(b) ? "done" : "idle";
-        return (
-          <row key={`panel-worker-${b.key.box}`} w="full" gap={8} align="center">
-            <Light state={state} animate={m.animate} />
-            <col grow={1} minW={0} gap={0}>
-              <text size={12} color="text" noWrap truncate>{b.title}</text>
-              {all === true && <text {...T.caption} noWrap truncate>{w.sub}</text>}
-            </col>
-            {all !== true && <text {...T.caption} noWrap>{w.needs > 0 ? "needs you" : b.lifecycleTitle}</text>}
-            <Link k={`panel-open-${b.key.box}`} onPress={() => send.managers({ op: "openWorker", key: b.key })}>Open</Link>
-          </row>
-        );
-      })}
-    </col>
-  );
-}
-
-function Jobs({ m }: { m: PanelModel }) {
-  if (m.jobsError !== undefined) return <Muted>{`Can’t read what it has scheduled: ${m.jobsError}`}</Muted>;
-  if (m.jobs.length === 0) return <Muted>Nothing scheduled yet.</Muted>;
-  return (
-    <col w="full" gap={5}>
-      {m.jobs.map((j) => (
-        <row key={`panel-job-${j.path}`} w="full" gap={8} align="center">
-          <text size={12} color="text" grow={1} minW={0} noWrap truncate>{j.title}</text>
-          <text {...T.caption} color={j.due ? "accent" : "text-secondary"} noWrap>{j.when}</text>
-        </row>
-      ))}
-    </col>
-  );
-}
-
-function Activity({ m }: { m: PanelModel }) {
-  if (m.activity.length === 0) return <Muted>No activity yet.</Muted>;
-  return (
-    <col w="full" gap={5}>
-      {m.activity.map((a, i) => (
-        <row key={`panel-activity-${i}`} w="full" gap={8} align="center">
-          <text {...T.caption} w={64} noWrap>{a.when}</text>
-          <text size={12} color="text" grow={1} minW={0} noWrap truncate>{a.text}</text>
-        </row>
       ))}
     </col>
   );
@@ -137,27 +84,20 @@ function PanelContent({ m }: { m: PanelModel }) {
     );
   }
   if (m.tab === "services") return <Section variant="panel" title="Services and ports"><Services m={m.services} /></Section>;
-  if (m.manager && m.tab === "workers") {
-    return <Section variant="panel" title="Tasks" count={String(m.workers.length)}><Workers m={m} all /></Section>;
-  }
-  if (m.manager && m.tab === "activity") return <Section variant="panel" title="Activity"><Activity m={m} /></Section>;
   return (
     <col w="full" gap={13}>
       <Section variant="panel" title="Needs you"><Needs m={m} /></Section>
-      {m.manager && <Section variant="panel" title="Tasks" count={String(m.workers.length)}><Workers m={m} /></Section>}
       <Section variant="panel" title="Services and ports"><ServicesSummary m={m} /></Section>
-      {m.manager && <Section variant="panel" title="Scheduled" count={m.jobs.length > 0 ? String(m.jobs.length) : undefined}><Jobs m={m} /></Section>}
       <Section variant="panel" title={m.usage.title} action={<Link k="panel-usage" onPress={() => send.harnesses({ op: "tab", tab: "usage" })}>Usage</Link>}>
         <Usage u={m.usage} />
       </Section>
-      {m.manager && <Section variant="panel" title="Activity"><Activity m={m} /></Section>}
     </col>
   );
 }
 
 export function panel(_view: unknown, m: PanelModel) {
   const docked = m.docked;
-  const tabs = m.manager ? TABS : TABS.slice(0, 3);
+  const tabs = TABS;
   const foot = docked
     ? "Docked beside the terminal."
     : "Typing in the terminal tucks it back into the pill bar.";

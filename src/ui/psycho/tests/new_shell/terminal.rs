@@ -134,8 +134,6 @@ fn selecting_a_stopped_or_sleeping_box_sends_nothing_that_starts_or_attaches() {
             (false, false, None),
             (true, true, Some(PanelTab::Overview)),
             (true, false, Some(PanelTab::Services)),
-            (true, false, Some(PanelTab::Workers)),
-            (true, false, Some(PanelTab::Activity)),
         ] {
             let mut s = shell();
             let server = std::sync::Arc::new(Server {
@@ -164,7 +162,7 @@ fn selecting_a_stopped_or_sleeping_box_sends_nothing_that_starts_or_attaches() {
             if let Some(tab) = tab {
                 s.open_panel(tab);
             }
-            s.set_manager_tab(ManagerTab::Terminal);
+            s.show_manager_in_pane(crate::features::shell::ManagerPaneTab::Terminal);
             for t in 0..14 {
                 s.tick(100.0 + f64::from(t) * 4.0);
             }
@@ -207,15 +205,17 @@ fn the_panel_needs_a_box() {
 }
 
 #[test]
-fn docked_follows_you_to_a_worker_and_back_to_its_managers_terminal() {
-    let mut rt = runtime(open_box("demo-manager"));
+fn docked_follows_you_to_a_worker_and_past_its_manager() {
+    let mut rt = runtime(open_box("demo-ui"));
     rt.state.dock_panel(true);
-    rt.state.set_manager_tab(ManagerTab::Overview);
     rt.state.select(BoxRef::new("demo", "demo-worker-triage"));
     assert!(rt.state.panel_showing(), "docking is window-wide");
+    // A manager has the pane instead: the panel stays docked for the next task.
     rt.state.select(BoxRef::new("demo", "demo-manager"));
-    assert!(rt.state.prefs.panel_docked && rt.state.panel_showing());
-    assert_eq!(rt.state.manager_tab(), ManagerTab::Chat, "a docked manager opens on its chat (Act 6)");
+    assert!(rt.state.prefs.panel_docked && !rt.state.panel_showing());
+    assert_eq!(rt.state.manager_tab(), ManagerTab::Chat, "a manager opens on its chat (Act 6)");
+    rt.state.select(BoxRef::new("demo", "demo-worker-triage"));
+    assert!(rt.state.panel_showing());
     assert_eq!(
         rt.state.focus.agent().cloned(),
         rt.state.selection.selected().cloned(),

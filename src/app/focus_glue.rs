@@ -23,7 +23,7 @@ impl State {
         let page = if self.worker_page() {
             Some(Over::Activity)
         } else {
-            Some(self.manager_tab()).filter(|tab| tab.is_page()).map(Over::Manager)
+            self.selected_manager().map(|_| Over::Manager(self.manager_tab()))
         };
         let front = Front {
             target,

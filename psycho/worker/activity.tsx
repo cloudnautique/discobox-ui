@@ -85,3 +85,26 @@ export function workerActivity(_view: unknown, m: ActivityModel) {
     </row>
   );
 }
+
+/** A task's Activity in the pane beside its manager's chat (Act 6, board 20): who asked it what,
+ * then what it did, in one column. */
+export function paneActivity(_view: unknown, m: ActivityModel) {
+  const a = m.asked;
+  return (
+    <col key="pane-activity" w="full" grow={1} minH={0} gap={16} px={16} pt={14} pb={16} scrollY>
+      {a !== undefined && a.quote !== "" && (
+        <col w="full" px={14} py={10} gap={3} radius={10} fill="hover" role="group" label={`${a.name} asked it to: ${a.quote}`}>
+          <text {...T.caption}>{`${a.name} asked it to`}</text>
+          <text size={13} color="text" wrap>{a.quote}</text>
+        </col>
+      )}
+      {m.steps.length === 0 && <text size={13} color="text-secondary">Nothing yet. Steps show here as it works.</text>}
+      <col w="full" gap={0}>
+        {m.steps.map((st, i) => <TimelineEntry st={st} last={i === m.steps.length - 1 && m.earlier === 0} animate={m.animate} />)}
+      </col>
+      {m.earlier > 0 && (
+        <row><Link k="pane-steps-earlier" onPress={() => send.pane({ op: "showEarlier", key: m.key })}>{`Show ${m.earlier} earlier ${m.earlier === 1 ? "step" : "steps"}`}</Link></row>
+      )}
+    </col>
+  );
+}

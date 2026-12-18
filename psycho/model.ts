@@ -15,6 +15,7 @@ export * from "./model/home";
 export * from "./model/managers";
 export * from "./model/newBox";
 export * from "./model/onboarding";
+export * from "./model/pane";
 export * from "./model/panel";
 export * from "./model/pool";
 export * from "./model/rail";

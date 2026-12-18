@@ -76,11 +76,13 @@ fn a_manager_opens_on_its_chat_and_reads_its_conversation() {
     s.tick(100.0);
     s.tick(100.0);
     assert!(count(&ops, Operation::HookWait) >= 1, "{:?}", ops.lock().unwrap());
-    // Terminal is still a choice, and stays chosen.
-    s.set_manager_tab(ManagerTab::Terminal);
-    assert_eq!(s.manager_tab(), ManagerTab::Terminal);
-    s.set_manager_tab(ManagerTab::Chat);
+    // Its terminal opens beside the chat, which stays.
+    s.show_manager_in_pane(crate::features::shell::ManagerPaneTab::Terminal);
     assert_eq!(s.manager_tab(), ManagerTab::Chat);
+    assert_eq!(
+        s.pane_shows(),
+        Some(crate::features::shell::PaneShows::Manager(crate::features::shell::ManagerPaneTab::Terminal))
+    );
 }
 
 #[test]

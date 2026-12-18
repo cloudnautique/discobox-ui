@@ -169,6 +169,14 @@ impl Managers {
         self.by_box.insert(key(target), files);
     }
 
+    /// Its wakes are these, as titles and times, in this order.
+    #[cfg(test)]
+    pub fn set_wakes_for_test(&mut self, target: &BoxRef, wakes: &[(&str, f64)]) {
+        let files = self.by_box.entry(key(target)).or_default();
+        files.wakes = wakes.iter().map(|(title, at)| files::Wake::for_test(title, *at)).collect();
+        files.revision += 1;
+    }
+
     /// A read of one report, as the job brings it back, and a read marked as in flight (tests).
     #[cfg(test)]
     pub fn reply_for_test(target: &BoxRef, generation: u64, report: &str) -> ManagersMsg {

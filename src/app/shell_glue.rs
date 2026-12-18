@@ -75,13 +75,12 @@ impl State {
         self.shell.worker_page(&self.view())
     }
 
-    /// The open box's terminals are on screen: not on Home, a manager's pages, a worker's Activity,
-    /// or under maximized Files.
+    /// The open box's terminals are on screen: not on Home, a worker's Activity, or under maximized
+    /// Files. A manager's terminal is on screen in the pane, on its Terminal tab.
     pub fn panes_showing(&self) -> bool {
         self.selected_box().is_some()
             && self.shell.page() == Page::Box
-            && !(self.selected_manager().is_some() && self.manager_tab().is_page())
-            && !self.worker_page()
+            && self.shell.terminals_showing(&self.view())
             && !(self.files.visible() && self.shell.files_max())
     }
 

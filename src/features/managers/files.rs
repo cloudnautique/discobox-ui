@@ -49,6 +49,13 @@ pub struct Wake {
     pub(crate) title: String,
 }
 
+#[cfg(test)]
+impl Wake {
+    pub fn for_test(title: &str, at: f64) -> Wake {
+        Wake { name: title.into(), path: format!("~/.discobox/wake/{title}"), modified: Some(at), title: title.into() }
+    }
+}
+
 /// A report's text, or why it couldn't be read.
 pub type Body = std::result::Result<String, String>;
 

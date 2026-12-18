@@ -2,7 +2,7 @@
 //! families, read from every computer in scope, and opening one.
 
 use super::{BoxRef, State};
-use crate::features::shell::{ManagerTab, Page, WorkerTab};
+use crate::features::shell::{Page, WorkerTab};
 use crate::work::{self, Family};
 use std::rc::Rc;
 
@@ -65,10 +65,11 @@ impl State {
 
     /// The box's Terminal tab, with Files closed.
     pub(super) fn show_terminal_tab(&mut self) {
-        self.close_files();
-        if self.manager_tab().is_page() {
-            self.set_manager_tab(ManagerTab::Terminal);
+        if self.selected_manager().is_some() {
+            self.shelling(|sh, cx| sh.show_terminals(cx));
+            return;
         }
+        self.close_files();
         if self.worker_page() {
             self.set_worker_tab(WorkerTab::Terminal);
         }

@@ -1,57 +1,47 @@
-//! A manager's header and pages (docs/design/new-shell/SPEC.md §2 and §4): its status, its five
-//! tabs, and the Overview, Reports and Jobs pages from what the app already holds. Reports and
-//! Jobs read files in the manager's box (slice 8); until then they say they are empty. Drawn by
-//! `psycho/workspace/header.tsx` and `psycho/manager/overview.tsx`.
+//! A manager's header and its Reports (Act 6, §2): its status, *Chat* and *Reports*, and the
+//! reports it wrote in its box. Drawn by `psycho/workspace/header.tsx` and
+//! `psycho/manager/reports.tsx`; its schedule and tasks are in the pane (`pane.rs`).
 
-use super::boxes::{self, BoxItem};
+use super::boxes;
 use super::shell::{Need, need_of};
 use crate::app::{BoxRef, Host, State};
-use crate::features::managers::{self, Node, Tree};
+use crate::features::managers::{Node, Tree};
 use crate::features::shell::ManagerTab;
 use crate::model::Sandbox;
 use serde::{Deserialize, Serialize};
 
-/// What a manager's header adds to header B.
+/// What a manager's header adds to header B (Act 6, §2): its status, *Chat* and *Reports*, and on
+/// the right the panel icon, *Terminal* and *Needs you N*.
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ManagerHeader {
-    /// `managerStatus`, under the name: *Stopped*, *Waiting for you* or *Watching*.
+    /// Under the name: *2 things waiting on you*, *3 tasks running*, *Working*, *Ready*, or its
+    /// state when it isn't running (*Stopped*).
     pub status: String,
     /// Something waits for you.
     pub attention: bool,
+    /// It or a task of its is working: the light is lit.
+    pub busy: bool,
     pub tab: ManagerTab,
-    /// Workers under it, for the pill.
-    pub workers: u32,
-}
-
-/// A worker on the Overview.
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct WorkerRow {
-    pub item: BoxItem,
-    /// Its state and repository.
-    pub sub: String,
-    /// Pending requests from it.
-    pub needs: u32,
+    /// The pane shows its terminal: *Terminal* is lit.
+    pub terminal: bool,
+    /// *Terminal*'s shortcut, as this platform writes it.
+    pub terminal_shortcut: String,
+    /// The pane is showing; the panel icon hides it.
+    pub pane: bool,
+    /// The panel icon's shortcut.
+    pub pane_shortcut: String,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ManagerPageModel {
-    /// Overview, Reports or Jobs.
-    pub tab: ManagerTab,
     pub name: String,
-    /// `managerSubtitle`: *Working on <repo> · from <factory>*, or *No repository yet*.
-    pub subtitle: String,
-    /// The manager's box isn't running: the pages show what was last read.
+    /// The manager's box isn't running: the page shows what was last read.
     pub stopped: bool,
-    /// Requests from the manager or its workers.
-    pub needs: Vec<Need>,
-    pub workers: Vec<WorkerRow>,
-    /// The reports and wakes have been read.
+    /// The reports have been read.
     pub files_loaded: bool,
     /// Why they couldn't be read, when they couldn't.
     #[cfg_attr(test, ts(optional))]
@@ -59,16 +49,10 @@ pub struct ManagerPageModel {
     pub files_error: Option<String>,
     /// Newest first.
     pub reports: Vec<ReportRow>,
-    /// The report shown on Reports; its text is the `manager-report` slot.
+    /// The report shown; its text is the `manager-report` slot.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<ReportView>,
-    /// The newest report, for Overview.
-    #[cfg_attr(test, ts(optional))]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub latest: Option<LatestReport>,
-    /// Soonest first.
-    pub jobs: Vec<JobRow>,
     pub animate: bool,
 }
 
@@ -96,39 +80,6 @@ pub struct ReportView {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-}
-
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct LatestReport {
-    pub title: String,
-    pub finished: String,
-    /// Its first paragraph.
-    pub summary: String,
-    pub path: String,
-}
-
-/// One wake the manager has set.
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct JobRow {
-    pub title: String,
-    /// The wake file, in the manager's box.
-    pub path: String,
-    /// *Starts tomorrow · 09:00*, or *Due 2 hr ago* once it has passed.
-    pub when: String,
-    pub due: bool,
-}
-
-/// One line of the panel's Activity: what the manager wrote, when.
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/managers.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct ActivityLine {
-    pub when: String,
-    pub text: String,
 }
 
 /// *just now*, *5 min ago*, *2 hr ago*, *3 days ago*.
@@ -181,27 +132,18 @@ pub fn report_summary(text: &str) -> String {
     paragraph.join(" ")
 }
 
-/// What the manager's folders say, for its pages and the panel.
+/// What the manager's reports folder says, for Reports.
 pub struct FilesView {
     pub loaded: bool,
     pub error: Option<String>,
     pub reports: Vec<ReportRow>,
     pub report: Option<ReportView>,
-    pub latest: Option<LatestReport>,
-    pub jobs: Vec<JobRow>,
 }
 
 pub fn files_view(s: &State, h: &Host, b: &Sandbox) -> FilesView {
     let now = crate::features::usage::unix_now() as f64;
     let Some(files) = s.manager_files(&BoxRef::new(h.id(), &b.id)) else {
-        return FilesView {
-            loaded: false,
-            error: None,
-            reports: Vec::new(),
-            report: None,
-            latest: None,
-            jobs: Vec::new(),
-        };
+        return FilesView { loaded: false, error: None, reports: Vec::new(), report: None };
     };
     let shown = files.body.as_ref().map(|(p, _)| p.as_str());
     let reports: Vec<ReportRow> = files
@@ -222,40 +164,7 @@ pub fn files_view(s: &State, h: &Host, b: &Sandbox) -> FilesView {
         };
         Some(ReportView { path: path.clone(), name: r.name.clone(), finished: finished(r.modified, now), text, error })
     });
-    let latest = files.reports.first().zip(files.latest.as_ref()).map(|(r, text)| LatestReport {
-        title: report_title(text, &r.name),
-        finished: finished(r.modified, now),
-        summary: report_summary(text),
-        path: r.path.clone(),
-    });
-    let jobs = files
-        .wakes
-        .iter()
-        .map(|w| {
-            let (when, due) = match w.modified {
-                Some(at) if at > now => (format!("Starts {}", wake_when(at, now)), false),
-                Some(at) => (format!("Due {}", ago((now - at) as i64)), true),
-                None => (String::new(), false),
-            };
-            JobRow { title: w.title.clone(), path: w.path.clone(), when, due }
-        })
-        .collect();
-    FilesView { loaded: files.loaded, error: files.error.clone(), reports, report, latest, jobs }
-}
-
-/// The panel's Activity: the reports the manager wrote, newest first.
-pub fn activity(s: &State, h: &Host, b: &Sandbox) -> Vec<ActivityLine> {
-    let now = crate::features::usage::unix_now() as f64;
-    let Some(files) = s.manager_files(&BoxRef::new(h.id(), &b.id)) else { return Vec::new() };
-    files
-        .reports
-        .iter()
-        .take(6)
-        .map(|r| ActivityLine {
-            when: r.modified.map_or_else(String::new, |at| ago((now - at) as i64)),
-            text: format!("Wrote {}", r.name),
-        })
-        .collect()
+    FilesView { loaded: files.loaded, error: files.error.clone(), reports, report }
 }
 
 /// The workers of the manager `b`, from its computer's tree; none for any other box.
@@ -269,60 +178,48 @@ pub fn needs(s: &State, h: &Host, b: &Sandbox, workers: &[Node]) -> Vec<Need> {
     s.approvals.host_items(h.id()).filter(|item| mine.contains(&item.sandbox())).map(|item| need_of(h, item)).collect()
 }
 
-/// `waiting` when a request waits on the manager or one of its `workers`.
-pub fn header(s: &State, b: &Sandbox, workers: &[Node], waiting: bool) -> ManagerHeader {
-    let status = if !b.has_running_runtime() {
-        b.lifecycle().title().to_owned()
-    } else if waiting {
-        "Waiting for you".into()
-    } else {
-        "Watching".into()
-    };
-    ManagerHeader { status, attention: waiting, tab: s.manager_tab(), workers: workers.len() as u32 }
+/// The line under a manager's name: what waits on you, else its running tasks, else whether it
+/// works. `waiting` counts the requests from it and its `workers`.
+pub fn status(s: &State, h: &Host, b: &Sandbox, workers: &[Node], waiting: u32) -> (String, bool) {
+    let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    if !b.has_running_runtime() {
+        return (b.lifecycle().title().to_owned(), false);
+    }
+    if waiting > 0 {
+        return (plural(waiting as usize, "thing waiting on you", "things waiting on you"), true);
+    }
+    let running = workers.iter().filter(|w| w.b.has_running_runtime()).count();
+    if running > 0 {
+        return (plural(running, "task running", "tasks running"), true);
+    }
+    if boxes::item(s, h, b).working { ("Working".into(), true) } else { ("Ready".into(), false) }
 }
 
-pub fn subtitle(b: &Sandbox) -> String {
-    let repo = b.tag("repo").map(str::to_owned).or_else(|| b.repository());
-    let Some(repo) = repo else { return "No repository yet".into() };
-    match b.tag("factory").filter(|f| !f.is_empty()) {
-        Some(factory) => format!("Working on {repo} \u{b7} from {factory}"),
-        None => format!("Working on {repo}"),
+/// `waiting` counts the requests from the manager and its `workers`.
+pub fn header(s: &State, h: &Host, b: &Sandbox, workers: &[Node], waiting: u32) -> ManagerHeader {
+    let (status, busy) = status(s, h, b, workers, waiting);
+    ManagerHeader {
+        status,
+        attention: waiting > 0,
+        busy,
+        tab: s.manager_tab(),
+        terminal: s.pane_shows()
+            == Some(crate::features::shell::PaneShows::Manager(crate::features::shell::ManagerPaneTab::Terminal)),
+        terminal_shortcut: crate::keys::display(crate::keys::TERMINAL_CHORD),
+        pane: s.pane_shows().is_some(),
+        pane_shortcut: crate::keys::display(crate::keys::PANEL_CHORD),
     }
 }
 
-/// The workers under a manager, each as a row.
-pub fn worker_rows(s: &State, h: &Host, workers: &[Node]) -> Vec<WorkerRow> {
-    workers
-        .iter()
-        .map(|w| {
-            let item = boxes::item(s, h, w.b);
-            let sub = [Some(item.lifecycle_title.clone()), item.repository.clone()]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join(" \u{b7} ");
-            WorkerRow { item, sub, needs: s.approvals.count_for_box(h.id(), &w.b.id) as u32 }
-        })
-        .collect()
-}
-
 pub fn page(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ManagerPageModel {
-    let tree = managers::derive([h]);
-    let workers = workers(&tree, h, b);
     let files = files_view(s, h, b);
     ManagerPageModel {
-        tab: s.manager_tab(),
         name: b.title().to_owned(),
-        subtitle: subtitle(b),
         stopped: !b.has_running_runtime(),
-        needs: needs(s, h, b, workers),
-        workers: worker_rows(s, h, workers),
         files_loaded: files.loaded,
         files_error: files.error,
         reports: files.reports,
         report: files.report,
-        latest: files.latest,
-        jobs: files.jobs,
         animate,
     }
 }
@@ -339,25 +236,16 @@ pub enum ManagersAction {
     Report {
         path: String,
     },
-    /// *Open in Files* on a report: the Files tab, in its folder.
+    /// *Open in Files* on a report: the pane's Files tab, in its folder.
     ReportInFiles {},
-    /// *Open box →* on a worker.
-    OpenWorker {
-        key: boxes::BoxKey,
-    },
 }
 
 pub fn apply(s: &mut State, action: ManagersAction) {
     match action {
         ManagersAction::Tab { tab } => s.set_manager_tab(tab),
-        ManagersAction::OpenWorker { key } => {
-            if s.host(&key.host).and_then(|h| h.find(&key.id)).is_some() {
-                s.select(key.as_ref());
-            }
-        }
         ManagersAction::Report { path } => s.select_manager_report(&path),
         ManagersAction::ReportInFiles {} => {
-            s.set_manager_tab(ManagerTab::Files);
+            s.show_manager_in_pane(crate::features::shell::ManagerPaneTab::Files);
             s.load_files(crate::features::managers::files::REPORTS.to_owned());
         }
     }

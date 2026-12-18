@@ -172,6 +172,22 @@ impl Turn {
         self.replies().into_iter().rev().find(|r| !r.1.trim().is_empty()).map(|r| (r.1, r.3))
     }
 
+    /// The reply the thread shows last, for a line about it: the messages after the turn's last
+    /// tool run read as one answer, and its first message with text begins it.
+    pub fn last_answer(&self) -> Option<(String, i64)> {
+        let mut replies = self.replies().into_iter().peekable();
+        let mut answer = Vec::new();
+        for piece in &self.pieces {
+            match piece {
+                Piece::Tools { .. } => answer.clear(),
+                Piece::Message(m) => answer.extend(replies.next_if(|r| r.0 == m.id)),
+            }
+        }
+        // What only Stop said comes after every piece, as the thread draws it.
+        answer.extend(replies);
+        answer.into_iter().find(|r| !r.1.trim().is_empty()).map(|r| (r.1, r.3))
+    }
+
     /// The background task's summary, from a `<task-notification>` prompt.
     pub fn summary(&self) -> Option<String> {
         tag(&self.prompt, "summary")

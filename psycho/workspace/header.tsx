@@ -10,10 +10,7 @@ import { TabBar, type TabItem } from "../kit/tabs";
 
 const PRIMARY: Record<string, string> = { start: "Start", stop: "Stop", unarchive: "Restore" };
 
-const MANAGER_TABS: TabItem<ManagerTab>[] = [
-  { id: "chat", title: "Chat", icon: "activity" }, { id: "terminal", title: "Terminal", icon: "terminal" }, { id: "files", title: "Files", icon: "file" },
-  { id: "overview", title: "Overview", icon: "activity" }, { id: "reports", title: "Reports", icon: "doc" }, { id: "jobs", title: "Scheduled", icon: "clock" },
-];
+const MANAGER_TABS: TabItem<ManagerTab>[] = [{ id: "chat", title: "Chat", icon: "activity" }, { id: "reports", title: "Reports", icon: "doc" }];
 const WORKER_TABS: TabItem<WorkerTab>[] = [
   { id: "activity", title: "Activity", icon: "activity" }, { id: "terminal", title: "Terminal", icon: "terminal" }, { id: "files", title: "Files", icon: "file" },
 ];
@@ -38,6 +35,7 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
     ? <TabBar k="box-tab" label="Pane" tabs={MANAGER_TABS} on={mgr.tab} onPick={(tab) => send.managers({ op: "tab", tab })} />
     : <TabBar k="box-tab" label="Pane" tabs={BOX_TABS} on={h.filesVisible ? "files" : "terminal"} onPick={() => send.workspace({ op: "toggleFiles" })} />;
   const hot = mgr !== undefined ? mgr.attention : attention;
+  const lit = mgr !== undefined ? mgr.busy : running;
   const pills = m.pills;
   return (
     <col w="full" fill="chrome">
@@ -46,7 +44,7 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
         <col w={pills.compact >= 5 ? 80 : 120} gap={0}>
           <text size={13} weight={600} color="text" noWrap truncate>{item.title}</text>
           <row gap={5} align="center">
-            <Dot color={hot ? "accent" : running ? "success" : "text-tertiary"} ring={!hot && !running} size={6} />
+            <Dot color={hot ? "accent" : lit ? "success" : "text-tertiary"} ring={!hot && !lit} size={6} />
             <text {...T.caption} color={hot ? "accent" : "text-secondary"} noWrap truncate>
               {mgr !== undefined ? mgr.status : m.sub !== "" ? `${item.thisBox ? "This task · " : ""}${item.lifecycleTitle} · ${m.sub}` : item.thisBox ? `This task · ${item.lifecycleTitle}` : item.lifecycleTitle}
             </text>
@@ -58,10 +56,23 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
         {m.maximized && <Button variant="icon" key="box-restore-layout" glyph="minimize" help="Restore agent layout"
           onPress={() => send.tasks({ op: "maximize" })} />}
         <box grow={1} minW={0} />
-        <row key="pill-bar" gap={5} align="center" pad={3} radius={15} {...(pills.open ? { fill: "selection" as const } : {})}>
+        {mgr !== undefined && (
+          <row key="manager-bar" gap={6} align="center">
+            {pills.needs > 0 && <Pill variant="action" k="pill-needs" text={`Needs you ${pills.needs}`} hot onPress={() => send.pane({ op: "summary" })} />}
+            <row key="manager-terminal" h={30} px={10} gap={7} align="center" radius={8} border={mgr.terminal ? "selection" : "border"} borderWidth={1}
+              {...(mgr.terminal ? { fill: "selection" as const } : { fill: "surface" as const })} role="button" label="Terminal" selected={mgr.terminal}
+              help={`${mgr.terminal ? "Close the terminal" : "Open the terminal"} (${mgr.terminalShortcut})`} focusable cursor="pointer" hover="hover"
+              onPress={() => send.pane({ op: "terminal" })}>
+              <icon size={14} color="text">{"terminal" as const}</icon>
+              <text size={12.5} weight={500} color="text" noWrap>Terminal</text>
+              <text {...T.caption} color="text-tertiary" noWrap>{mgr.terminalShortcut}</text>
+            </row>
+            <Button variant="icon" key="manager-pane-toggle" glyph="panel" on={mgr.pane} help={`${mgr.pane ? "Hide the pane" : "Show the pane"} (${mgr.paneShortcut})`}
+              onPress={() => send.panel({ op: "toggle" })} />
+          </row>
+        )}
+        {mgr === undefined && <row key="pill-bar" gap={5} align="center" pad={3} radius={15} {...(pills.open ? { fill: "selection" as const } : {})}>
           {pills.needs > 0 && <Pill variant="action" k="pill-needs" text={`${pills.needs} needs you`} hot onPress={() => send.panel({ op: "open", tab: "overview" })} />}
-          {pills.compact < 4 && pills.workers > 0 && <Pill variant="action" k="pill-workers" text={`${pills.workers} ${pills.workers === 1 ? "task" : "tasks"}`}
-            onPress={() => send.panel({ op: "open", tab: "workers" })} />}
           {pills.compact < 4 && pills.ports > 0 && <Pill variant="action" k="pill-ports" text={`${pills.ports} ${pills.ports === 1 ? "port" : "ports"}`}
             onPress={() => send.panel({ op: "open", tab: "services" })} />}
           {pills.statsFit && pills.stats !== "" && <Pill variant="action" k="pill-stats" text={pills.stats}
@@ -73,7 +84,7 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
             cursor="pointer" focusable hover="hover" onPress={() => send.panel({ op: "toggle" })}>
             <icon size={14} color="text-tertiary">{"panel" as const}</icon>
           </row>
-        </row>
+        </row>}
         {m.tools !== "menu" && (
           <row key="box-editor" gap={2} align="center">
             {m.tools === "named" && h.editor.preferred !== undefined && (

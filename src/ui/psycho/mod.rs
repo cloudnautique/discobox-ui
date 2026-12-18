@@ -39,6 +39,7 @@ pub mod inspector;
 pub mod managers;
 pub mod new_box;
 pub mod onboarding;
+pub mod pane;
 pub mod panel;
 pub mod pool;
 pub mod rail;
@@ -85,7 +86,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 27] = [
+const VIEWS: [&str; 29] = [
     "settingsPage",
     "commands",
     "poolResources",
@@ -112,6 +113,8 @@ const VIEWS: [&str; 27] = [
     // Act 6's lanes, empty until each fills its own.
     "chat",
     "chatFooter",
+    "managerPane",
+    "paneActivity",
     "asksPage",
     "taskboard",
 ];

@@ -123,13 +123,29 @@ pub(super) fn split(
     second: El,
     p: &Palette,
 ) -> El {
-    let reset = key.clone();
     let preferred = match key.as_str() {
         // The task rail is a list first: the terminal keeps the larger share.
         "tasks-split-h" => 0.64,
         key if key.ends_with(".horizontal") || key.ends_with(".vertical") => 0.5,
         _ => 0.55,
     };
+    split_at(s, key, axis, minimums, preferred, first, second, p)
+}
+
+/// `split`, with the share the first side has until the divider is dragged (and after a double
+/// press on it).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn split_at(
+    s: &State,
+    key: String,
+    axis: SplitAxis,
+    minimums: [f32; 2],
+    preferred: f32,
+    first: El,
+    second: El,
+    p: &Palette,
+) -> El {
+    let reset = key.clone();
     let fraction =
         s.prefs.pane_fractions.get(&key).copied().filter(|f| (0.05..=0.95).contains(f)).map_or(preferred, |f| f as f32);
     SplitPane::new(axis, fraction, first, second)

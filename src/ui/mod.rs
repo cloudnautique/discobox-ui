@@ -11,6 +11,7 @@ mod files;
 pub mod icons;
 mod kit;
 mod maintenance;
+mod manager_page;
 pub mod new_box;
 #[cfg(test)]
 pub(crate) mod parity;

@@ -5,16 +5,34 @@
 //!   recording the replay tests use (board 18).
 //! - `chat-updates`: an overnight run of background updates folded into one line between two of
 //!   your messages, opened, with a task the manager started among them (board 24).
+//! - `chat-task`: one of the manager's tasks open in the pane beside the chat, on its Activity
+//!   (board 21).
+//! - `chat-terminal`: the manager's own terminal in the pane beside the chat (board 20).
 
 use super::*;
 use crate::api::conversation::HookRecord;
 use chrono::TimeZone;
 
-pub(super) const SCENES: Scenes<State> = &[("chat-manager", chat_manager), ("chat-updates", chat_updates)];
+pub(super) const SCENES: Scenes<State> = &[
+    ("chat-manager", chat_manager),
+    ("chat-updates", chat_updates),
+    ("chat-task", chat_task),
+    ("chat-terminal", chat_terminal),
+];
 
 pub(crate) fn chat_manager(s: &mut State) {
     managers_scene(s, Some("demo-manager"));
     read_manager_files(s);
+}
+
+pub(crate) fn chat_task(s: &mut State) {
+    chat_manager(s);
+    s.open_task_in_pane(app::BoxRef::new("demo", "demo-worker-triage"));
+}
+
+pub(crate) fn chat_terminal(s: &mut State) {
+    chat_manager(s);
+    s.show_manager_in_pane(crate::features::shell::ManagerPaneTab::Terminal);
 }
 
 /// A second in this computer's time, on a fixed day.

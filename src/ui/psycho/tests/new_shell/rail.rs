@@ -28,8 +28,9 @@ fn scene_services_rail() {
         &a11y,
         &["Open inspector", "Open Desktop", "local port 5173, task port 5173", "local port 5432, task port 5432"],
     );
-    // A worker's and a manager's pages keep it too, as they keep the panel.
-    says(&scene(open_box("demo-manager")), &["Open inspector"]);
+    // A worker's page keeps it too, as it keeps the panel; a manager has the pane instead.
+    says(&scene(open_box("demo-worker-triage")), &["Open inspector"]);
+    never_says(&scene(open_box("demo-manager")), &["Open inspector"]);
     // Nothing to forward: a stopped box, and Home.
     never_says(&scene(open_box("demo-api")), &["Open inspector"]);
     never_says(&scene(home_ready()), &["Open inspector"]);
@@ -72,7 +73,7 @@ fn the_rail_keeps_its_width_before_the_ports_are_read_and_shows_nothing_of_anoth
         let m = crate::ui::psycho::rail::model(&s, h, b);
         assert!(m.finding && m.error.is_some() && !m.ports.is_empty(), "shown for the task they are of");
     }
-    s.select(BoxRef::new("demo", "demo-manager"));
+    s.select(BoxRef::new("demo", "demo-worker-triage"));
     let (h, b) = s.selected_box().unwrap();
     assert!(!s.services.workspace().is_for(h.id(), &b.id), "its services aren't read yet");
     let m = crate::ui::psycho::rail::model(&s, h, b);

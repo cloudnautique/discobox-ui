@@ -171,7 +171,7 @@ fn back(s: &mut State, tx: Option<&mut Tx>) {
 /// Esc outside the terminal: the open task goes back to the list, the list closes. False when the
 /// rail isn't on screen.
 pub fn escape(s: &mut State, tx: &mut Tx) -> bool {
-    if !s.task_rail_visible() {
+    if !s.task_rail_visible() || s.selected_manager().is_some() {
         return false;
     }
     if s.task_rail.pane().is_some() {
