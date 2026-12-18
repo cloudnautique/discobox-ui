@@ -187,12 +187,14 @@ fn a_dev_build_says_when_the_scripts_model_differs() {
 
 /// The committed `psycho/model/*.ts` are what the Rust types generate now: no stale file, none
 /// missing and none left over, and `model.ts` re-exports each one. This runs the `export_bindings_*`
-/// tests again into a folder of its own, since the ones in this run are rewriting the tree's.
+/// tests again into a folder of its own, since the ones in this run are rewriting the tree's, and
+/// one at a time, since many types merge into each area's file. It compares them with the copy
+/// built in, which nothing in this run writes.
 #[test]
 fn generated_types_are_current() {
     let dir = tempfile::tempdir().unwrap();
     let run = std::process::Command::new(std::env::current_exe().unwrap())
-        .arg("export_bindings")
+        .args(["export_bindings", "--test-threads=1"])
         .env("TS_RS_EXPORT_DIR", dir.path().join("bindings"))
         .output()
         .unwrap();
