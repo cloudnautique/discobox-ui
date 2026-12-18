@@ -119,6 +119,8 @@ fn the_check_walks_its_four_steps_and_leaves_no_box() {
 
 #[test]
 fn each_step_can_fail_and_the_box_is_still_removed() {
+    // A harness that never shows the hello or never answers fails when its step runs out.
+    let _short = super::steps::short_wait();
     for (step, break_it, quiet) in [
         (0, Some(Operation::CreateBox), None),
         (1, None, Some("failed")),
@@ -319,6 +321,8 @@ fn replies_are_found_in_other_harnesses_and_tool_calls_are_not_replies() {
 
 #[test]
 fn a_check_that_only_shows_chrome_fails_at_its_last_step() {
+    // Chrome is no answer, so the last step runs out.
+    let _short = super::steps::short_wait();
     let (mut s, client) = state();
     *client.quiet.lock().unwrap() = Some("chrome");
     run(&mut s);
