@@ -32,8 +32,8 @@ pub struct Sandbox {
     /// The box that made this one, when a box did (a person's own client leaves it empty).
     #[serde(default)]
     pub created_by_sandbox_id: Option<String>,
-    /// The harness configuration the listing embeds, read for its `name`.
-    #[serde(default)]
+    /// The harness configuration the listing embeds, read for its `name`: only that is kept.
+    #[serde(default, deserialize_with = "harness_name_only")]
     pub harness_config: Option<Value>,
     #[serde(default)]
     pub preparation_status: Option<String>,
@@ -69,9 +69,37 @@ pub struct Runtime {
     /// When the state last changed: for an archived box, when it was archived.
     pub state_changed_at: Option<String>,
     pub display_state: Option<String>,
+    /// The agent's report, with only the parts the app reads ([`AGENT_STATUS_READ`]).
+    #[serde(default, deserialize_with = "agent_status_read")]
     pub agent_status: Option<Value>,
     pub resources: Option<Value>,
     pub upgrade: Option<Upgrade>,
+}
+
+/// What the app reads of a box's agent report: when it was observed, its sessions (the activity
+/// light and message), its sources (the branch) and its ports (services). A real report also
+/// carries every process with its command line, skills and more: ~10 KB a box at the median, up
+/// to ~65 KB, which every copy and comparison of a computer's list would pay for.
+pub const AGENT_STATUS_READ: [&str; 4] = ["observedAt", "sessions", "sources", "ports"];
+
+fn agent_status_read<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+    Ok(Option::<Value>::deserialize(d)?.map(|v| match v {
+        Value::Object(mut m) => {
+            m.retain(|k, _| AGENT_STATUS_READ.contains(&k.as_str()));
+            Value::Object(m)
+        }
+        other => other,
+    }))
+}
+
+fn harness_name_only<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+    Ok(Option::<Value>::deserialize(d)?.map(|v| match v {
+        Value::Object(mut m) => {
+            m.retain(|k, _| k == "name");
+            Value::Object(m)
+        }
+        other => other,
+    }))
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -450,6 +478,32 @@ mod tests {
 
     fn decode(json: &str) -> Sandbox {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_listed_box_keeps_what_the_app_reads_of_its_reports_and_drops_the_bulk() {
+        let processes: Vec<_> = (0..20).map(|i| serde_json::json!({"pid": i, "command": "x".repeat(2_000)})).collect();
+        let json = serde_json::json!({"id":"b","harnessConfig":{"name":"Claude","spec":{"notes":"x".repeat(11_000)}},
+            "runtime":{"state":"ready","runtimeState":"running","agentStatus":{
+                "observedAt":"2026-12-18T10:00:00Z",
+                "sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working","msg":"Testing"}}],
+                "sources":[{"slug":"primary","branch":"main"}],
+                "ports":[{"port":3000,"protocol":"http"}],
+                "resources":{"processes":processes},"autostop":{"idle":false},"installedSkillNames":["a"]},
+            "resources":{"storage":{"totalBytes":5}}}});
+        let b: Sandbox = serde_json::from_value(json).unwrap();
+        assert_eq!(b.harness_name().as_deref(), Some("Claude"));
+        assert_eq!(b.branch().as_deref(), Some("main"));
+        let status = b.runtime.agent_status.as_ref().unwrap();
+        let mut kept: Vec<&str> = status.as_object().unwrap().keys().map(String::as_str).collect();
+        kept.sort();
+        assert_eq!(kept, ["observedAt", "ports", "sessions", "sources"]);
+        assert_eq!(status["sessions"][0]["programStatus"]["msg"], "Testing");
+        assert_eq!(b.runtime.resources.as_ref().unwrap()["storage"]["totalBytes"], 5, "box resources are kept");
+        assert!(format!("{b:?}").len() < 4_000, "the process list and the harness spec are gone");
+        // A box without reports decodes as before.
+        let bare = decode(r#"{"id":"c","harnessConfig":null,"runtime":{"agentStatus":null}}"#);
+        assert!(bare.harness_config.is_none() && bare.runtime.agent_status.is_none());
     }
 
     #[test]
