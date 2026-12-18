@@ -60,7 +60,7 @@ impl State {
         let h = self.host(&target.host).filter(|h| h.id() == task.host)?;
         let tree = crate::features::managers::derive([h]);
         let b = tree.group(target)?.workers.iter().map(|w| w.b).find(|t| t.id == task.id)?;
-        Some(About { name: b.title().to_owned(), id: b.id.clone() })
+        Some(About { name: b.title().into_owned(), id: b.id.clone() })
     }
 
     fn composer_of(&self, target: &BoxRef) -> Option<Composer> {

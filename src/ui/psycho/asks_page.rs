@@ -296,7 +296,7 @@ fn waited(at: Option<f64>, wall: f64) -> String {
 }
 
 fn shown_name(b: &Sandbox) -> String {
-    clip(&crate::features::boxes::names::shown(b.title()).name, WHO_LIMIT)
+    clip(&crate::features::boxes::names::shown(&b.title()).name, WHO_LIMIT)
 }
 
 /// A box's own words about why it needs you: Home's.

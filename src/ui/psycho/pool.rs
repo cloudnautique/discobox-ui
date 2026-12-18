@@ -268,7 +268,7 @@ pub fn model(s: &State, window_height: f32) -> PoolSheetModel {
                 build: resources::bytes(resources::number(&walk["buildBytes"])),
                 age: walk["observedAt"].as_str().and_then(resources::report_age),
             }),
-            boxes: boxes.iter().map(|b| row(b, r.lead_title(b), r.selected.contains(&b.id))).collect(),
+            boxes: boxes.iter().map(|b| row(b, r.lead_title(b).as_deref(), r.selected.contains(&b.id))).collect(),
             unplaced: s.unplaced_resource_boxes(),
             can_stop: boxes.iter().any(|b| b.is_running() && r.selected.contains(&b.id)),
             list_max: None,
@@ -282,7 +282,7 @@ pub fn model(s: &State, window_height: f32) -> PoolSheetModel {
         };
         PoolConfirmModel {
             clear,
-            boxes: boxes.iter().filter(|b| ids.contains(&b.id)).map(|b| b.title().to_owned()).collect(),
+            boxes: boxes.iter().filter(|b| ids.contains(&b.id)).map(|b| b.title().into_owned()).collect(),
         }
     });
     let mut sheet = PoolSheetModel {
@@ -326,7 +326,7 @@ fn row(b: &Sandbox, lead: Option<&str>, selected: bool) -> PoolBox {
     });
     PoolBox {
         id: b.id.clone(),
-        title: b.title().to_owned(),
+        title: b.title().into_owned(),
         lead: lead.map(str::to_owned),
         running: b.is_running(),
         selected,

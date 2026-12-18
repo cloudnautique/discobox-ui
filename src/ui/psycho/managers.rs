@@ -214,7 +214,7 @@ pub fn header(s: &State, h: &Host, b: &Sandbox, workers: &[Node], waiting: u32) 
 pub fn page(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ManagerPageModel {
     let files = files_view(s, h, b);
     ManagerPageModel {
-        name: b.title().to_owned(),
+        name: b.title().into_owned(),
         stopped: !b.has_running_runtime(),
         files_loaded: files.loaded,
         files_error: files.error,

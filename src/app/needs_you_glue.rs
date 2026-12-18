@@ -90,7 +90,7 @@ impl State {
     /// lead's workspace and the task open in its rail. Anywhere else the page stays after an answer.
     pub(crate) fn review_origin(&self) -> Option<Origin> {
         let name = |r: &crate::app::BoxRef| {
-            self.find_box(r).map_or_else(|| r.id.clone(), |b| crate::features::boxes::names::shown(b.title()).name)
+            self.find_box(r).map_or_else(|| r.id.clone(), |b| crate::features::boxes::names::shown(&b.title()).name)
         };
         match self.shell.page() {
             Page::Onboarding(step) => Some(Origin::Onboarding(step)),

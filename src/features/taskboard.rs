@@ -108,7 +108,7 @@ fn board<'a>(v: &View<'a>, query: &str, waiting: impl Fn(&Host, &Sandbox) -> boo
         Line {
             host: n.host,
             b: n.b,
-            name: crate::features::boxes::names::shown(n.b.title()).name,
+            name: crate::features::boxes::names::shown(&n.b.title()).name,
             depth: n.depth.saturating_sub(lift),
             waiting: waits,
         }
@@ -128,7 +128,7 @@ fn board<'a>(v: &View<'a>, query: &str, waiting: impl Fn(&Host, &Sandbox) -> boo
     out.count(&all);
     unmanaged.extend(order(matching(all, &query)));
     groups.sort_by(|a, b| {
-        let name = |g: &Group| g.manager.map(|(_, m)| crate::features::boxes::names::shown(m.title()).name);
+        let name = |g: &Group| g.manager.map(|(_, m)| crate::features::boxes::names::shown(&m.title()).name);
         a.rank().cmp(&b.rank()).then_with(|| natural_cmp(&name(a).unwrap_or_default(), &name(b).unwrap_or_default()))
     });
     if !unmanaged.is_empty() {
@@ -140,7 +140,7 @@ fn board<'a>(v: &View<'a>, query: &str, waiting: impl Fn(&Host, &Sandbox) -> boo
         .flat_map(|h| h.boxes().iter().map(move |b| (h, b)))
         .filter(|(_, b)| b.is_archived() && names(b, &query))
         .collect();
-    out.archived.sort_by_key(|(_, b)| (b.archived_at().unwrap_or(i64::MAX), b.title().to_owned()));
+    out.archived.sort_by_key(|(_, b)| (b.archived_at().unwrap_or(i64::MAX), b.title().into_owned()));
     out
 }
 
@@ -159,7 +159,7 @@ impl Board<'_> {
 
 /// The name shown matches the search (an empty search matches everything).
 fn names(b: &Sandbox, query: &str) -> bool {
-    query.is_empty() || crate::features::boxes::names::shown(b.title()).name.to_lowercase().contains(query)
+    query.is_empty() || crate::features::boxes::names::shown(&b.title()).name.to_lowercase().contains(query)
 }
 
 /// The lines whose name matches, each under its nearest ancestor that does.

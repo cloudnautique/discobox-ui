@@ -178,14 +178,14 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
                 let detail = b.runtime.error_message.clone().filter(|m| !m.is_empty()).or_else(|| b.repair_tooltip());
                 out.push(open(
                     format!("error-{}-{}", h.id(), b.id),
-                    format!("{} has a problem", crate::features::boxes::names::shown(b.title()).name),
+                    format!("{} has a problem", crate::features::boxes::names::shown(&b.title()).name),
                     on(detail),
                 ));
             } else if need == Some(BoxNeed::Waiting) {
                 let label = Activity::of(b, 0, true, wall).label;
                 out.push(open(
                     format!("input-{}-{}", h.id(), b.id),
-                    format!("{} is waiting for you", crate::features::boxes::names::shown(b.title()).name),
+                    format!("{} is waiting for you", crate::features::boxes::names::shown(&b.title()).name),
                     on(Some(label)),
                 ));
             }
@@ -254,7 +254,7 @@ pub fn item_card(s: &State, item: &crate::features::approvals::Item, id: &str, w
     let manager = h
         .zip(asking)
         .and_then(|(h, b)| recorded_manager(s, h, b).map(|m| (m, m.id == b.id)))
-        .map(|(m, itself)| (clip(&crate::features::boxes::names::shown(m.title()).name, WHO_LIMIT), itself));
+        .map(|(m, itself)| (clip(&crate::features::boxes::names::shown(&m.title()).name, WHO_LIMIT), itself));
     let by = match (&when, &manager) {
         (Some(w), Some((m, true))) => format!("asked {w} by {m}"),
         (Some(w), Some((m, false))) => format!("asked {w} by a task for {m}"),

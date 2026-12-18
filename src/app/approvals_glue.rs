@@ -78,7 +78,7 @@ impl State {
                 let name = self
                     .host(&host)
                     .and_then(|h| h.find(&box_id))
-                    .map_or_else(|| box_id.clone(), |b| crate::features::boxes::names::shown(b.title()).name);
+                    .map_or_else(|| box_id.clone(), |b| crate::features::boxes::names::shown(&b.title()).name);
                 self.approvals.close();
                 self.needs_you.nothing_from(name);
                 self.needs_you.came_from(origin, None);

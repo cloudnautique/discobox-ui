@@ -111,7 +111,7 @@ fn every_box_of_a_crowded_pool_is_listed_with_its_lead() {
     assert_eq!(&listed[..3], ["onboarding", "foundation", "lead"]);
     let r = s.pool_resources.as_ref().unwrap();
     let child = s.resource_boxes().into_iter().find(|b| b.id == "llms").unwrap();
-    assert_eq!(r.lead_title(child), Some("Improve obot.ai AI discoverability"));
+    assert_eq!(r.lead_title(child).as_deref(), Some("Improve obot.ai AI discoverability"));
 }
 
 /// cc2:H2: the reply of a connection that has since been replaced still unlocks the sheet.

@@ -103,7 +103,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, handling: Option<String>, animate
     };
     ComposerModel {
         manager: BoxKey::of(h, b),
-        name: b.title().to_owned(),
+        name: b.title().into_owned(),
         state,
         about: about.map(|a| a.name),
         can_send: has_text && composer.sends(),

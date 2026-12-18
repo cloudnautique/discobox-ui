@@ -235,7 +235,7 @@ impl EditorState {
             let (Some(server), Some(project)) = (h.editor_server(), h.project_id()) else { return };
             (
                 h.generation(),
-                b.title().to_owned(),
+                b.title().into_owned(),
                 h.name().to_owned(),
                 b.is_running(),
                 project.to_owned(),

@@ -178,7 +178,7 @@ impl<'a> Rows<'a> {
 
 fn row(s: &State, h: &Host, b: &Sandbox, hue: Option<(&'static str, bool)>) -> BoxItem {
     let target = BoxRef::new(h.id(), &b.id);
-    let shown = crate::features::boxes::names::shown(b.title());
+    let shown = crate::features::boxes::names::shown(&b.title());
     let (hue, worker) = hue.unzip();
     let avatar = Avatar {
         initials: super::workspace::initials(&shown.name),
@@ -194,7 +194,7 @@ fn row(s: &State, h: &Host, b: &Sandbox, hue: Option<(&'static str, bool)>) -> B
     let tags = b.meta.as_ref().and_then(|m| m.tags.as_ref());
     BoxItem {
         key: BoxKey::of(h, b),
-        title: b.title().to_owned(),
+        title: b.title().into_owned(),
         name: shown.name,
         doing: shown.doing,
         description: b.description().map(str::to_owned),

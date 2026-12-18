@@ -22,7 +22,7 @@ impl Item {
         (&self.host, &self.b.id)
     }
 
-    pub fn title(&self) -> &str {
+    pub fn title(&self) -> std::borrow::Cow<'_, str> {
         self.b.title()
     }
 
@@ -366,7 +366,7 @@ pub fn families(items: &[Rc<Item>]) -> Vec<Family> {
     out.sort_by(|a, b| {
         a.state()
             .cmp(&b.state())
-            .then_with(|| crate::app::natural_cmp(a.lead.title(), b.lead.title()))
+            .then_with(|| crate::app::natural_cmp(&a.lead.title(), &b.lead.title()))
             .then_with(|| a.lead.key().cmp(&b.lead.key()))
     });
     out

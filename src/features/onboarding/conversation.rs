@@ -57,7 +57,7 @@ impl Onboarding {
     }
 
     fn box_on(&self, v: &View, computer: &str) -> Option<(BoxRef, String)> {
-        let found = |h: &Host, b: &Sandbox| (BoxRef::new(h.id(), &b.id), b.title().to_owned());
+        let found = |h: &Host, b: &Sandbox| (BoxRef::new(h.id(), &b.id), b.title().into_owned());
         // A box this app made is recognised by the ledger or the id it recorded, never by a tag or
         // a name (any box can carry either): a tag or name match is offered to the person
         // (`name_only`), and counts once they have chosen it.
@@ -91,7 +91,7 @@ impl Onboarding {
                 !b.is_archived() && (b.tag(TAG).is_some() || b.title() == "Getting started") && !self.owns_box(v, h, b)
             })
             .max_by_key(|(_, b)| made(b))
-            .map(|(h, b)| (BoxRef::new(h.id(), &b.id), b.title().to_owned()))
+            .map(|(h, b)| (BoxRef::new(h.id(), &b.id), b.title().into_owned()))
     }
 
     /// *Continue this conversation*: the person says the box named Getting started is the one. It

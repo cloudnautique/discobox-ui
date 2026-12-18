@@ -201,7 +201,7 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
     let manager = crate::features::managers::is_manager(b).then(|| super::managers::header(s, h, b, workers, needs));
     let mut model = BoxHeaderModel {
         header: model(s, h, b, animate_lights),
-        initials: initials(b.title()),
+        initials: initials(&b.title()),
         sub: {
             // With several computers connected and none picked, the header names this box's too.
             let many = s.prefs.scope.is_none() && s.hosts.iter().filter(|h| h.connection().is_connected()).count() > 1;
