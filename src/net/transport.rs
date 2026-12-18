@@ -231,6 +231,7 @@ impl Transport {
     async fn route(&self) -> Result<&Route, ClientError> {
         self.route
             .get_or_try_init(|| async {
+                let started = std::time::Instant::now();
                 let resolved = match &self.endpoint {
                     Endpoint::Named { name, addrs } => {
                         let resolved = resolve_name(name, addrs).await?;
@@ -249,6 +250,7 @@ impl Transport {
                     }
                     other => other.clone(),
                 };
+                crate::client::timed::took("route: address resolved", started);
                 Ok(match resolved {
                     Endpoint::Http(base) => {
                         let build = |http1: bool| {
@@ -297,11 +299,14 @@ impl Transport {
         body: Option<Bytes>,
         deadline: Duration,
     ) -> Result<Response, ClientError> {
+        let started = std::time::Instant::now();
         let result = match tokio::time::timeout(deadline, self.request_inner(method, path, body)).await {
             Ok(r) => r,
             Err(_) => Err(transport_error(format!("The server didn’t answer within {} seconds", deadline.as_secs()))),
         };
         trace(method, path, &result);
+        let status = result.as_ref().map_or(0, |r| r.status);
+        crate::client::timed::took(&format!("{method} {} → {status}", path.split('?').next().unwrap_or(path)), started);
         result
     }
 

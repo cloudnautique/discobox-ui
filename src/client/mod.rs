@@ -17,11 +17,14 @@ pub mod flaky;
 pub(crate) mod loopback;
 pub mod replay;
 pub(crate) mod source;
+pub mod timed;
 pub mod watch;
 
 pub use api::ApiClient;
 pub use api::workspace::{AuditPage, AuditRecord, SOURCES as AUDIT_SOURCES, Tool, ToolList, valid_ref};
 pub use demo::DemoClient;
+#[cfg(test)]
+pub(crate) use demo::scale::listing as scale_listing;
 
 use serde::Serialize;
 use std::fmt;

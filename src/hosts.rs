@@ -148,6 +148,25 @@ pub fn demo_with_tasks() -> Host {
     Host::new("demo", "Demo computer", "demo://", true, Arc::new(DemoClient::new(true).with_tasks()))
 }
 
+/// The demo at scale (`--demo --demo-boxes N`): the demo computer, and a second computer, *Lab*,
+/// that lists `n` boxes. Every call to the demo computer waits `near` and every call to Lab waits
+/// `far`, as a network would (a near computer ~5 ms, a far one ~50 ms), and each is recorded in
+/// `log`. Lab says it is a computer, so the app polls it as it would a server; it
+/// still answers from the in-process fixture and reaches nothing.
+pub fn demo_at_scale(
+    n: usize,
+    (near, far): (std::time::Duration, std::time::Duration),
+    log: &crate::client::timed::CallLog,
+) -> Vec<Host> {
+    use crate::client::timed::Timed;
+    let studio = Timed::new(Arc::new(DemoClient::new(true).with_tasks()), "demo", near, log.clone());
+    let lab = Timed::new(Arc::new(DemoClient::scale(n).posing_as_computer()), "lab", far, log.clone());
+    vec![
+        Host::new("demo", "Demo computer", "demo://", true, Arc::new(studio)),
+        Host::new("lab", "Lab", "demo://lab", false, Arc::new(lab)),
+    ]
+}
+
 /// The demo as a first run (`--demo --first-run`): no manager yet, so Home starts with the way in.
 pub fn demo_first_run() -> Host {
     Host::new("demo", "Demo computer", "demo://", true, Arc::new(DemoClient::new(true).without_managers()))

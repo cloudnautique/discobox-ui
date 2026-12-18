@@ -52,10 +52,12 @@ impl IrohPeer {
         for r in &options.relays {
             validate_relay(r)?;
         }
+        let started = std::time::Instant::now();
         let issuer = match options.identity {
             Some(seed) => ed25519_dalek::SigningKey::from_bytes(&seed),
             None => super::identity::load().map_err(|e| ClientError::new(e.message).step(e.step))?,
         };
+        crate::client::timed::took(&format!("iroh {}: identity read", server.display()), started);
         Ok(IrohPeer { server, addrs, options, issuer, link: Default::default() })
     }
 
@@ -100,9 +102,13 @@ impl IrohPeer {
         if let Some(c) = link.connection.as_ref().filter(|c| c.close_reason().is_none()) {
             return Ok(c.clone());
         }
+        let started = std::time::Instant::now();
+        let who = self.server.display();
         if link.endpoint.is_none() {
             link.endpoint = Some(self.bind_endpoint().await?);
+            crate::client::timed::took(&format!("iroh {who}: endpoint bound"), started);
         }
+        let started = std::time::Instant::now();
         let ep = link.endpoint.as_ref().expect("endpoint was bound above");
         let server = PublicKey::from_bytes(&self.server.0)
             .map_err(|e| ClientError::new(format!("{}: {e}", self.server.display())))?;
@@ -112,6 +118,8 @@ impl IrohPeer {
             Ok(Err(e)) => return Err(unreachable(&self.server, &e.to_string())),
             Err(_) => return Err(unreachable(&self.server, "no answer within 30 seconds")),
         };
+        crate::client::timed::took(&format!("iroh {who}: dialled"), started);
+        let started = std::time::Instant::now();
         // The certificate rides the first stream, finished before any HTTP stream opens.
         let cert = peer_certificate(&self.issuer, ep.id().as_bytes(), unix_now());
         let sent = tokio::time::timeout(CERT_TIMEOUT, async {
@@ -127,6 +135,7 @@ impl IrohPeer {
             Ok(Err(e)) => return Err(self.refusal(&conn).unwrap_or_else(|| unreachable(&self.server, &e))),
             Err(_) => return Err(unreachable(&self.server, "the certificate wasn’t taken within 3 seconds")),
         }
+        crate::client::timed::took(&format!("iroh {who}: certificate taken"), started);
         link.connection = Some(conn.clone());
         Ok(conn)
     }
