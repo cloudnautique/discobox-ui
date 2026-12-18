@@ -31,6 +31,8 @@ mod port_forward;
 mod prefs;
 mod read_counts;
 mod resources;
+#[cfg(test)]
+mod scale_bench;
 mod scenes;
 mod settings;
 mod settings_catalog;
@@ -73,6 +75,8 @@ fn main() {
         }
         return;
     }
+    // Launch is time zero for `--demo-boxes` measurements.
+    client::timed::CallLog::global();
     init_logging();
     if std::env::args().any(|a| a == "--probe") {
         std::process::exit(probe());

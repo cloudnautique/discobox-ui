@@ -11,6 +11,7 @@ pub(crate) fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         s.connection_hint();
     }
     let mut changed = s.tick(now) || hinted;
+    startup_marks(s);
     changed |= ui::psycho::PsychoUi::<ui::psycho::Action>::poll(s, now, tx);
     if s.take_agent_focus() {
         tx.focus_when_shown(if s.terminal().is_some() { ui::terminal::FOCUS_KEY } else { "pane-agent" }, false);
@@ -34,6 +35,24 @@ pub(crate) fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         s.title = title;
     }
     changed
+}
+
+/// Under `DISCOBOX_CALL_LOG`, says when the window first polled and when every computer had listed
+/// its boxes, on the clock `--demo-boxes` calls are logged on.
+fn startup_marks(s: &State) {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    static SAID: AtomicU8 = AtomicU8::new(0);
+    if std::env::var_os("DISCOBOX_CALL_LOG").is_none() {
+        return;
+    }
+    if SAID.load(Ordering::Relaxed) == 0 {
+        SAID.store(1, Ordering::Relaxed);
+        client::timed::mark("first poll");
+    }
+    if SAID.load(Ordering::Relaxed) == 1 && s.hosts.iter().all(|h| h.loaded()) {
+        SAID.store(2, Ordering::Relaxed);
+        client::timed::mark("every computer listed");
+    }
 }
 
 pub(crate) fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {

@@ -7,6 +7,7 @@ mod chat;
 mod credentials;
 mod harnesses;
 mod pool;
+pub(crate) mod scale;
 mod taskboard;
 
 use super::{Client, ClientError, Operation, Request, Result};
@@ -66,6 +67,11 @@ struct Inner {
     /// The manager's conversation, played from a recording, and its answers to what you send
     /// (`chat`).
     chat: Option<chat::DemoChat>,
+    /// A computer at scale lists these boxes and requests (`scale`).
+    scale: Vec<Value>,
+    scale_requests: Vec<Value>,
+    /// ... and none of the stock demo's.
+    scale_only: bool,
 }
 
 const BOXES: &str = r#"{"sandboxes":[
@@ -149,7 +155,12 @@ impl DemoClient {
 
     fn all_boxes(inner: &Inner) -> Vec<Value> {
         let list: Value = serde_json::from_str(BOXES).expect("fixture");
-        let mut boxes = list["sandboxes"].as_array().cloned().unwrap_or_default();
+        let mut boxes =
+            if inner.scale_only { Vec::new() } else { list["sandboxes"].as_array().cloned().unwrap_or_default() };
+        boxes.extend(inner.scale.iter().cloned().map(|mut b| {
+            scale::observed(&mut b);
+            b
+        }));
         if inner.tasks {
             boxes.extend(taskboard::boxes());
         }
@@ -231,6 +242,7 @@ fn approval_fixtures(inner: &Inner) -> Vec<Value> {
                       "resolved":{"primary.repo":"acme/terraform-provider-acme"}}}}));
     }
     rows.extend(taskboard::requests(inner));
+    rows.extend(inner.scale_requests.iter().cloned());
     if inner.worker_approval_pending {
         rows.push(json!({"kind":"apiAccess","apiAccess":{
             "id":"demo-worker-consent","requesterSandboxId":"demo-api","sandboxId":"demo-ui","status":"pending",

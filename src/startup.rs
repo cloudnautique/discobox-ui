@@ -19,6 +19,19 @@ pub(crate) fn flag(name: &str) -> Option<String> {
 // (`tests/retired_flags.rs`).
 pub(crate) fn init() -> State {
     if demo_requested() {
+        if let Some(n) = flag("demo-boxes").and_then(|n| n.parse::<usize>().ok()) {
+            // `--demo-latency NEAR,FAR` in milliseconds: each call to the demo computer, and to Lab.
+            let ms = |i: usize| {
+                let text = flag("demo-latency").unwrap_or_default();
+                let part = text.split(',').nth(i).or_else(|| text.split(',').next()).unwrap_or("0");
+                std::time::Duration::from_millis(part.trim().parse().unwrap_or(0))
+            };
+            let log = client::timed::CallLog::global();
+            let hosts = hosts::demo_at_scale(n, (ms(0), ms(1)), &log);
+            let mut s = State::new(hosts, Prefs::load());
+            s.connect_all();
+            return s;
+        }
         let host = if std::env::args().any(|a| a == "--first-run") {
             hosts::demo_first_run()
         } else if std::env::args().any(|a| a == "--refused") {
