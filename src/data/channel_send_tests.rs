@@ -181,3 +181,65 @@ fn a_paste_keeps_newlines_and_tabs_and_nothing_else_it_cant_carry() {
     assert_eq!(clean("\u{1b}[200~x\u{1b}[201~"), "x");
     assert_eq!(clean("bell\u{7}\u{1b}[31mred"), "bell[31mred");
 }
+
+/// Over the real client, a message was never sent: the send read the screen of the virtual
+/// `primary`, which the client refuses before asking (`route.rs`), and every message ended *Not
+/// sent · Couldn't check its terminal*. It reads the agent terminal's own screen.
+#[test]
+fn over_the_real_client_a_message_reads_the_agent_terminals_own_screen_and_is_sent() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let base = "/projects/default/sandboxes/box-1/agent/execs";
+    let server = std::thread::spawn(move || {
+        let mut paths = Vec::new();
+        for _ in 0..4 {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let path = line.split(' ').nth(1).unwrap().to_owned();
+            let mut length = 0;
+            loop {
+                line.clear();
+                reader.read_line(&mut line).unwrap();
+                if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = v.trim().parse().unwrap();
+                }
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let answer = if path == base {
+                r#"{"execs":[{"id":"shell-1","status":"running","tty":true},{"id":"ex_agent","status":"running","tty":true,"primary":true}]}"#.to_owned()
+            } else if path.starts_with(&format!("{base}/ex_agent/screen")) {
+                r#"{"rows":3,"cols":40,"cursorRow":1,"cursorCol":2,"lines":["","❯ ",""]}"#.to_owned()
+            } else if path.ends_with("/input") {
+                r#"{"resumeAfter":"2000-01-01T00:00:00.1Z"}"#.to_owned()
+            } else {
+                r#"{"reason":"hook","resumeAfter":"2000-01-01T00:00:00.2Z","hook":{"id":"evt-1","event":"UserPromptSubmit","canonicalEvent":"UserPromptSubmit","createdAt":"2000-01-01T00:00:00Z","payload":{"prompt":"hello"}}}"#.to_owned()
+            };
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                answer.len()
+            );
+            reader.get_mut().write_all(reply.as_bytes()).unwrap();
+            paths.push(path);
+        }
+        paths
+    });
+    crate::net::transport::runtime();
+    let client = crate::client::ApiClient::new(
+        crate::net::endpoint::Endpoint::Http(format!("http://{address}")),
+        crate::net::iroh::IrohOptions::default(),
+    );
+    let chat = ManagerChannel::new(Api::new(Arc::new(client), "default"), "box-1");
+    let delivery = chat.send("hello");
+    assert!(matches!(&delivery, Delivery::Confirmed { prompt, .. } if prompt == "hello"), "{delivery:?}");
+    let paths = server.join().unwrap();
+    assert_eq!(paths[0], base, "it finds the agent terminal");
+    assert!(paths[1].starts_with(&format!("{base}/ex_agent/screen")), "{paths:?}");
+    assert!(paths[2].ends_with("/input"), "{paths:?}");
+}

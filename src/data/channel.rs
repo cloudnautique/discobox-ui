@@ -165,10 +165,16 @@ impl ManagerChannel {
     /// failed call is an outcome, and sending again is the person's choice. Send only to a
     /// running box: a stopped one is started by typing to it (409).
     pub fn send(&self, text: &str) -> Delivery {
-        match self.api.screen(&self.box_id, PRIMARY) {
+        // The screen is read from the agent's terminal by its own id: the client never reads a
+        // virtual `primary` (`client/api/route.rs`), so asking for one failed before any request
+        // and every message ended *Couldn't check its terminal*.
+        let screen = self
+            .agent_terminal()
+            .and_then(|exec| self.api.screen(&self.box_id, &exec).map_err(|e| e.message().to_owned()));
+        match screen {
             Ok(screen) if unsent(&screen) => return Delivery::Unsent,
             Ok(_) => {}
-            Err(e) => return Delivery::Unchecked(e.message().to_owned()),
+            Err(message) => return Delivery::Unchecked(message),
         }
         let text = clean(text);
         let typed =
@@ -180,6 +186,17 @@ impl ManagerChannel {
                 Err(_) => return Delivery::Unconfirmed { after: None },
             };
         self.confirm(&typed.resume_after, &text, CONFIRM_SECONDS)
+    }
+
+    /// The id of the box's agent terminal, the one `primary` names, while it runs.
+    fn agent_terminal(&self) -> Result<String, String> {
+        let execs = self.api.execs(&self.box_id).map_err(|e| e.message().to_owned())?;
+        execs
+            .execs
+            .into_iter()
+            .find(|e| e.primary && e.is_running())
+            .map(|e| e.id)
+            .ok_or_else(|| "Its agent terminal isn’t running.".to_owned())
     }
 
     /// Waits up to `seconds` for the prompt `text` made, after `after`. A different prompt there
