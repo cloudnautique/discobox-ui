@@ -134,7 +134,7 @@ pub fn approval_short(item: &Item) -> String {
 pub fn need_of(h: &crate::app::Host, item: &Item) -> Need {
     let box_name = crate::activity::clean_text(
         &h.find(item.sandbox())
-            .map_or_else(|| item.sandbox().to_owned(), |b| crate::features::boxes::names::shown(b.title()).name),
+            .map_or_else(|| item.sandbox().to_owned(), |b| crate::features::boxes::names::shown(&b.title()).name),
         60,
     );
     let Key { host, kind, id } = item.key.clone();
@@ -146,7 +146,7 @@ pub fn proposal_need(s: &State) -> Option<Need> {
     let (agent, name) = s.proposal_waiting()?;
     let box_name = s
         .find_box(&agent)
-        .map_or_else(|| "Getting started".to_owned(), |b| crate::features::boxes::names::shown(b.title()).name);
+        .map_or_else(|| "Getting started".to_owned(), |b| crate::features::boxes::names::shown(&b.title()).name);
     Some(Need {
         host: agent.host,
         kind: "proposal".into(),

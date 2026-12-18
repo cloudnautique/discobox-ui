@@ -88,7 +88,7 @@ pub fn model(s: &State, family: &Family, animate_lights: bool) -> TaskListModel 
                     let indicator = item.indicator();
                     TaskCard {
                         key: BoxKey { host: item.host.to_string(), id: item.b.id.clone() },
-                        title: item.title().to_owned(),
+                        title: item.title().into_owned(),
                         note: item
                             .b
                             .tag("job")
@@ -104,7 +104,7 @@ pub fn model(s: &State, family: &Family, animate_lights: bool) -> TaskListModel 
             TaskWork { title: referenced.then(|| w.title()), links: links(w), tasks }
         })
         .collect();
-    TaskListModel { count: family.task_count() as u32, lead: family.lead.title().to_owned(), work, animate_lights }
+    TaskListModel { count: family.task_count() as u32, lead: family.lead.title().into_owned(), work, animate_lights }
 }
 
 /// The open task's *Start Box*; none while the box can't be started at all.

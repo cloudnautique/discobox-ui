@@ -18,6 +18,8 @@ pub struct Shown {
 const VERBS: [&str; 3] = ["Running ", "Writing ", "Reading "];
 
 pub fn shown(stored: &str) -> Shown {
+    // Bidi controls go first (`Sandbox::title` drops them too): a name can't reorder its row.
+    let stored = &*crate::model::without_bidi(stored);
     // A spinner frame in front: Braille patterns, U+2800–U+28FF, and the spaces after them.
     let name = stored.trim_start_matches(|c: char| ('\u{2800}'..='\u{28FF}').contains(&c)).trim_start();
     // A name that is only a spinner keeps what was stored: never an empty name.

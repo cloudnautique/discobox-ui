@@ -249,3 +249,23 @@ fn what_the_sidebar_shows_is_what_its_memo_is_keyed_by() {
     s.open_taskboard();
     assert_ne!(collapsed, key(&s), "the Tasks row, selected");
 }
+
+/// A manager named with a right-to-left override (U+202E) can't reverse its row: the sidebar, the
+/// header and the chat show it without its bidi controls ("Release reganam of records" before).
+#[test]
+fn a_name_with_bidi_controls_shows_in_order() {
+    let mut s = State::new(vec![crate::hosts::demo()], Default::default());
+    crate::scenes::managers_scene(&mut s, Some("demo-manager"));
+    s.edit_host_inventory("demo")
+        .unwrap()
+        .boxes_mut()
+        .iter_mut()
+        .find(|b| b.id == "demo-manager")
+        .unwrap()
+        .display_name = "Release \u{202E}manager\u{202C} of \u{2066}records\u{2069}".into();
+    let a11y = scene(s);
+    says(&a11y, &["Release manager of records"]);
+    for c in ['\u{202E}', '\u{202C}', '\u{2066}', '\u{2069}'] {
+        assert!(!a11y.contains(c), "{c:?} reached the screen");
+    }
+}

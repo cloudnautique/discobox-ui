@@ -73,9 +73,9 @@ fn lead(s: &State, f: &Family) -> Lead {
     let indicator = source.indicator();
     Lead {
         key: BoxKey { host: lead.host.to_string(), id: lead.b.id.clone() },
-        title: lead.title().to_owned(),
+        title: lead.title().into_owned(),
         status: work::status_label(source),
-        source: (source.key() != lead.key()).then(|| source.title().to_owned()),
+        source: (source.key() != lead.key()).then(|| source.title().into_owned()),
         computer: lead.computer.to_string(),
         place,
         activity: source.activity.as_ref().map(|a| a.message.clone()).filter(|m| !m.is_empty()),

@@ -52,9 +52,9 @@ pub struct Network {
 }
 
 impl Resources {
-    pub fn lead_title<'a>(&'a self, box_: &'a Sandbox) -> Option<&'a str> {
+    pub fn lead_title<'a>(&'a self, box_: &'a Sandbox) -> Option<std::borrow::Cow<'a, str>> {
         let id = box_.parent_sandbox_id.as_deref()?;
-        Some(self.boxes.iter().find(|lead| lead.id == id).map_or(id, Sandbox::title))
+        Some(self.boxes.iter().find(|lead| lead.id == id).map_or(std::borrow::Cow::Borrowed(id), Sandbox::title))
     }
 }
 
@@ -176,7 +176,7 @@ impl Resources {
                 .reading(b)
                 .unwrap_or(-1.0)
                 .total_cmp(&self.sort.reading(a).unwrap_or(-1.0))
-                .then_with(|| a.title().cmp(b.title()))
+                .then_with(|| a.title().cmp(&b.title()))
                 .then_with(|| a.id.cmp(&b.id))
         });
         boxes

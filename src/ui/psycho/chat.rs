@@ -390,13 +390,13 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ChatModel {
     let outgoing = s.chat_outbox(&target).map(|o| o.items.iter().map(super::composer::outgoing).collect::<Vec<_>>());
     let Some(c) = s.chat_conversation(&target) else {
         let items = outgoing.unwrap_or_default();
-        return ChatModel { name: b.title().to_owned(), manager, stopped, animate, items, ..ChatModel::default() };
+        return ChatModel { name: b.title().into_owned(), manager, stopped, animate, items, ..ChatModel::default() };
     };
     let lines = fold::items(c.turns(), &task_marks(h, b), &report_marks(s, h, b));
     let mut items: Vec<ChatItem> = lines.into_iter().filter_map(|line| item(s, h, b, c, line, now)).collect();
     items.extend(outgoing.unwrap_or_default());
     ChatModel {
-        name: b.title().to_owned(),
+        name: b.title().into_owned(),
         manager,
         loaded: c.loaded(),
         error: c.error().map(str::to_owned),

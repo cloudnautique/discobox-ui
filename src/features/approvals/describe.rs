@@ -45,7 +45,7 @@ pub fn describe(v: &View, known: &[Credential], item: &Item) -> RequestFacts {
     // The box's name is its own words: cleaned and cut short so it can never push out or imitate
     // what the request is for, which is ours.
     let who = clip(
-        &asking.map_or_else(|| item.sandbox().to_owned(), |b| crate::features::boxes::names::shown(b.title()).name),
+        &asking.map_or_else(|| item.sandbox().to_owned(), |b| crate::features::boxes::names::shown(&b.title()).name),
         WHO_LIMIT,
     );
     let title = format!("{who} wants to {action}");

@@ -471,7 +471,7 @@ fn a_managers_own_request_names_the_manager_as_the_asker() {
     let home::HomeGo::Request { id, .. } = card(&s).go else { panic!("a request card") };
     let (manager, title) = {
         let m = s.hosts[0].boxes().iter().find(|b| crate::features::managers::is_manager(b)).expect("a demo manager");
-        (m.id.clone(), crate::features::boxes::names::shown(m.title()).name)
+        (m.id.clone(), crate::features::boxes::names::shown(&m.title()).name)
     };
     s.approvals.items_mut_for_test(|i| {
         if i.key.id == id {

@@ -1,20 +1,52 @@
 use super::*;
 
-/// How long a step waits for what it needs before it fails.
-pub(super) const WAIT: Duration = if cfg!(test) { Duration::from_millis(40) } else { Duration::from_secs(90) };
+/// How long a step waits for what it needs before it fails. Tests poll the demo, so this only has
+/// to outlast a slow runner: 40 ms didn't for removals on macOS CI (#131). A test that wants a step
+/// to run out sets its own with [`short_wait`].
+const WAIT: Duration = if cfg!(test) { Duration::from_secs(10) } else { Duration::from_secs(90) };
+
+#[cfg(test)]
+thread_local! {
+    static TEST_WAIT: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
+}
+
+fn wait() -> Duration {
+    #[cfg(test)]
+    if let Some(wait) = TEST_WAIT.get() {
+        return wait;
+    }
+    WAIT
+}
+
+/// While this lives, a step on this thread (inline jobs run on it) waits 40 ms: for tests whose
+/// harness never answers, so the step runs out.
+#[cfg(test)]
+pub(super) fn short_wait() -> ShortWait {
+    ShortWait(TEST_WAIT.replace(Some(Duration::from_millis(40))))
+}
+
+#[cfg(test)]
+pub(super) struct ShortWait(Option<Duration>);
+
+#[cfg(test)]
+impl Drop for ShortWait {
+    fn drop(&mut self) {
+        TEST_WAIT.set(self.0);
+    }
+}
 
 pub(super) fn pause() {
     std::thread::sleep(Duration::from_millis(if cfg!(test) { 1 } else { 1000 }));
 }
 
-/// Polls until `read` yields a value; fails with `timeout` after [`WAIT`].
+/// Polls until `read` yields a value; fails with `timeout` after [`WAIT`] (in tests, [`wait`]).
 pub(super) fn until<T>(timeout: &str, mut read: impl FnMut() -> Result<Option<T>>) -> Result<T> {
     let start = Instant::now();
     loop {
         if let Some(value) = read()? {
             return Ok(value);
         }
-        if start.elapsed() > WAIT {
+        if start.elapsed() > wait() {
             return Err(crate::client::ClientError::new(timeout));
         }
         pause();

@@ -119,7 +119,7 @@ impl HostNotices {
             let Some(id) = approval.data["id"].as_str().filter(|id| !id.is_empty()) else { continue };
             let key = Key::Approval { kind: approval.kind().into(), id: id.into() };
             let box_name =
-                boxes.iter().find(|b| b.id == approval.sandbox()).map(|b| activity::clean_text(b.title(), 100));
+                boxes.iter().find(|b| b.id == approval.sandbox()).map(|b| activity::clean_text(&b.title(), 100));
             let box_name = box_name.as_deref().filter(|name| !name.is_empty()).unwrap_or("Task");
             let title = activity::clean_text(&approval.title(), 120);
             current.insert(key.clone());
@@ -208,7 +208,7 @@ pub(super) fn box_notices(
         let key = Key::Box(b.id.clone());
         if !b.is_archived() && !duplicate_approval && work::state_for(b, Some(&activity), &power) == WorkState::NeedsYou
         {
-            let box_name = activity::clean_text(b.title(), 100);
+            let box_name = activity::clean_text(&b.title(), 100);
             notices.add(key, Notice { title, body: format!("{computer} · {box_name}") }, &mut changes.post);
         } else if notices.active.remove(&key).is_some() {
             changes.withdraw.push(key);

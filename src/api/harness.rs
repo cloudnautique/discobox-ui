@@ -67,7 +67,7 @@ impl Api {
             .sandboxes
             .into_iter()
             .filter(|b| b.is_running() && !b.is_archived() && b.config.harness_config_id.as_deref() == Some(harness))
-            .map(|b| (b.id.clone(), b.title().to_owned()))
+            .map(|b| (b.id.clone(), b.title().into_owned()))
             .collect();
         sources.sort_by(|a, b| a.1.cmp(&b.1));
         Ok(sources)

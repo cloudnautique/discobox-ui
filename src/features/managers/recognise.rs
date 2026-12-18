@@ -41,7 +41,7 @@ impl Managers {
                 unrecorded(v.ledger, h).into_iter().map(move |m| Candidate {
                     host: h.id().to_owned(),
                     id: m.id.clone(),
-                    name: crate::activity::clean_text(&crate::features::boxes::names::shown(m.title()).name, 60),
+                    name: crate::activity::clean_text(&crate::features::boxes::names::shown(&m.title()).name, 60),
                     computer: crate::activity::clean_text(h.name(), 40),
                     ticked: false,
                 })

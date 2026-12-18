@@ -362,8 +362,10 @@ impl Sandbox {
         self.pool_id.as_deref().map(str::trim).filter(|id| !id.is_empty())
     }
 
-    pub fn title(&self) -> &str {
-        if self.display_name.is_empty() { &self.id } else { &self.display_name }
+    /// The name to show: the server's name, else the id, without bidi controls (a name can't
+    /// reorder what is drawn around it). Renaming starts from this too.
+    pub fn title(&self) -> std::borrow::Cow<'_, str> {
+        without_bidi(if self.display_name.is_empty() { &self.id } else { &self.display_name })
     }
 
     /// Case-insensitive search over the name, id, description, repository and tags.
@@ -448,6 +450,15 @@ mod tests {
 
     fn decode(json: &str) -> Sandbox {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_name_loses_its_bidi_controls_and_keeps_everything_else() {
+        let b = decode(r#"{"id":"b","displayName":"Release \u202emanager\u202c of \u2066records\u2069\u200f\u061c"}"#);
+        assert_eq!(b.title(), "Release manager of records");
+        let plain = decode(r#"{"id":"b","displayName":"Review PR #93 \u2014 caf\u00e9"}"#);
+        assert!(matches!(plain.title(), std::borrow::Cow::Borrowed("Review PR #93 \u{2014} caf\u{e9}")));
+        assert_eq!(decode(r#"{"id":"\u202eb"}"#).title(), "b", "an id stands in for the name, cleaned too");
     }
 
     #[test]
@@ -717,4 +728,19 @@ pub fn capitalized(s: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Bidi controls: embeddings and overrides (U+202A–U+202E), isolates (U+2066–U+2069), the
+/// left-to-right and right-to-left marks (U+200E, U+200F) and the Arabic letter mark (U+061C).
+pub fn is_bidi_control(c: char) -> bool {
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}')
+}
+
+/// `text` without bidi controls; borrowed when it has none.
+pub fn without_bidi(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.chars().any(is_bidi_control) {
+        std::borrow::Cow::Owned(text.chars().filter(|c| !is_bidi_control(*c)).collect())
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
 }

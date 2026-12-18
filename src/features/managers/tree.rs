@@ -194,7 +194,7 @@ pub fn derive<'a>(hosts: impl IntoIterator<Item = &'a Host>) -> Tree<'a> {
             .boxes()
             .iter()
             .filter(|b| !b.is_archived())
-            .map(|b| (crate::features::boxes::names::shown(b.title()).name, b))
+            .map(|b| (crate::features::boxes::names::shown(&b.title()).name, b))
             .collect();
         named.sort_by(|(a, _), (b, _)| natural_cmp(a, b));
         let live: Vec<&Sandbox> = named.into_iter().map(|(_, b)| b).collect();

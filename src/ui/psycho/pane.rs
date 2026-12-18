@@ -343,13 +343,13 @@ fn switch_menu(s: &State, manager: &BoxRef, tx: &mut rune::Tx) {
     let Some(h) = s.host(&manager.host) else { return };
     let Some(m) = h.find(&manager.id) else { return };
     let shown = s.active_task().filter(|_| s.pane_shows() == Some(PaneShows::Task)).map(|p| p.target().id.clone());
-    let mut menu = PopupMenu::new().item(PopupItem::new("manager", m.title().to_owned()).checked(shown.is_none()));
+    let mut menu = PopupMenu::new().item(PopupItem::new("manager", m.title().into_owned()).checked(shown.is_none()));
     let mut ids = Vec::new();
     let tree = crate::features::managers::derive([h]);
     for t in super::managers::workers(&tree, h, m).iter().map(|w| w.b) {
         ids.push(t.id.clone());
         menu = menu.item(
-            PopupItem::new(format!("task:{}", t.id), t.title().to_owned())
+            PopupItem::new(format!("task:{}", t.id), t.title().into_owned())
                 .checked(shown.as_deref() == Some(t.id.as_str())),
         );
     }

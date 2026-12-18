@@ -18,9 +18,9 @@ const WORKERS_SHOWN: usize = 4;
 pub(super) fn worker(s: &State, h: &Host, b: &Sandbox, wall: f64) -> HomeWorker {
     HomeWorker {
         key: BoxKey::of(h, b),
-        name: shown(b.title()).name,
+        name: shown(&b.title()).name,
         // A stopped worker is doing nothing, whatever its name last said.
-        doing: shown(b.title()).doing.filter(|_| b.has_running_runtime()),
+        doing: shown(&b.title()).doing.filter(|_| b.has_running_runtime()),
         item: boxes::item(s, h, b),
         state: agent_state(b, wall).into(),
         diff: if b.tag("ready").is_some() { "ready".into() } else { "\u{2014}".into() },
@@ -75,7 +75,7 @@ pub(super) fn manager(s: &State, m: &managers::Manager, feed: &[FeedEntry], quie
     let soonest =
         files.and_then(|f| f.wakes.iter().filter_map(|w| w.modified).filter(|at| *at >= wall).reduce(f64::min));
     // What the manager itself is doing, from its name (Rule 3), follows its state.
-    let doing = shown(m.b.title()).doing.filter(|_| !stopped);
+    let doing = shown(&m.b.title()).doing.filter(|_| !stopped);
     let state = match &doing {
         Some(doing) => format!("{} \u{b7} {doing}", m.b.lifecycle().title()),
         None if stopped => "Stopped".to_owned(),
@@ -106,7 +106,7 @@ pub(super) fn manager(s: &State, m: &managers::Manager, feed: &[FeedEntry], quie
         activity,
         activity_events,
         key: BoxKey::of(m.host, m.b),
-        name: shown(m.b.title()).name,
+        name: shown(&m.b.title()).name,
         item: boxes::item(s, m.host, m.b),
         next,
         report,

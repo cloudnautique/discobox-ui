@@ -236,7 +236,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
         max_height: s.shell.panel().sections_height(),
         tab: tab(s),
         shortcut: crate::keys::display(crate::keys::PANEL_CHORD),
-        name: b.title().to_owned(),
+        name: b.title().into_owned(),
         switch: switch(&tree, h, b),
         needs: managers::needs(s, h, b, workers),
         needs_unreadable: s.approvals.error().is_some(),

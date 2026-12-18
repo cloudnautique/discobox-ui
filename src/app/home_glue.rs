@@ -73,7 +73,7 @@ impl State {
                     .and_then(|r| r.modified);
                 Facts {
                     key: (host.to_owned(), m.b.id.clone()),
-                    name: crate::features::boxes::names::shown(m.b.title()).name,
+                    name: crate::features::boxes::names::shown(&m.b.title()).name,
                     needs,
                     working,
                     reported: newest.zip(since).is_some_and(|(at, since)| at > since),

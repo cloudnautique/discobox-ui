@@ -163,7 +163,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
     let manager = super::home::recorded_manager(s, h, b);
     let asked = manager.map(|m| Asked {
         avatar: boxes::item(s, h, m).avatar,
-        name: crate::activity::clean_text(m.title(), 60),
+        name: crate::activity::clean_text(&m.title(), 60),
         when: created.map_or_else(String::new, |at| super::managers::ago((wall - at).max(0.0) as i64)),
         quote: crate::activity::clean_text(b.description().unwrap_or_default(), 400),
     });
