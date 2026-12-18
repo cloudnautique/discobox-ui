@@ -99,6 +99,24 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
             ),
             || s.psycho.render("workerActivity", &super::psycho::activity::model(s, h, b, animate_lights), p),
         )
+    } else if manager_page && s.manager_tab() == crate::features::shell::ManagerTab::Chat {
+        // The chat replaces the box's panes; the terminal remounts on return.
+        let target = crate::app::BoxRef::new(h.id(), &b.id);
+        rune::memo(
+            "manager-chat",
+            (
+                revision,
+                &s.selection.selected(),
+                animate_lights,
+                p.dark,
+                s.psycho.version(),
+                s.chat_conversation(&target).map(|c| c.revision()),
+                s.manager_files(&target).map(|f| f.revision),
+                // Its times are relative to now: redrawn when a minute passes.
+                crate::features::usage::unix_now() / 60,
+            ),
+            || chat_page(s, h, b, animate_lights, p),
+        )
     } else if manager_page {
         // Overview, Reports and Jobs replace the box's panes; the terminal remounts on return.
         rune::memo(
@@ -222,6 +240,33 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         },
     );
     col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(header).child(notice(s, p)).child(body)
+}
+
+/// A manager's chat: the thread, kept to its newest line, over where the message box will go.
+fn chat_page(s: &State, h: &crate::app::Host, b: &Sandbox, animate: bool, p: &Palette) -> El {
+    let model = super::psycho::chat::model(s, h, b, animate);
+    let slots = super::psycho::chat::reply_slots(&model, p);
+    let thread = super::psycho::with_slots(slots, || s.psycho.render("chat", &model, p));
+    let target = crate::app::BoxRef::new(h.id(), &b.id);
+    let opened = s.chat_conversation(&target).and_then(|c| c.opened());
+    col()
+        .key("chat-page")
+        .grow(1.0)
+        .w_full()
+        .min_h(0.0)
+        .child(
+            col()
+                .key("chat-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(rune::ScrollSpec::stick_bottom())
+                // Opening a fold or showing more of it grows the thread while it follows its
+                // newest line: stop following before the fold's own line goes above.
+                .stick_bottom_stop_at(opened.map(|k| format!("chat-toggle-{k}")).unwrap_or_default(), 0.0)
+                .child(thread),
+        )
+        .child(s.psycho.render("chatFooter", &model, p))
 }
 
 /// A page with no box header. Reached while the agent is maximized it has no sidebar either, so it

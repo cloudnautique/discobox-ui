@@ -19,4 +19,5 @@ stay in the view. Put styled reusable pieces and their named variants here.
 | `lines.tsx` | `QuietLine`, `ChevronRow` |
 | `usage.tsx` | `UsageAgentRow`, `UsageRestLine` |
 | `avatar.tsx` | `Avatar` (with `agent`, an agent's glyph tile), `initialsOf` |
+| `chat.tsx` | `Bubble`, `TimeLine`, `FoldLine`, `TimedRow`, `Said` |
 | `form.tsx` | `Form`, `Line`, `Switch`, `Disclosure`, `Toggle`, `Radio`, `Code` |

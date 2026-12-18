@@ -11,10 +11,11 @@ fn a_worker_opens_on_activity_and_other_boxes_keep_terminal_first() {
     s.ledger.record(&address, "demo-manager", crate::ledger::Purpose::Manager);
     let a11y = scene(s);
     says(&a11y, &["Activity", "Terminal", "Files", "What it did", "Asked to", "This task", "Open the terminal"]);
-    // A manager and a plain box have no Activity tab: they stay on their terminal.
+    // A manager and a plain box have no Activity tab: a manager opens on its chat (Act 6), a plain
+    // box stays on its terminal.
     let manager = open_box("demo-manager");
     assert_eq!(manager.worker_tab(), None);
-    assert_eq!(manager.manager_tab(), crate::features::shell::ManagerTab::Terminal);
+    assert_eq!(manager.manager_tab(), crate::features::shell::ManagerTab::Chat);
     let plain = open_box("demo-api");
     assert_eq!(plain.worker_tab(), None);
     never_says(&scene(plain), &["What it did", "box-tab-Activity"]);

@@ -11,6 +11,7 @@ mod layout;
 mod run;
 
 mod boxes_glue;
+mod chat_glue;
 mod chooser_glue;
 mod desktop_glue;
 mod details_glue;
@@ -116,6 +117,8 @@ pub enum Msg {
     Usage(crate::features::usage::Reply),
     Harness(Box<crate::features::harness::HarnessMsg>),
     Managers(Box<crate::features::managers::ManagersMsg>),
+    /// A read of a manager's conversation (Act 6).
+    Chat(Box<crate::features::chat::ChatMsg>),
     Onboarding(Box<onboarding::OnboardingMsg>),
     /// An answer for one connection of one computer; dropped, in one place, once that connection
     /// has been replaced.
@@ -147,6 +150,7 @@ impl Msg {
             Msg::Usage(r) => Some(r.asked_of()),
             Msg::Harness(m) => m.asked_of(),
             Msg::Managers(m) => m.asked_of(),
+            Msg::Chat(m) => m.asked_of(),
             Msg::Details(m) => m.asked_of(),
             Msg::Terminals(m) => m.asked_of(),
             Msg::Approvals(m) => m.asked_of(),
@@ -227,6 +231,8 @@ pub struct State {
     pub home: crate::features::home::Home,
     /// What each manager left in its own box (reports and wakes), by computer and box.
     managers: crate::features::managers::Managers,
+    /// Managers' conversations, read from their hooks and held in memory only (Act 6).
+    chat: crate::features::chat::Chat,
     /// Boxes created with a repository, while the server takes their source, and why one failed.
     pub source_deliveries: std::collections::HashMap<BoxRef, crate::features::new_box::SourceDelivery>,
     /// Receipts of boxes made while their computer wasn't connected: delivered once it is.
@@ -308,6 +314,7 @@ impl State {
             boxes: Default::default(),
             home: Default::default(),
             managers: Default::default(),
+            chat: Default::default(),
             source_deliveries: std::collections::HashMap::new(),
             pending_deliveries: Vec::new(),
             selection: Default::default(),

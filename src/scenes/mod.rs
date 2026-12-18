@@ -365,7 +365,7 @@ pub(crate) type Scene<S> = (&'static str, fn(&mut S));
 pub(crate) type Scenes<S> = &'static [Scene<S>];
 
 pub(crate) mod act6_asks;
-mod act6_chat;
+pub(crate) mod act6_chat;
 mod act6_tasks;
 mod home;
 mod main_1;

@@ -11,7 +11,7 @@ import { TabBar, type TabItem } from "../kit/tabs";
 const PRIMARY: Record<string, string> = { start: "Start", stop: "Stop", unarchive: "Restore" };
 
 const MANAGER_TABS: TabItem<ManagerTab>[] = [
-  { id: "terminal", title: "Terminal", icon: "terminal" }, { id: "files", title: "Files", icon: "file" },
+  { id: "chat", title: "Chat", icon: "activity" }, { id: "terminal", title: "Terminal", icon: "terminal" }, { id: "files", title: "Files", icon: "file" },
   { id: "overview", title: "Overview", icon: "activity" }, { id: "reports", title: "Reports", icon: "doc" }, { id: "jobs", title: "Scheduled", icon: "clock" },
 ];
 const WORKER_TABS: TabItem<WorkerTab>[] = [

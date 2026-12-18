@@ -24,6 +24,6 @@ export { workInbox } from "./work/inbox";
 export { taskHeader, taskList } from "./work/rail";
 export { taskServices } from "./inspector/services";
 // Act 6's lanes, empty until each fills its own.
-export { chat } from "./chat/view";
+export { chat, chatFooter } from "./chat/view";
 export { asksPage } from "./asks/page";
 export { taskboard } from "./taskboard/view";

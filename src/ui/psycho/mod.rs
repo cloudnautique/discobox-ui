@@ -85,7 +85,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 26] = [
+const VIEWS: [&str; 27] = [
     "settingsPage",
     "commands",
     "poolResources",
@@ -111,6 +111,7 @@ const VIEWS: [&str; 26] = [
     "taskServices",
     // Act 6's lanes, empty until each fills its own.
     "chat",
+    "chatFooter",
     "asksPage",
     "taskboard",
 ];

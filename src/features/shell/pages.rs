@@ -47,15 +47,15 @@ pub enum ManagerTab {
     Overview,
     Reports,
     Jobs,
-    /// The conversation with the manager (Act 6), what it will open on. Not shown yet: asking for
-    /// it changes nothing.
+    /// The conversation with the manager (Act 6): what a manager whose agent's hooks can be read
+    /// opens on.
     Chat,
 }
 
 impl ManagerTab {
     /// A page the app draws, rather than one of the box's own panes.
     pub fn is_page(self) -> bool {
-        matches!(self, Self::Overview | Self::Reports | Self::Jobs)
+        matches!(self, Self::Overview | Self::Reports | Self::Jobs | Self::Chat)
     }
 }
 
