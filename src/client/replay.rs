@@ -311,6 +311,10 @@ impl ReplayClient {
                 answer
             }
             Operation::Watch => return Ok(recording.watch_frames().into_bytes()),
+            // A recording is of one box's agent terminal: the one exec it lists, running.
+            Operation::Execs => {
+                serde_json::json!({ "execs": [{ "id": "recorded", "status": "running", "tty": true, "primary": true }] })
+            }
             other => return Err(ClientError::new(format!("{other:?} is not in the recording"))),
         };
         Ok(serde_json::to_vec(&body).expect("JSON"))
