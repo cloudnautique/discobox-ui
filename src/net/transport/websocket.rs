@@ -21,7 +21,7 @@ fn config() -> WebSocketConfig {
 impl Transport {
     pub async fn websocket(&self, path: &str) -> Result<WebSocket, ClientError> {
         match self.route().await? {
-            Route::Http { base, client } => http_upgrade(client, &format!("{base}{path}")).await,
+            Route::Http { base, upgrade, .. } => http_upgrade(upgrade, &format!("{base}{path}")).await,
             Route::Unix(socket) => {
                 #[cfg(unix)]
                 {
@@ -115,6 +115,73 @@ async fn http_upgrade(client: &reqwest::Client, url: &str) -> Result<WebSocket, 
 
 fn rejected(status: u16, body: &[u8]) -> ClientError {
     ClientError::answered(status, body, || format!("The terminal websocket answered {status}")).retry_server_errors()
+}
+
+/// Over HTTPS the server (or a proxy in front of it) offers HTTP/2 first, and reqwest's `http2`
+/// is on through iroh's resolver: the upgrade must still go out as HTTP/1.1, or its
+/// `Connection: Upgrade` is dropped and the server answers 426.
+#[cfg(test)]
+mod http1 {
+    use super::*;
+    use rustls::pki_types::pem::PemObject;
+    use std::sync::Arc;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    /// A self-signed certificate for 127.0.0.1, made for this test alone.
+    const CERT: &str = "-----BEGIN CERTIFICATE-----\nMIIBjjCCATOgAwIBAgIUfVO8x/yWpdTb+DHFm//O9i7jKdYwCgYIKoZIzj0EAwIw\nFDESMBAGA1UEAwwJMTI3LjAuMC4xMCAXDTI2MTIxODIwMjc1MloYDzIxMjYxMTI0\nMjAyNzUyWjAUMRIwEAYDVQQDDAkxMjcuMC4wLjEwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAAQ7KjQIShwei0y1MTXjNsMwlPVyW2s48mCY4OiUQOUGNQtVFnGXz5Sn\n5K0iGIfPSeLnBQm8jo//0XpGuzmG+/bno2EwXzAdBgNVHQ4EFgQUK62+uwg3Q0vu\n6TeWAxY8XCZeLwAwHwYDVR0jBBgwFoAUK62+uwg3Q0vu6TeWAxY8XCZeLwAwDwYD\nVR0RBAgwBocEfwAAATAMBgNVHRMBAf8EAjAAMAoGCCqGSM49BAMCA0kAMEYCIQD8\n0Dx4Fu6NswrY+y0u8BS40S8i2JS2nm6wUu+lukTtZAIhALgVdJifdSG/qMXL6haz\nYu7XAb4U7DH0NQnTiPnXQXVZ\n-----END CERTIFICATE-----";
+    const KEY: &str = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg0dn+bORs+WEqDdK7\njU4OltYSpfIQGC5m8J41ZuKEt3qhRANCAAQ7KjQIShwei0y1MTXjNsMwlPVyW2s4\n8mCY4OiUQOUGNQtVFnGXz5Sn5K0iGIfPSeLnBQm8jo//0XpGuzmG+/bn\n-----END PRIVATE KEY-----";
+
+    #[test]
+    fn a_terminal_upgrade_over_https_stays_on_http_1_1_when_http_2_is_offered() {
+        super::super::runtime().block_on(async {
+            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let cert = rustls::pki_types::CertificateDer::from_pem_slice(CERT.as_bytes()).unwrap();
+            let key = rustls::pki_types::PrivateKeyDer::from_pem_slice(KEY.as_bytes()).unwrap();
+            let mut config = rustls::ServerConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(vec![cert], key)
+                .unwrap();
+            config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+            let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("https://{}", listener.local_addr().unwrap());
+            let server = tokio::spawn(async move {
+                let (stream, _) = listener.accept().await.unwrap();
+                let tls = acceptor.accept(stream).await.unwrap();
+                let alpn = tls.get_ref().1.alpn_protocol().map(<[u8]>::to_vec);
+                assert_eq!(alpn.as_deref(), Some(&b"http/1.1"[..]), "the upgrade offered HTTP/2");
+                let mut tls = BufReader::new(tls);
+                let (mut key, mut upgrade, mut line) = (String::new(), false, String::new());
+                while tls.read_line(&mut line).await.unwrap() > 2 {
+                    let lower = line.to_ascii_lowercase();
+                    if let Some(value) = lower.strip_prefix("sec-websocket-key:") {
+                        key = line[line.len() - value.len()..].trim().to_owned();
+                    }
+                    upgrade |= lower.starts_with("connection:") && lower.contains("upgrade");
+                    line.clear();
+                }
+                assert!(upgrade, "Connection: Upgrade reached the server");
+                let accept = derive_accept_key(key.as_bytes());
+                let reply = format!(
+                    "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
+                );
+                tls.get_mut().write_all(reply.as_bytes()).await.unwrap();
+                tls.get_mut().flush().await.unwrap();
+            });
+            let root = reqwest::Certificate::from_pem(CERT.as_bytes()).unwrap();
+            let client = super::super::http_client(&base, true).tls_certs_only([root]).build().unwrap();
+            let socket = tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                http_upgrade(&client, &format!("{base}/projects/p/sandboxes/b/agent/execs/e/attach")),
+            )
+            .await
+            .expect("the upgrade answered");
+            server.await.unwrap();
+            socket.expect("the terminal websocket opened");
+        });
+    }
 }
 
 #[cfg(all(test, unix))]
