@@ -139,3 +139,84 @@ pub fn took(what: &str, started: Instant) {
         eprintln!("step {end:>8.1}ms {:>7.1}ms {what}", started.elapsed().as_secs_f64() * 1e3);
     }
 }
+
+/// What holds a [`Gated`] computer's answers until the test opens it: a computer that never answers, as far as
+/// the window can tell. A watchdog opens it after `limit`, so a window that waits on it fails
+/// instead of hanging.
+#[cfg(test)]
+pub(crate) struct Gate {
+    open: Mutex<bool>,
+    opened: std::sync::Condvar,
+    /// Calls that reached the gate while it was shut.
+    held: AtomicUsize,
+    /// Set when the watchdog, not the test, opened it.
+    forced: std::sync::atomic::AtomicBool,
+}
+
+#[cfg(test)]
+impl Gate {
+    pub(crate) fn new(limit: Duration) -> Arc<Gate> {
+        let gate = Arc::new(Gate {
+            open: Mutex::new(false),
+            opened: std::sync::Condvar::new(),
+            held: Default::default(),
+            forced: Default::default(),
+        });
+        let watchdog = Arc::downgrade(&gate);
+        std::thread::spawn(move || {
+            std::thread::sleep(limit);
+            if let Some(gate) = watchdog.upgrade()
+                && !std::mem::replace(&mut *gate.open.lock().unwrap(), true)
+            {
+                gate.forced.store(true, Ordering::SeqCst);
+                gate.opened.notify_all();
+            }
+        });
+        gate
+    }
+
+    pub(crate) fn open(&self) {
+        *self.open.lock().unwrap() = true;
+        self.opened.notify_all();
+    }
+
+    /// Calls that reached the gate while it was shut.
+    pub(crate) fn held(&self) -> usize {
+        self.held.load(Ordering::SeqCst)
+    }
+
+    /// Whether the watchdog had to open it: something waited on the computer behind it.
+    pub(crate) fn forced(&self) -> bool {
+        self.forced.load(Ordering::SeqCst)
+    }
+}
+
+/// `inner`, behind `gate`.
+#[cfg(test)]
+pub(crate) struct Gated(Arc<dyn Client>, Arc<Gate>);
+
+#[cfg(test)]
+impl Gated {
+    pub(crate) fn new(inner: Arc<dyn Client>, gate: Arc<Gate>) -> Gated {
+        Gated(inner, gate)
+    }
+}
+
+#[cfg(test)]
+impl Client for Gated {
+    fn perform(&self, request: &Request) -> Result<Vec<u8>> {
+        let mut open = self.1.open.lock().unwrap();
+        if !*open {
+            self.1.held.fetch_add(1, Ordering::SeqCst);
+        }
+        while !*open {
+            open = self.1.opened.wait(open).unwrap();
+        }
+        drop(open);
+        self.0.perform(request)
+    }
+
+    fn is_demo(&self) -> bool {
+        self.0.is_demo()
+    }
+}

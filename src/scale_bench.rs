@@ -283,33 +283,46 @@ fn scale_bench_listing() {
     }
 }
 
-/// A far computer that takes a second to answer anything (a slow dial, a slow link) holds up
-/// neither the window nor the near computer: the near one lists its boxes while the far one is
-/// still connecting, and no turn of the window waits on the network.
+/// A far computer that doesn't answer (a slow dial, a dead link) holds up neither the window nor
+/// the near computer: the near one lists its boxes while the far one is still connecting, and no
+/// turn of the window waits on the network.
+///
+/// The far computer answers only when the test opens its gate, so a turn that waited on it would
+/// never end, whatever the machine's load. A wall-clock bound on each turn (once `< 200 ms` with a
+/// one-second far latency) failed on a loaded CI runner when the whole test process stalled for
+/// ~0.5 s with no turn waiting on anything.
 #[test]
 fn a_slow_computer_never_holds_up_the_window_or_the_other_computer() {
+    use crate::client::DemoClient;
+    use crate::client::timed::{Gate, Gated, Timed};
+    use crate::features::hosts::Host;
+    use std::sync::Arc;
     let log = CallLog::new();
-    let hosts = crate::hosts::demo_at_scale(50, (Duration::from_millis(5), Duration::from_millis(1_000)), &log);
+    let gate = Gate::new(Duration::from_secs(20));
+    let near = Timed::new(Arc::new(DemoClient::new(true).with_tasks()), "demo", Duration::from_millis(5), log.clone());
+    let far = Timed::new(Arc::new(DemoClient::scale(50).posing_as_computer()), "lab", Duration::ZERO, log.clone());
+    let hosts = vec![
+        Host::new("demo", "Demo computer", "demo://", true, Arc::new(near)),
+        Host::new("lab", "Lab", "demo://lab", false, Arc::new(Gated::new(Arc::new(far), gate.clone()))),
+    ];
     let mut s = State::new(hosts, Prefs::default());
     s.connect_all();
     let started = Instant::now();
-    let mut slowest = Duration::ZERO;
     let listed = |s: &State, id: &str| s.hosts.find(id).is_some_and(|h| h.loaded());
-    while !listed(&s, "demo") && started.elapsed() < Duration::from_secs(5) {
-        let turn = Instant::now();
+    let turn = |s: &mut State| {
         s.tick(started.elapsed().as_secs_f64());
-        slowest = slowest.max(turn.elapsed());
+        assert!(!gate.forced(), "a turn of the window waited on the far computer");
         std::thread::sleep(Duration::from_millis(5));
+    };
+    while !listed(&s, "demo") && started.elapsed() < Duration::from_secs(15) {
+        turn(&mut s);
     }
     assert!(listed(&s, "demo"), "the near computer listed its boxes");
     assert!(!listed(&s, "lab"), "while the far one is still on its first answer");
-    assert!(started.elapsed() < Duration::from_millis(900), "{:?}", started.elapsed());
-    while !listed(&s, "lab") && started.elapsed() < Duration::from_secs(10) {
-        let turn = Instant::now();
-        s.tick(started.elapsed().as_secs_f64());
-        slowest = slowest.max(turn.elapsed());
-        std::thread::sleep(Duration::from_millis(10));
+    assert!(gate.held() > 0, "the far computer was asked");
+    gate.open();
+    while !listed(&s, "lab") && started.elapsed() < Duration::from_secs(30) {
+        turn(&mut s);
     }
     assert!(listed(&s, "lab"), "the far computer lists its boxes in the end");
-    assert!(slowest < Duration::from_millis(200), "a turn of the window waited {slowest:?}");
 }
