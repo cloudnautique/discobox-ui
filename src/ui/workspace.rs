@@ -80,7 +80,8 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
     let content = if worker_page {
         // Activity replaces the box's panes; the terminal remounts on return.
         rune::memo(
-            "worker-activity",
+            // The view's root key: a memo's key replaces its root's.
+            "js:ui:workerActivity",
             (
                 revision,
                 &s.selection.selected(),

@@ -185,7 +185,8 @@ fn composer(s: &State, h: &Host, b: &Sandbox, animate: bool, p: &Palette) -> El 
 /// Reports: the list and the one open, its Markdown drawn by Rust.
 fn reports(s: &State, h: &Host, b: &Sandbox, animate: bool, p: &Palette) -> El {
     rune::memo(
-        "manager-page",
+        // The view's root key: a memo's key replaces its root's.
+        "js:ui:managerPage",
         (
             s.inventory_view_revision(),
             &s.selection.selected(),

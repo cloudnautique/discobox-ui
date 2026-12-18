@@ -174,3 +174,18 @@ fn a_request_waiting_on_a_worker_is_a_step_with_its_answers() {
     assert!(requests.iter().any(|r| !r.inline), "a trust request only opens the sheet");
     says(&scene(s), &["Wants to trust", "Review"]);
 }
+
+/// A memoised page keeps its view's own root key: a memo keyed otherwise renames the root, which
+/// rune warns about in debug builds and which a lookup by the view's key would then miss.
+#[test]
+fn memoised_pages_keep_their_views_root_key() {
+    let has = |s: State, key: &str| {
+        let rt = runtime(s);
+        rt.elements().into_iter().any(|e| e.key.as_deref() == Some(key))
+    };
+    assert!(has(open_box("demo-worker-triage"), "js:ui:workerActivity"), "a worker's Activity");
+    let mut reports = open_box("demo-manager");
+    reports.set_manager_tab(crate::features::shell::ManagerTab::Reports);
+    assert!(has(reports, "js:ui:managerPage"), "a manager's Reports");
+    assert!(has(open_box("demo-manager"), "manager-chat"), "a manager's chat");
+}
