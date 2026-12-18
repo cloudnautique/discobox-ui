@@ -148,7 +148,7 @@ impl Client for ApiClient {
             let suffix = format!("/{network}/attach?{query}");
             tokio::time::timeout(Duration::from_secs(30), async {
                 let result = self.transport.websocket(&format!("{base}/agent{suffix}")).await;
-                if result.as_ref().is_err_and(|e| e.http_status == Some(404)) {
+                if result.as_ref().is_err_and(|e| matches!(e.http_status, Some(404 | 426))) {
                     self.transport.websocket(&format!("/api{base}{suffix}")).await
                 } else {
                     result

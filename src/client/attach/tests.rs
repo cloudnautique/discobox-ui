@@ -252,3 +252,49 @@ async fn reconnect_now_uses_a_fresh_session_after_the_server_refuses_resume() {
     drop(session);
     worker.await.unwrap();
 }
+
+/// A server whose canonical attach route can't take an upgrade answers it 426 ("Connection
+/// header \"\" does not contain Upgrade") while its `/api/` alias attaches, as the CLI does. The
+/// terminal said *Terminal disconnected* for good; it goes through the alias instead.
+#[tokio::test]
+async fn an_attach_the_canonical_route_refuses_with_426_goes_through_the_alias() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let target = Target::new("project", "box", "exec").unwrap();
+    let client = api(&listener);
+    let transport = client.terminal_transport().unwrap();
+    let server = async {
+        reply(&listener, BOX, RUNNING).await;
+        reply(&listener, EXEC, EXEC_RUNNING).await;
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut stream = BufReader::new(stream);
+        let mut line = String::new();
+        stream.read_line(&mut line).await.unwrap();
+        assert_eq!(line, format!("GET {ATTACH} HTTP/1.1\r\n"));
+        while line != "\r\n" {
+            line.clear();
+            stream.read_line(&mut line).await.unwrap();
+        }
+        let body = r#"{"error":"failed to accept WebSocket connection: WebSocket protocol violation: Connection header \"\" does not contain Upgrade"}"#;
+        let response = format!(
+            "HTTP/1.1 426 Upgrade Required\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.get_mut().write_all(response.as_bytes()).await.unwrap();
+        reply(&listener, BOX, RUNNING).await;
+        reply(&listener, EXEC, EXEC_RUNNING).await;
+        let (stream, _) = listener.accept().await.unwrap();
+        tokio_tungstenite::accept_hdr_async(
+            stream,
+            |request: &tokio_tungstenite::tungstenite::handshake::server::Request, response| {
+                assert_eq!(request.uri(), "/api/projects/project/sandboxes/box/execs/exec/attach?replay=true");
+                Ok(response)
+            },
+        )
+        .await
+        .unwrap()
+    };
+    let check = async { target.connect(transport).await.map(|_| ()).map_err(|_| "no socket") };
+    let (socket, connected) = timeout(Duration::from_secs(5), async { tokio::join!(server, check) }).await.unwrap();
+    drop(socket);
+    assert_eq!(connected, Ok(()), "the alias attached");
+}

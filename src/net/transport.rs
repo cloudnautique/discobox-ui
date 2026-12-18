@@ -179,10 +179,28 @@ pub fn runtime() -> &'static tokio::runtime::Runtime {
     })
 }
 
+/// A client for an HTTP(S) server, honouring the proxy settings unless the server is this
+/// computer's. `http1` keeps it to HTTP/1.1, for a websocket upgrade: over HTTPS the ALPN may
+/// otherwise settle on HTTP/2, and the server answers the upgrade 426.
+pub(super) fn http_client(base: &str, http1: bool) -> reqwest::ClientBuilder {
+    let mut builder =
+        reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).redirect(reqwest::redirect::Policy::none());
+    if is_loopback_url(base) {
+        builder = builder.no_proxy();
+    }
+    if http1 {
+        builder = builder.http1_only();
+    }
+    builder
+}
+
 enum Route {
     Http {
         base: String,
         client: reqwest::Client,
+        /// HTTP/1.1 only, for websocket upgrades: `client` may negotiate HTTP/2 (reqwest's
+        /// `http2` is on through iroh's resolver), which can't carry `Connection: Upgrade`.
+        upgrade: reqwest::Client,
     },
     Unix(std::path::PathBuf),
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -233,14 +251,11 @@ impl Transport {
                 };
                 Ok(match resolved {
                     Endpoint::Http(base) => {
-                        let mut builder = reqwest::Client::builder()
-                            .connect_timeout(Duration::from_secs(10))
-                            .redirect(reqwest::redirect::Policy::none());
-                        if is_loopback_url(&base) {
-                            builder = builder.no_proxy();
-                        }
-                        let client = builder.build().map_err(|e| ClientError::new(format!("HTTP client: {e}")))?;
-                        Route::Http { base, client }
+                        let build = |http1: bool| {
+                            http_client(&base, http1).build().map_err(|e| ClientError::new(format!("HTTP client: {e}")))
+                        };
+                        let (client, upgrade) = (build(false)?, build(true)?);
+                        Route::Http { base, client, upgrade }
                     }
                     Endpoint::Unix(path) => Route::Unix(path),
                     Endpoint::Npipe(path) => Route::Npipe(path),
@@ -377,7 +392,7 @@ impl Transport {
         cursor: Option<i64>,
     ) -> Result<EventBody, ClientError> {
         match self.route().await? {
-            Route::Http { base, client } => {
+            Route::Http { base, client, .. } => {
                 let method =
                     reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| ClientError::new(e.to_string()))?;
                 let mut req = client.request(method, format!("{base}{path}")).header("Accept", accept);

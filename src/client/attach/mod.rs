@@ -62,7 +62,10 @@ impl Target {
         self.require_running(transport).await?;
         let attach = |route| format!("{route}/attach?replay=true");
         match transport.websocket(&attach(&self.agent)).await {
-            Err(error) if error.http_status == Some(404) => {
+            // 404: a server older than the canonical route. 426: a server whose canonical
+            // route can't take an upgrade (it answers "Connection header \"\" does not contain
+            // Upgrade") while its `/api/` alias can; the CLI attaches through the alias.
+            Err(error) if matches!(error.http_status, Some(404 | 426)) => {
                 self.require_running(transport).await?;
                 Ok(transport.websocket(&attach(&self.legacy)).await?)
             }
