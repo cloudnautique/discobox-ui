@@ -71,6 +71,9 @@ pub struct Host {
     pub(super) next_refresh: f64,
     pub(super) last_read: f64,
     pub(super) failures: u32,
+    /// `boxes` is what `events` last made of the listing and the stream, untouched since: an
+    /// event for one listed box can then change that box's row alone.
+    pub(super) rows_from_events: bool,
 }
 
 /// A computer whose box list is being edited: what [`Hosts::edit_inventory`] and
@@ -82,6 +85,7 @@ pub struct HostEdit<'a> {
 
 impl<'a> HostEdit<'a> {
     pub(super) fn new(host: &'a mut Host) -> HostEdit<'a> {
+        host.rows_from_events = false;
         HostEdit { host }
     }
 
@@ -125,6 +129,7 @@ impl Host {
         &mut self.project_id
     }
     pub fn boxes_mut(&mut self) -> &mut Vec<Sandbox> {
+        self.rows_from_events = false;
         &mut self.boxes
     }
     pub fn loaded_mut(&mut self) -> &mut bool {
@@ -241,6 +246,7 @@ impl Host {
             next_refresh: 0.0,
             last_read: f64::NEG_INFINITY,
             failures: 0,
+            rows_from_events: false,
         }
     }
 
