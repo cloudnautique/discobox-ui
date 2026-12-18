@@ -250,3 +250,19 @@ fn scene_chat_stopped() {
     says(&a11y, &["terraform-manager is stopped", "Start", "Start it to send a message"]);
     never_says(&a11y, &["/chat-stop\"", "Not confirmed"]);
 }
+
+/// The message box drew one character: its text field is a slot in the script's frame, and the
+/// frame came from the cache for as long as the model (which holds no text) stayed the same. The
+/// first character changes the model (Send lights up); the rest didn't.
+#[test]
+fn every_character_typed_into_the_message_box_shows() {
+    let mut rt = runtime(manager_chat());
+    let target = BoxRef::new("demo", "demo-manager");
+    for typed in ["h", "he", "hel", "hello"] {
+        rt.state.chat_draft_mut(&target).replace_text(typed);
+        rt.invalidate();
+        rt.frame(rt.state.now + 0.02);
+        let field = item(&rt.a11y_json(), "Message terraform-manager");
+        assert_eq!(field["v"], typed, "the field shows what was typed: {field}");
+    }
+}
