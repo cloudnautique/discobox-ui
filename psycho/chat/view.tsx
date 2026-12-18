@@ -1,15 +1,61 @@
-// A manager's chat (Act 6, docs: SPEC §3, boards 18 and 24), from src/ui/psycho/chat.rs. Read
-// only: where the message box will go there is *Open terminal*. Rust puts the thread in a
-// scroll that keeps to the bottom, and draws each reply's Markdown (the `chat-reply-{key}` slot).
+// A manager's chat (Act 6, docs: SPEC §3, boards 18, 23 and 24), from src/ui/psycho/chat.rs. Rust
+// puts the thread in a scroll that keeps to the bottom, and draws each reply's Markdown (the
+// `chat-reply-{key}` slot). The message box is `composer.tsx`.
 import { send } from "../send";
 import type { ChatItem, ChatModel, TaskRow, ToolCall } from "../model";
 import { T } from "../kit/text";
-import { Button } from "../kit/buttons";
+import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { Avatar } from "../kit/avatar";
 import { Light, boxLight } from "../kit/indicators";
 import { Empty } from "../kit/empty";
 import { Bubble, FoldLine, Said, TimeLine, TimedRow } from "../kit/chat";
+
+type Mine = Extract<ChatItem, { is: "mine" }>;
+
+/** Under one of your messages: where it got to, and what you can do when it may not have. */
+function SentLine(p: { i: Mine; m: ChatModel }) {
+  const i = p.i;
+  const manager = p.m.manager?.key;
+  const again = i.send !== undefined && manager !== undefined
+    ? <Link k={`chat-again-${i.key}`} onPress={() => send.chat({ op: "sendAgain", manager, id: i.send ?? 0 })}>Send again</Link>
+    : undefined;
+  const quiet = (text: string) => <text {...T.caption} noWrap>{text}</text>;
+  // The comma sits against the link, so they share a row without the line's gap.
+  const check = again === undefined
+    ? <Link k={`chat-check-${i.key}`} onPress={() => send.chat({ op: "openTerminal" })}>Check the terminal</Link>
+    : (
+      <row gap={0} align="center">
+        <Link k={`chat-check-${i.key}`} onPress={() => send.chat({ op: "openTerminal" })}>Check the terminal</Link>
+        {quiet(", or")}
+      </row>
+    );
+  let parts: unknown[];
+  switch (i.sent) {
+    case "sending":
+      parts = [quiet("Sending\u2026")];
+      break;
+    case "sent":
+      if (!i.next) return null;
+      parts = [quiet("It\u2019ll read this at its next step")];
+      break;
+    case "unconfirmed":
+      parts = [<text {...T.caption} color="warning" weight={600} noWrap>Not confirmed</text>, quiet("\u00b7"), check, again];
+      break;
+    case "starting":
+      parts = [<text {...T.caption} color="warning" weight={600} noWrap>Not confirmed</text>,
+        quiet(`\u00b7 Its terminal had ended, so ${p.m.name} is starting.`), check, again];
+      break;
+    case "notSent":
+      parts = [<text {...T.caption} color="warning" weight={600} noWrap>Not sent</text>, quiet("\u00b7 Couldn\u2019t check its terminal."), again];
+      break;
+  }
+  return (
+    <row key={`chat-sent-${i.key}`} w="full" justify="end" gap={4} align="center" wrap role="status">
+      {parts.filter((x) => x !== undefined) as never}
+    </row>
+  );
+}
 
 function Calls(p: { k: string; calls: ToolCall[] }) {
   return (
@@ -62,7 +108,15 @@ function Line(p: { item: ChatItem; m: ChatModel; first: boolean }) {
     case "day":
       return <TimeLine k={`chat-${i.key}`} text={i.text} />;
     case "mine":
-      return <Bubble k={`chat-mine-${i.key}`} text={i.text} when={i.when} />;
+      return (
+        <col key={`chat-line-${i.key}`} w="full" gap={4}>
+          {i.about !== undefined && (
+            <row w="full" justify="end"><text {...T.caption} noWrap truncate maxW={560}>{`About ${i.about}`}</text></row>
+          )}
+          <Bubble k={`chat-mine-${i.key}`} text={i.text} when={i.when} />
+          <SentLine i={i} m={p.m} />
+        </col>
+      );
     case "reply":
       return (
         <Said k={`chat-reply-${i.key}`} avatar={avatar}>
@@ -134,26 +188,6 @@ export function chat(_view: unknown, m: ChatModel) {
         {empty && m.error !== undefined && <Empty variant="centered" title="Can’t read its conversation" />}
         {empty && m.loaded && m.error === undefined && <Empty variant="centered" title="Nothing said yet" />}
         {m.items.map((item, n) => <Line item={item} m={m} first={!theirs(m.items[n - 1])} />)}
-      </col>
-    </col>
-  );
-}
-
-/** Where the message box will go: what is happening now, and *Open terminal*. */
-export function chatFooter(_view: unknown, m: ChatModel) {
-  return (
-    <col key="chat-footer" w="full" align="center" px={24} pb={16} pt={4}>
-      <col w="full" maxW={760} gap={8}>
-        {m.handling !== undefined && (
-          <row key="chat-handling" gap={8} align="center" role="status" label={m.handling !== "" ? `Handling an update from ${m.handling}` : "Handling an update"}>
-            <Light state="working" animate={m.animate} />
-            <text {...T.caption} color="text">{m.handling !== "" ? `Handling an update from ${m.handling}` : "Handling an update"}</text>
-          </row>
-        )}
-        <row w="full" minH={56} px={16} gap={12} align="center" radius={16} fill="surface" border="border" borderWidth={1} shadow="card">
-          <text {...T.caption} grow={1} minW={0} wrap>{m.stopped ? `${m.name} is stopped` : `Message ${m.name} in its terminal`}</text>
-          <Button key="chat-open-terminal" variant="secondary" title="Open terminal" onPress={() => send.chat({ op: "openTerminal" })} />
-        </row>
       </col>
     </col>
   );

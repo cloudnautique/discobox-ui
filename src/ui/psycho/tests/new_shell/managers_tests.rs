@@ -307,7 +307,7 @@ fn a_stopped_manager_offers_start_and_says_so_on_its_pages() {
     }
     s.pane_to_summary();
     let a11y = scene(s);
-    says(&a11y, &["Start", "Stopped", "terraform-manager is stopped", "Open terminal", "Summary"]);
+    says(&a11y, &["Start", "Stopped", "terraform-manager is stopped", "Start it to send a message", "Summary"]);
 }
 
 /// In a narrow window the split stacks (terminal above, files below) rather than squeezing the

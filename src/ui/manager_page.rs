@@ -8,7 +8,7 @@ use crate::app::{BoxRef, Host, State};
 use crate::features::shell::{ManagerPaneTab, ManagerTab, PaneShows};
 use crate::features::task_rail::Pane;
 use crate::model::Sandbox;
-use crate::theme::Palette;
+use crate::theme::{Palette, font};
 use rune::{El, col, row};
 
 /// What a selected manager shows under its header. `width` is the room beside the sidebar.
@@ -83,12 +83,13 @@ pub(super) fn task_activity(s: &State, task: &Pane, animate: bool, p: &Palette) 
     s.psycho.render("paneActivity", &model, p)
 }
 
-/// The chat: the thread, kept to its newest line, over where the message box will go.
+/// The chat: the thread, kept to its newest line, over the message box.
 fn chat(s: &State, h: &Host, b: &Sandbox, animate: bool, p: &Palette) -> El {
     let target = BoxRef::new(h.id(), &b.id);
-    rune::memo(
-        // The root's own key: a memo's key replaces its root's.
-        "chat-page",
+    let opened = s.chat_conversation(&target).and_then(|c| c.opened()).map(|k| format!("chat-toggle-{k}"));
+    let thread = rune::memo(
+        // Its root carries the memo's key, so the memo renames nothing.
+        "manager-chat",
         (
             s.inventory_view_revision(),
             &s.selection.selected(),
@@ -96,6 +97,7 @@ fn chat(s: &State, h: &Host, b: &Sandbox, animate: bool, p: &Palette) -> El {
             p.dark,
             s.psycho.version(),
             s.chat_conversation(&target).map(|c| c.revision()),
+            s.chat_outbox(&target).map(|o| o.revision),
             s.manager_files(&target).map(|f| f.revision),
             s.pane_shows(),
             // Its times are relative to now: redrawn when a minute passes.
@@ -103,28 +105,79 @@ fn chat(s: &State, h: &Host, b: &Sandbox, animate: bool, p: &Palette) -> El {
         ),
         || {
             let model = super::psycho::chat::model(s, h, b, animate);
-            let opened = s.chat_conversation(&target).and_then(|c| c.opened());
             let slots = super::psycho::chat::reply_slots(&model, p);
             let thread = super::psycho::with_slots(slots, || s.psycho.render("chat", &model, p));
+            col().key("manager-chat").w_full().child(thread)
+        },
+    );
+    col()
+        .key("chat-page")
+        .grow(1.0)
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(
             col()
-                .key("chat-page")
-                .grow(1.0)
+                .key("chat-scroll")
                 .w_full()
-                .h_full()
+                .grow(1.0)
                 .min_h(0.0)
-                .child(
-                    col()
-                        .key("chat-scroll")
-                        .w_full()
-                        .grow(1.0)
-                        .min_h(0.0)
-                        .scroll(rune::ScrollSpec::stick_bottom())
-                        // Opening a fold or showing more of it grows the thread while it follows
-                        // its newest line: stop following before the fold's own line goes above.
-                        .stick_bottom_stop_at(opened.map(|k| format!("chat-toggle-{k}")).unwrap_or_default(), 0.0)
-                        .child(thread),
-                )
-                .child(s.psycho.render("chatFooter", &model, p))
+                .scroll(rune::ScrollSpec::stick_bottom())
+                // Opening a fold or showing more of it grows the thread while it follows its
+                // newest line: stop following before the fold's own line goes above.
+                .stick_bottom_stop_at(opened.unwrap_or_default(), 0.0)
+                .child(thread),
+        )
+        .child(composer(s, h, b, animate, p))
+}
+
+/// The message box: the script's frame (`chatComposer`) around Rust's text field. Enter sends,
+/// Shift+Enter adds a line.
+fn composer(s: &State, h: &Host, b: &Sandbox, animate: bool, p: &Palette) -> El {
+    let target = BoxRef::new(h.id(), &b.id);
+    let outbox = s.chat_outbox(&target);
+    let handling = s.chat_conversation(&target).and_then(|c| crate::features::chat::fold::handling(c.turns()));
+    rune::memo(
+        "manager-composer",
+        (
+            s.inventory_view_revision(),
+            &s.selection.selected(),
+            animate,
+            p.dark,
+            s.psycho.version(),
+            outbox.map(|o| (o.revision, o.draft.text.as_str())),
+            s.chat_composer(h, b),
+            s.chat_open_task(&target),
+            &handling,
+        ),
+        || {
+            let model = super::psycho::composer::model(s, h, b, handling.clone(), animate);
+            let sends = s.chat_composer(h, b).sends();
+            let empty = rune::TextEdit::default();
+            let draft = outbox.map_or(&empty, |o| &o.draft);
+            let hint = if matches!(model.state, super::psycho::composer::ComposerState::Stopped {}) {
+                "Start it to send a message".to_owned()
+            } else {
+                format!("Message {}", model.name)
+            };
+            let (edit, submit) = (target.clone(), target.clone());
+            let field = rune::text_input(draft, font::BODY)
+                .key("chat-input")
+                .w_full()
+                .wrap_anywhere()
+                .placeholder(&hint, p.text_tertiary)
+                .label(format!("Message {}", model.name))
+                .color(p.text)
+                .disabled(!sends)
+                .reveal_caret_on_focus(true)
+                .on_edit(move |s: &mut State| s.chat_draft_mut(&edit))
+                .on_submit(move |s: &mut State, _| s.send_chat(&submit));
+            let field = rune::auto_grow(field, 1, 8).key("chat-input-scroll");
+            let frame = super::psycho::with_slots(vec![("chat-input".to_owned(), field)], || {
+                s.psycho.render("chatComposer", &model, p)
+            });
+            // Its root carries the memo's key, so the memo renames nothing.
+            col().key("manager-composer").w_full().child(frame)
         },
     )
 }

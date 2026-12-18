@@ -1,6 +1,7 @@
 //! A manager's conversation as the chat reads it (Act 6): pages of its hook records, and the
 //! records after a point in the server's true order. Reading only, from hooks, never the screen.
-//! Sending and stopping come later (slice 8) on the same channel.
+//! Sending and stopping (slice 8) go through it too: [`ManagerChannel::send`] and
+//! [`ManagerChannel::stop`].
 //!
 //! One channel serves every transport: the HTTP API, the replay of a recording
 //! (`client::replay`) and the demo (which plays a recording too), because each is a
@@ -11,8 +12,9 @@
 //! `resumeAfter` has nanoseconds. [`ManagerChannel::follow`] walks `/wait` from a point and says
 //! where each record came, so the reader can put a second's records in the order they happened.
 
-use crate::api::conversation::{HookQuery, HookRecord};
+use crate::api::conversation::{HookQuery, HookRecord, Input};
 use crate::api::{Api, ApiError};
+use crate::model::Screen;
 use serde_json::Value;
 
 /// The most records one page holds (the route's limit).
@@ -43,6 +45,64 @@ const WAIT_SECONDS: u64 = 1;
 
 /// The most `/wait` calls in one walk; a busy agent's walk carries on at the next tick.
 const STEPS: usize = 60;
+
+/// How long a send waits for its prompt to arrive, in seconds (SPEC §3: *Not confirmed in 15 s*).
+pub const CONFIRM_SECONDS: u64 = 15;
+
+/// What became of a message (SPEC §3 "Sending", and the slice 1 spike). Every outcome but
+/// `Unconfirmed` is certain; none of them is ever retried by the app.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Delivery {
+    /// Its prompt arrived: the record that says so. `merged` when text already at the terminal's
+    /// prompt went in front of it (the prompt ends with what was sent).
+    Confirmed { id: String, prompt: String, merged: bool },
+    /// Typed, or perhaps typed, but its prompt didn't arrive in time, or the connection dropped.
+    /// `after` is where it went in, when the server said: a matching prompt after it still counts.
+    Unconfirmed { after: Option<String> },
+    /// Text someone else left at the terminal's prompt: nothing was sent.
+    Unsent,
+    /// The terminal had ended (409). The server starts a stopped box when typed to, so the box is
+    /// probably starting; the text was not delivered.
+    Closed,
+    /// This sign-in may read the manager but not type to it (403).
+    Refused,
+    /// Its terminal couldn't be read to check for unsent text: nothing was sent.
+    Unchecked(String),
+}
+
+/// Strips what a paste can't carry: bracketed-paste markers, and control characters other than
+/// newline and tab (SPEC §3 "Sending" 2). Line endings become `\n`.
+pub fn clean(text: &str) -> String {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let text = text.replace("\u{1b}[200~", "").replace("\u{1b}[201~", "");
+    text.chars().filter(|c| matches!(c, '\n' | '\t') || !c.is_control()).collect()
+}
+
+/// The prompt glyphs of the agents the chat sends to: Claude Code's `❯`, Codex's `›`.
+const PROMPTS: [char; 2] = ['\u{276f}', '\u{203a}'];
+
+/// Whether the screen shows text at the agent's prompt that wasn't sent (the spike's rule). The
+/// cursor sits in the prompt: on its first row past the glyph and a space, or on a later row of
+/// the same prompt (a draft of several lines). The row's text alone can't tell: Codex shows a
+/// placeholder there. A screen with the cursor elsewhere says nothing is there.
+pub fn unsent(screen: &Screen) -> bool {
+    let Some(row) = screen.lines.get(screen.cursor_row) else { return false };
+    let first = |line: &str| line.trim_start().starts_with(PROMPTS);
+    if first(row) {
+        return screen.cursor_col > 2;
+    }
+    // A later row of a prompt with several lines: walk up through the prompt to its first row.
+    for line in screen.lines[..screen.cursor_row].iter().rev() {
+        if first(line) {
+            return true;
+        }
+        let rule = line.trim_start().starts_with('\u{2500}');
+        if rule || line.trim().is_empty() || !line.starts_with(' ') {
+            return false;
+        }
+    }
+    false
+}
 
 /// What a walk found.
 #[derive(Clone, Debug, Default)]
@@ -97,6 +157,53 @@ impl ManagerChannel {
         let query =
             HookQuery { since: Some(since.to_owned()), order: Some("asc"), limit: Some(PAGE), ..HookQuery::default() };
         Ok(self.api.hooks(&self.box_id, &query)?.hooks)
+    }
+
+    /// Sends `text` to the agent's terminal and says what became of it. It reads the screen first
+    /// and sends nothing over text left at the prompt; then types the text and Enter in one
+    /// call, once, and waits up to 15 s for its prompt from where it went in. Never retried: a
+    /// failed call is an outcome, and sending again is the person's choice. Send only to a
+    /// running box: a stopped one is started by typing to it (409).
+    pub fn send(&self, text: &str) -> Delivery {
+        match self.api.screen(&self.box_id, PRIMARY) {
+            Ok(screen) if unsent(&screen) => return Delivery::Unsent,
+            Ok(_) => {}
+            Err(e) => return Delivery::Unchecked(e.message().to_owned()),
+        }
+        let text = clean(text);
+        let typed =
+            match self.api.input(&self.box_id, PRIMARY, &[Input::Text(text.clone()), Input::Key("Enter".into())]) {
+                Ok(typed) => typed,
+                Err(e) if e.status() == Some(409) => return Delivery::Closed,
+                Err(e) if e.status() == Some(403) => return Delivery::Refused,
+                // The connection dropped, or the server failed: it may have arrived.
+                Err(_) => return Delivery::Unconfirmed { after: None },
+            };
+        self.confirm(&typed.resume_after, &text, CONFIRM_SECONDS)
+    }
+
+    /// Waits up to `seconds` for the prompt `text` made, after `after`. A different prompt there
+    /// first (someone else's), a time-out or a dropped connection: not confirmed.
+    pub fn confirm(&self, after: &str, text: &str, seconds: u64) -> Delivery {
+        let unconfirmed = Delivery::Unconfirmed { after: Some(after.to_owned()) };
+        let Ok(waited) = self.api.wait(&self.box_id, PRIMARY, Some(after), &["UserPromptSubmit"], &[], seconds) else {
+            return unconfirmed;
+        };
+        let Some(hook) = waited.hook.filter(|_| waited.reason == "hook") else { return unconfirmed };
+        let prompt = hook.payload.get("prompt").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let sent = text.trim_end();
+        if prompt.trim_end() == sent {
+            Delivery::Confirmed { id: hook.id, prompt, merged: false }
+        } else if !sent.is_empty() && prompt.trim_end().ends_with(sent) {
+            Delivery::Confirmed { id: hook.id, prompt, merged: true }
+        } else {
+            unconfirmed
+        }
+    }
+
+    /// *Stop*: Escape, once. No hook comes of it; the turn closes when the program goes idle.
+    pub fn stop(&self) -> Result<(), ApiError> {
+        self.api.input(&self.box_id, PRIMARY, &[Input::Key("Escape".into())]).map(|_| ())
     }
 
     /// Walks `/wait` on the agent's terminal from `after`, one record or state at a time, until
@@ -184,3 +291,7 @@ mod tests {
         assert!(again.records.is_empty() && again.states.is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "channel_send_tests.rs"]
+mod send_tests;

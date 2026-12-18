@@ -32,6 +32,8 @@ pub struct Recording {
     refused_waits: Vec<(u16, Value)>,
     /// Every `/input` call's status and answer, in the order they were made.
     inputs: Vec<(u16, Value)>,
+    /// Every `/screen` answer, in the order they were read.
+    screens: Vec<Value>,
     /// The latest `resumeAfter` the server gave: where "now" is once the recording has played.
     end: Option<(Instant, String)>,
 }
@@ -60,6 +62,7 @@ impl Recording {
         let mut wait_requests = Vec::new();
         let mut refused_waits = Vec::new();
         let mut inputs = Vec::new();
+        let mut screens = Vec::new();
         let mut end: Option<(Instant, String)> = None;
         let steps = file["segments"].as_array().into_iter().flatten().flat_map(|s| s["steps"].as_array()).flatten();
         for step in steps.filter(|s| s["kind"] == "http") {
@@ -71,7 +74,9 @@ impl Recording {
             {
                 end = Some((at, text.to_owned()));
             }
-            if path.ends_with("/input") {
+            if path.ends_with("/screen") && status == 200 {
+                screens.push(step["response"].clone());
+            } else if path.ends_with("/input") {
                 inputs.push((status, step["response"].clone()));
             } else if path.ends_with("/wait") {
                 let mut request = step["request"].clone();
@@ -94,7 +99,7 @@ impl Recording {
         }
         waits.sort_by_key(|(at, _)| *at);
         let hooks = waits.iter().filter(|(_, a)| a["reason"] == "hook").map(|(_, a)| a["hook"].clone()).collect();
-        Ok(Recording { hooks, waits, wait_requests, refused_waits, inputs, end })
+        Ok(Recording { hooks, waits, wait_requests, refused_waits, inputs, screens, end })
     }
 
     /// Every `/wait` request body in the recording, in the order it was sent.
@@ -174,6 +179,31 @@ impl Recording {
         &self.refused_waits
     }
 
+    /// Only the named segments of a recording's JSON, for a test that plays one part of it.
+    pub fn segments(text: &str, names: &[&str]) -> Result<Recording> {
+        let mut file: Value = serde_json::from_str(text).map_err(|e| ClientError::new(format!("recording: {e}")))?;
+        if let Some(segments) = file["segments"].as_array_mut() {
+            segments.retain(|s| s["segment"].as_str().is_some_and(|n| names.contains(&n)));
+        }
+        Recording::parse(&file.to_string())
+    }
+
+    /// A hook record or program state that happens after the recording (the demo's manager
+    /// answering): `answer` is a `/wait` answer, `{reason, hook | programStatus, resumeAfter}`.
+    /// Kept in order with the rest.
+    pub fn push(&mut self, answer: Value) {
+        let Some(at) = answer["resumeAfter"].as_str().and_then(Instant::parse) else { return };
+        let text = answer["resumeAfter"].as_str().unwrap_or_default().to_owned();
+        if answer["reason"] == "hook" {
+            self.hooks.push(answer["hook"].clone());
+        }
+        self.waits.push((at, answer));
+        self.waits.sort_by_key(|(at, _)| *at);
+        if self.end.as_ref().is_none_or(|(latest, _)| at > *latest) {
+            self.end = Some((at, text));
+        }
+    }
+
     /// The `/input` answers, in the order they were recorded.
     pub fn inputs(&self) -> &[(u16, Value)] {
         &self.inputs
@@ -200,11 +230,15 @@ impl Recording {
 /// A transport that answers from a [`Recording`]. Everything but the conversation's operations
 /// is refused, so a test can't mistake it for a server.
 pub struct ReplayClient {
-    recording: Recording,
+    recording: Mutex<Recording>,
     /// The `/input` answers still to give.
     inputs: Mutex<VecDeque<(u16, Value)>>,
     /// The refused `/wait` answers still to give, while the box is stopped.
     refused_waits: Mutex<VecDeque<(u16, Value)>>,
+    /// The `/screen` answers still to give; the last is given again once they run out.
+    screens: Mutex<VecDeque<Value>>,
+    /// What was typed into the terminal, each call's `input` as sent.
+    typed: Mutex<Vec<Value>>,
     stopped: AtomicBool,
 }
 
@@ -212,7 +246,25 @@ impl ReplayClient {
     pub fn new(recording: Recording) -> ReplayClient {
         let inputs = Mutex::new(recording.inputs().iter().cloned().collect());
         let refused_waits = Mutex::new(recording.refused_waits().iter().cloned().collect());
-        ReplayClient { recording, inputs, refused_waits, stopped: AtomicBool::new(false) }
+        let screens = Mutex::new(recording.screens.iter().cloned().collect());
+        ReplayClient {
+            recording: Mutex::new(recording),
+            inputs,
+            refused_waits,
+            screens,
+            typed: Mutex::new(Vec::new()),
+            stopped: AtomicBool::new(false),
+        }
+    }
+
+    /// What was typed so far: each `/input` call's `input`, in order.
+    pub fn typed(&self) -> Vec<Value> {
+        self.typed.lock().expect("replay lock").clone()
+    }
+
+    /// Adds what happens after the recording (see [`Recording::push`]).
+    pub fn push(&self, answer: Value) {
+        self.recording.lock().expect("replay lock").push(answer);
     }
 
     /// Plays the box as stopped: each `/wait` gives the next refusal the recording holds, until an
@@ -225,11 +277,12 @@ impl ReplayClient {
     pub fn answer(&self, request: &Request) -> Result<Vec<u8>> {
         let empty = json!({});
         let payload = request.payload.as_ref().unwrap_or(&empty);
+        let recording = self.recording.lock().expect("replay lock");
         let body = match request.operation {
             Operation::HarnessHooks => {
                 let page = hooks_query(payload);
                 let terminal = request.exec_id.as_deref();
-                self.recording.page(terminal, page.since, page.until, page.order, page.limit as usize)
+                recording.page(terminal, page.since, page.until, page.order, page.limit as usize)
             }
             Operation::HookWait if self.stopped.load(Ordering::SeqCst) => {
                 let refusal = self.refused_waits.lock().expect("replay lock").pop_front();
@@ -237,8 +290,14 @@ impl ReplayClient {
                     refusal.ok_or_else(|| ClientError::new("The recording has no more refused waits."))?;
                 return Err(refused(status, &answer));
             }
-            Operation::HookWait => self.recording.wait(&payload["until"])?,
+            Operation::HookWait => recording.wait(&payload["until"])?,
+            Operation::Screen => {
+                let mut screens = self.screens.lock().expect("replay lock");
+                let next = if screens.len() > 1 { screens.pop_front() } else { screens.front().cloned() };
+                next.ok_or_else(|| ClientError::new("The recording has no screen."))?
+            }
             Operation::ExecInput => {
+                self.typed.lock().expect("replay lock").push(payload["input"].clone());
                 self.stopped.store(false, Ordering::SeqCst);
                 let (status, answer) = self
                     .inputs
@@ -251,7 +310,7 @@ impl ReplayClient {
                 }
                 answer
             }
-            Operation::Watch => return Ok(self.recording.watch_frames().into_bytes()),
+            Operation::Watch => return Ok(recording.watch_frames().into_bytes()),
             other => return Err(ClientError::new(format!("{other:?} is not in the recording"))),
         };
         Ok(serde_json::to_vec(&body).expect("JSON"))

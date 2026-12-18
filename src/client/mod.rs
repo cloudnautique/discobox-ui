@@ -12,6 +12,8 @@ mod demo_files;
 pub(crate) mod events;
 pub mod files;
 #[cfg(test)]
+pub mod flaky;
+#[cfg(test)]
 pub(crate) mod loopback;
 pub mod replay;
 pub(crate) mod source;

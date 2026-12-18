@@ -8,13 +8,14 @@
 //! pages from their newest second. Repeats are dropped by id. A refused read waits five minutes.
 
 pub mod fold;
+pub mod send;
 pub mod thread;
 
 use crate::api::conversation::HookRecord;
 use crate::app::{BoxRef, Msg};
 use crate::client::ClientError;
 use crate::cx::Cx;
-use crate::data::channel::{self, Followed, ManagerChannel};
+use crate::data::channel::{self, Delivery, Followed, ManagerChannel};
 use crate::data::poll::backoff;
 use crate::data::{Every, Poll, Presence, REFUSED_SECONDS};
 use crate::jobs::Scoped;
@@ -22,6 +23,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use thread::{IDLE, Rec, Turn};
 
 pub use fold::{Item, ReportMark, TaskMark, UpdateRow};
+pub use send::{About, Composer, Notice, Outbox, Outgoing, SendState};
 
 /// The open manager while it works, and otherwise.
 const OPEN_WORKING: Every = Every { focused: Some(2.0), visible: Some(2.0), hidden: Some(15.0) };
@@ -73,13 +75,17 @@ pub struct Reply {
 
 pub enum ChatMsg {
     Read(Scoped<Reply>),
+    Sent(Scoped<send::SendReply>),
+    Stopped(Scoped<send::StopReply>),
 }
 
 impl ChatMsg {
-    /// The connection a read was asked of.
+    /// The connection a read, send or stop was asked of.
     pub fn asked_of(&self) -> Option<(&str, u64)> {
         match self {
             ChatMsg::Read(s) => Some((&s.scope.host, s.scope.generation)),
+            ChatMsg::Sent(s) => Some((&s.scope.host, s.scope.generation)),
+            ChatMsg::Stopped(s) => Some((&s.scope.host, s.scope.generation)),
         }
     }
 }
@@ -222,8 +228,13 @@ fn stamp(second: i64) -> String {
 #[derive(Default)]
 pub struct Chat {
     by_box: BTreeMap<(String, String), Conversation>,
+    /// Each manager's messages on their way and its draft: kept across connections, until the
+    /// app quits.
+    outboxes: BTreeMap<(String, String), Outbox>,
     /// The order records arrived in, across conversations.
     seq: u64,
+    /// The last message id given.
+    sends: u64,
 }
 
 fn key(target: &BoxRef) -> (String, String) {
@@ -235,9 +246,85 @@ impl Chat {
         self.by_box.get(&key(target))
     }
 
+    pub fn outbox(&self, target: &BoxRef) -> Option<&Outbox> {
+        self.outboxes.get(&key(target))
+    }
+
+    pub fn outbox_mut(&mut self, target: &BoxRef) -> &mut Outbox {
+        self.outboxes.entry(key(target)).or_default()
+    }
+
+    /// Sends what is in `target`'s message box, about the task open beside it unless its chip
+    /// was closed. The caller has checked the manager can take a message now.
+    pub fn send(&mut self, cx: &mut Cx, target: &BoxRef, open: Option<About>, working: bool, second: i64) {
+        let outbox = self.outboxes.entry(key(target)).or_default();
+        let text = outbox.draft.text.trim_end().to_owned();
+        if text.trim().is_empty() {
+            return;
+        }
+        let about = outbox.about(open);
+        self.sends += 1;
+        let id = self.sends;
+        let generation = cx.host(&target.host).map_or(0, |h| h.generation());
+        let wire = outbox.push(id, text, about, second, working, generation);
+        outbox.draft.replace_text("");
+        self.deliver(cx, target, id, wire, generation);
+    }
+
+    /// *Send again*: the person's choice, for a message that may not have arrived.
+    pub fn send_again(&mut self, cx: &mut Cx, target: &BoxRef, id: u64, working: bool) {
+        let generation = cx.host(&target.host).map_or(0, |h| h.generation());
+        let Some(wire) = self.outboxes.get_mut(&key(target)).and_then(|o| o.again(id, working, generation)) else {
+            return;
+        };
+        self.deliver(cx, target, id, wire, generation);
+    }
+
+    fn deliver(&mut self, cx: &mut Cx, target: &BoxRef, id: u64, wire: String, generation: u64) {
+        let Some((api, scope)) = cx.api(&target.host) else {
+            // No connection: nothing was sent.
+            let detail = Delivery::Unchecked("Not connected".into());
+            self.outbox_mut(target).delivered(id, generation, detail);
+            return;
+        };
+        let chat = ManagerChannel::new(api, target.id.clone());
+        let target = target.clone();
+        cx.spawn_scoped(
+            scope,
+            id,
+            move || send::SendReply { delivery: chat.send(&wire), target, id },
+            |s| Msg::Chat(Box::new(ChatMsg::Sent(s))),
+        );
+    }
+
+    /// *Stop*: Escape, once. The turn closes when the program goes idle.
+    pub fn stop(&mut self, cx: &mut Cx, target: &BoxRef) {
+        let outbox = self.outboxes.entry(key(target)).or_default();
+        if outbox.stopping {
+            return;
+        }
+        let Some((api, scope)) = cx.api(&target.host) else { return };
+        outbox.stopping = true;
+        outbox.revision += 1;
+        let chat = ManagerChannel::new(api, target.id.clone());
+        let target = target.clone();
+        cx.spawn_scoped(
+            scope,
+            0,
+            move || send::StopReply { typed: chat.stop().is_ok(), target },
+            |s| Msg::Chat(Box::new(ChatMsg::Stopped(s))),
+        );
+    }
+
     /// Reads the managers on screen and those the sidebar lines need, when each is due. `off`
     /// is Manual refresh or a pause: only the open chat is read then.
     pub fn tick(&mut self, cx: &mut Cx, targets: &[Target], presence: Presence, off: bool, now: f64) {
+        // What was in flight on a connection since replaced is no longer known.
+        for ((host, _), outbox) in self.outboxes.iter_mut() {
+            if let Some(generation) = cx.host(host).map(|h| h.generation()) {
+                outbox.retire(generation);
+            }
+        }
         for target in targets {
             if !target.open && off {
                 continue;
@@ -350,7 +437,31 @@ impl Chat {
     }
 
     pub fn update(&mut self, cx: &mut Cx, msg: ChatMsg) {
-        let ChatMsg::Read(answer) = msg;
+        let answer = match msg {
+            ChatMsg::Read(answer) => answer,
+            ChatMsg::Sent(answer) => {
+                let send::SendReply { target, id, delivery } = answer.value;
+                let confirmed = matches!(delivery, Delivery::Confirmed { .. });
+                self.outbox_mut(&target).delivered(id, answer.scope.generation, delivery);
+                // Its prompt is there: read it, and what answers it, soon.
+                if confirmed && let Some(c) = self.by_box.get_mut(&key(&target)) {
+                    c.poll.soon();
+                }
+                return;
+            }
+            ChatMsg::Stopped(answer) => {
+                // It stays stopping until the turn closes, unless Escape never reached it.
+                if !answer.value.typed {
+                    let outbox = self.outbox_mut(&answer.value.target);
+                    outbox.stopping = false;
+                    outbox.revision += 1;
+                }
+                if let Some(c) = self.by_box.get_mut(&key(&answer.value.target)) {
+                    c.poll.soon();
+                }
+                return;
+            }
+        };
         let Some(c) = self.by_box.get_mut(&key(&answer.value.target)) else { return };
         // An answer for a conversation since started over (a new connection) is not this one's.
         if answer.attempt != c.epoch || !c.poll.is_for(answer.scope.generation) {
@@ -415,6 +526,13 @@ impl Chat {
         };
         if new > 0 || first {
             c.settle();
+            if let Some(outbox) = self.outboxes.get_mut(&key(&answer.value.target)) {
+                outbox.reconcile(&c.turns);
+                if outbox.stopping && !c.working() {
+                    outbox.stopping = false;
+                    outbox.revision += 1;
+                }
+            }
         }
     }
 
@@ -430,3 +548,6 @@ impl Chat {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod send_tests;

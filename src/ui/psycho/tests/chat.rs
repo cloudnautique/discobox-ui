@@ -27,13 +27,14 @@ fn scene_chat_manager() {
             "Ran a command, collapsed",
             "Tea is a drink made by steeping dried leaves in hot water.",
             "Different clouds have different shapes and heights",
-            "Open terminal",
+            "Message terraform-manager",
+            "Send",
         ],
     );
     // The demo's conversation ended just now, not on the day it was recorded.
     never_says(&a11y, &["January 2000", "Jan 2000"]);
-    // Read only: nothing here sends.
-    never_says(&a11y, &["chat-send", "chat-stop", "Agent terminal"]);
+    // Idle, with nothing to say: no notice over the box, and no Stop.
+    never_says(&a11y, &["Agent terminal", "Unsent text", "is stopped", "Not confirmed"]);
 }
 
 /// The chat with the summary beside it (SPEC §2): its tasks, schedule, latest report and repository.
@@ -130,7 +131,10 @@ fn a_tool_run_opens_to_its_calls() {
 #[test]
 fn open_terminal_shows_the_managers_terminal_and_a_task_row_opens_the_task() {
     let mut rt = runtime(manager_chat());
-    press(&mut rt, "chat-open-terminal");
+    // Each of the message box's notices that sends you to the terminal does it the same way.
+    rt.state.chat_outbox_notice_for_test(&BoxRef::new("demo", "demo-manager"));
+    rt.invalidate();
+    press(&mut rt, "chat-unsent-action");
     assert_eq!(rt.state.manager_tab(), ManagerTab::Chat, "the chat stays");
     assert_eq!(rt.state.pane_shows(), Some(PaneShows::Manager(ManagerPaneTab::Terminal)));
     let mut rt = runtime(updates());
@@ -213,4 +217,36 @@ fn the_header_and_the_summary_count_the_same_tasks() {
     let workers = crate::ui::psycho::managers::workers(&tree, h, b);
     let (status, _) = crate::ui::psycho::managers::status(&s, h, b, workers, 0);
     assert_eq!(status, format!("{running} tasks running"));
+}
+
+fn scene_of(build: fn(&mut State)) -> State {
+    let mut s = State::new(vec![crate::hosts::demo()], Default::default());
+    build(&mut s);
+    s
+}
+
+/// Board 23: a message that may not have arrived, and text left at the terminal's prompt.
+#[test]
+fn scene_chat_states() {
+    let a11y = scene(scene_of(crate::scenes::act6_chat::chat_states));
+    says(&a11y, &["Open a branch for it", "Not confirmed", "Check the terminal", "Send again"]);
+    says(&a11y, &["Unsent text in its terminal", "Open terminal", "Message terraform-manager"]);
+    never_says(&a11y, &["/chat-stop\"", "Sending\u{2026}", "is stopped"]);
+}
+
+/// Boards 20 and 23: sent while it works, about the task open beside the chat, with Stop.
+#[test]
+fn scene_chat_working() {
+    let a11y = scene(scene_of(crate::scenes::act6_chat::chat_working));
+    says(&a11y, &["Skip the Windows runner", "It\u{2019}ll read this at its next step"]);
+    says(&a11y, &["About Triage 4 new issues", "/chat-stop\"", "Send"]);
+    never_says(&a11y, &["Not confirmed", "Unsent text", "Send now"]);
+}
+
+/// Board 23: a stopped manager is offered Start, and its box sends nothing.
+#[test]
+fn scene_chat_stopped() {
+    let a11y = scene(scene_of(crate::scenes::act6_chat::chat_stopped));
+    says(&a11y, &["terraform-manager is stopped", "Start", "Start it to send a message"]);
+    never_says(&a11y, &["/chat-stop\"", "Not confirmed"]);
 }

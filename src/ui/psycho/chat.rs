@@ -1,7 +1,6 @@
 //! The chat lane's area (Act 6, SPEC §3, boards 18 and 24): a manager's conversation, read only.
 //! The thread is drawn by `psycho/chat/view.tsx`; each reply's Markdown is Rust's (the renderer
-//! Reports use), handed to the script as a slot. Where the message box will go (slice 8) there is
-//! *Open terminal*.
+//! Reports use), handed to the script as a slot. The message box is `composer`'s.
 
 use super::boxes::{self, BoxItem, BoxKey};
 use crate::app::{BoxRef, Host, State};
@@ -50,6 +49,17 @@ pub enum ChatItem {
         key: String,
         text: String,
         when: String,
+        /// *About {name}*: the task it was sent about (its first line, shown as a chip).
+        #[cfg_attr(test, ts(optional))]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        about: Option<String>,
+        sent: super::composer::Arrival,
+        /// The message this window sent, for *Send again*.
+        #[cfg_attr(test, ts(optional))]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        send: Option<u32>,
+        /// *It'll read this at its next step*: sent while it worked, and not yet answered.
+        next: bool,
     },
     /// Its Markdown is the slot `chat-reply-{key}`.
     Reply {
@@ -202,8 +212,20 @@ pub enum ChatAction {
     ShowEarlier { key: String },
     /// *Load earlier messages*.
     Older {},
-    /// *Open terminal*, where the message box will go.
+    /// *Open terminal*, *Check the terminal*, *Answer in terminal*.
     OpenTerminal {},
+    /// Enter, or the send button: what is in the manager's message box.
+    Send { manager: BoxKey },
+    /// *Send again* on a message that may not have arrived: the person's choice.
+    SendAgain { manager: BoxKey, id: u32 },
+    /// *Stop*: Escape to its agent, once.
+    Stop { manager: BoxKey },
+    /// ✕ on the *About* chip.
+    LeaveTaskOff { manager: BoxKey },
+    /// *Start*, for a stopped manager.
+    Start { manager: BoxKey },
+    /// *Sign in again*: the Harnesses flow for its harness.
+    SignIn { manager: BoxKey },
     /// A task row: the task, when it is one of this manager's.
     OpenTask { key: BoxKey },
     /// A report row: the Reports tab on it.
@@ -306,10 +328,20 @@ pub fn report_marks(s: &State, h: &Host, b: &Sandbox) -> Vec<ReportMark> {
         .collect()
 }
 
-fn item(s: &State, h: &Host, c: &Conversation, line: Item, now: f64) -> Option<ChatItem> {
+fn item(s: &State, h: &Host, b: &Sandbox, c: &Conversation, line: Item, now: f64) -> Option<ChatItem> {
     Some(match line {
         Item::Day { key, second } => ChatItem::Day { key, text: day_text(second, now) },
-        Item::Mine { key, text, second } => ChatItem::Mine { key, text, when: clock(second) },
+        Item::Mine { key, text, second } => {
+            let (about, text) = match crate::features::chat::About::read(&text) {
+                Some((name, rest)) => (Some(name), rest),
+                None => (None, text),
+            };
+            let target = BoxRef::new(h.id(), &b.id);
+            let answered = c.turns().iter().find(|t| t.key == key).is_none_or(|t| !t.replies().is_empty());
+            let next = !answered && c.working() && s.chat_outbox(&target).is_some_and(|o| o.sent_while_working(&key));
+            let sent = super::composer::Arrival::Sent;
+            ChatItem::Mine { key, text, when: clock(second), about, sent, send: None, next }
+        }
         Item::Reply { key, text, live, second } => ChatItem::Reply { key, live, when: clock(second), text },
         Item::Tools { key, summary, calls, running } => ChatItem::Tools {
             open: c.is_open(&key),
@@ -353,11 +385,16 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ChatModel {
     let now = crate::features::usage::unix_now() as f64;
     let manager = Some(boxes::item(s, h, b));
     let stopped = !b.has_running_runtime();
-    let Some(c) = s.chat_conversation(&BoxRef::new(h.id(), &b.id)) else {
-        return ChatModel { name: b.title().to_owned(), manager, stopped, animate, ..ChatModel::default() };
+    let target = BoxRef::new(h.id(), &b.id);
+    // Your messages on their way, after what was read.
+    let outgoing = s.chat_outbox(&target).map(|o| o.items.iter().map(super::composer::outgoing).collect::<Vec<_>>());
+    let Some(c) = s.chat_conversation(&target) else {
+        let items = outgoing.unwrap_or_default();
+        return ChatModel { name: b.title().to_owned(), manager, stopped, animate, items, ..ChatModel::default() };
     };
     let lines = fold::items(c.turns(), &task_marks(h, b), &report_marks(s, h, b));
-    let items = lines.into_iter().filter_map(|line| item(s, h, c, line, now)).collect();
+    let mut items: Vec<ChatItem> = lines.into_iter().filter_map(|line| item(s, h, b, c, line, now)).collect();
+    items.extend(outgoing.unwrap_or_default());
     ChatModel {
         name: b.title().to_owned(),
         manager,
@@ -388,7 +425,36 @@ pub fn reply_slots(m: &ChatModel, p: &crate::theme::Palette) -> Vec<(String, run
 
 pub fn apply(s: &mut State, action: ChatAction) {
     let Some(target) = shown(s).map(|(h, b)| BoxRef::new(h.id(), &b.id)) else { return };
+    // A press acts on the manager it was drawn for, and only while its chat is the one open.
+    let drawn_for = match &action {
+        ChatAction::Send { manager }
+        | ChatAction::SendAgain { manager, .. }
+        | ChatAction::Stop { manager }
+        | ChatAction::LeaveTaskOff { manager }
+        | ChatAction::Start { manager }
+        | ChatAction::SignIn { manager } => Some(manager.as_ref()),
+        _ => None,
+    };
+    if drawn_for.is_some_and(|m| m != target) {
+        return;
+    }
     match action {
+        ChatAction::Send { .. } => s.send_chat(&target),
+        ChatAction::SendAgain { id, .. } => s.send_chat_again(&target, u64::from(id)),
+        ChatAction::Stop { .. } => s.stop_chat(&target),
+        ChatAction::LeaveTaskOff { .. } => s.leave_task_off_chat(&target),
+        ChatAction::Start { .. } => {
+            if s.find_box(&target).is_some_and(|b| !b.has_running_runtime()) {
+                s.box_action(&target, "start", None);
+            }
+        }
+        ChatAction::SignIn { .. } => {
+            let harness = s.find_box(&target).and_then(|b| b.config.harness_config_id.clone());
+            if let Some(harness) = harness {
+                s.open_harnesses(crate::features::shell::HarnessTab::Harnesses);
+                s.start_sign_in(&target.host, &harness);
+            }
+        }
         ChatAction::Toggle { key } => s.toggle_chat_item(&target, &key),
         ChatAction::ShowEarlier { key } => s.show_earlier_updates(&target, &key),
         ChatAction::Older {} => s.read_older_chat(&target),

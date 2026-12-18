@@ -452,3 +452,23 @@ pub fn tools_summary(calls: &[Call]) -> String {
 #[cfg(test)]
 #[path = "thread_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+pub mod tests_support {
+    use super::{End, Kind, Turn};
+
+    /// One of your turns, with nothing in it yet.
+    pub fn mine_turn(key: &str, prompt: &str, second: i64) -> Turn {
+        Turn {
+            key: key.to_owned(),
+            kind: Kind::Mine,
+            prompt: prompt.to_owned(),
+            second,
+            ids: Vec::new(),
+            pieces: Vec::new(),
+            stop: None,
+            end: End::Open,
+            end_second: None,
+        }
+    }
+}
