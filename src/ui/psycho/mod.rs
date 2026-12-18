@@ -181,7 +181,8 @@ impl<A: RootAction> PsychoUi<A> {
     }
 
     /// Renders the exported view `name` with `model`, rebuilt only when the model, the script
-    /// or the appearance changed. The model becomes a JS value only on a miss.
+    /// or the appearance changed (or, with slots, every time). The model becomes a JS value only
+    /// on a miss.
     pub fn render<M: Serialize + Hash>(&self, name: &'static str, model: &M, p: &Palette) -> El {
         let index = VIEWS.iter().position(|v| *v == name).expect("a view listed in VIEWS");
         let Some(f) = self.views.borrow()[index].clone() else {
@@ -204,7 +205,7 @@ impl<A: RootAction> PsychoUi<A> {
             return failure(name, why, p);
         }
         let unreadable: RefCell<Option<String>> = RefCell::default();
-        let result = self.script.render_fn_with::<A::Window>(name, hash, p.dark, &f, |ctx| {
+        let args = |ctx: &mut rune_psychoscript::HostCtx<'_>| {
             #[cfg(test)]
             tests::SERIALISED.set(tests::SERIALISED.get() + 1);
             match serde_json::to_value(model) {
@@ -214,7 +215,23 @@ impl<A: RootAction> PsychoUi<A> {
                     vec![Data::Nil.to_val(ctx)]
                 }
             }
-        });
+        };
+        // A render with slots holds elements Rust built from the window's state (a text field's
+        // text, a live terminal), which the model's hash doesn't cover: a cached tree would keep
+        // the first ones it drew, so a composer showed one character and a terminal never moved.
+        // It misses the cache every time; the caller's memo decides how often that is.
+        let version = if SLOTS.with(|cell| cell.borrow().is_empty()) {
+            hash
+        } else {
+            let fresh = SLOT_RENDERS.with(|n| {
+                n.set(n.get().wrapping_add(1));
+                n.get()
+            });
+            let mut hasher = std::hash::DefaultHasher::new();
+            (hash, fresh).hash(&mut hasher);
+            hasher.finish()
+        };
+        let result = self.script.render_fn_with::<A::Window>(name, version, p.dark, &f, args);
         if let Some(why) = unreadable.into_inner() {
             let card = failure(name, &why, p);
             self.unreadable.borrow_mut()[index] = Some((hash, why));
@@ -251,12 +268,13 @@ impl<A: RootAction> PsychoUi<A> {
 thread_local! {
     /// Elements Rust built for the render in progress, by name (`with_slots`).
     static SLOTS: RefCell<Vec<(String, El)>> = const { RefCell::new(Vec::new()) };
+    /// Renders with slots so far: each one's version, so none is answered from the cache.
+    static SLOT_RENDERS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// Runs `f` (a render) with `slots` available to the script's `slot` host node: elements that
 /// need the window's state to build, such as a text field bound to a `TextEdit`, which a host
-/// node can't reach (docs/RUNE-REQUESTS.md). The model must hash whatever the slots show, so
-/// the script renders again when it changes.
+/// node can't reach (docs/RUNE-REQUESTS.md). A render with slots isn't cached (`render`).
 pub fn with_slots<R>(slots: Vec<(String, El)>, f: impl FnOnce() -> R) -> R {
     SLOTS.with(|cell| *cell.borrow_mut() = slots);
     let r = f();

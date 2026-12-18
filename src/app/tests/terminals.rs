@@ -573,3 +573,35 @@ fn selecting_a_stopped_box_reads_the_snapshot_without_an_attach_or_action() {
     assert!(s.terminal().is_some());
     assert_eq!(client.attach_attempts(), 1);
 }
+
+/// The manager's terminal beside the chat never moved from its first frame: the pane's body is
+/// a slot, and the pane's model says nothing of the terminal, so what it printed, what you typed
+/// and whether it was connected stayed as first drawn.
+#[test]
+fn the_managers_terminal_beside_the_chat_shows_what_it_is_doing_now() {
+    use crate::client::attach::Status;
+    let mut s = State::new(vec![crate::hosts::demo()], Default::default());
+    crate::scenes::act6_chat::chat_manager(&mut s);
+    let mut rt = rune::Runtime::new(s, crate::ui::view, (1320.0, 850.0), rune::Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.state.toggle_manager_terminal();
+    assert_eq!(
+        rt.state.pane_shows(),
+        Some(crate::features::shell::PaneShows::Manager(crate::features::shell::ManagerPaneTab::Terminal))
+    );
+    for at in 1..=4 {
+        rt.state.tick(f64::from(at));
+    }
+    rt.state.terminal_scene(Status::Connecting);
+    rt.invalidate();
+    rt.frame(rt.state.now + 0.02);
+    assert!(rt.a11y_json().contains("Connecting terminal…"));
+    rt.state.terminal_scene(Status::Disconnected("The terminal connection closed".into()));
+    rt.invalidate();
+    rt.frame(rt.state.now + 0.04);
+    let a11y = rt.a11y_json();
+    for wanted in ["Terminal disconnected", "The terminal connection closed"] {
+        assert!(a11y.contains(wanted), "{wanted:?} missing from {a11y}");
+    }
+    assert!(!a11y.contains("Connecting terminal…"), "still connecting in {a11y}");
+}
