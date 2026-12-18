@@ -100,6 +100,7 @@ impl Hosts {
                         let boxes = h.events.listed(boxes);
                         let inventory_changed = h.boxes != boxes || !h.loaded || !h.connection.is_connected();
                         h.boxes = boxes;
+                        h.rows_from_events = true;
                         h.loaded = true;
                         h.connection = Connection::Connected;
                         h.failure = None;
@@ -131,14 +132,38 @@ impl Hosts {
                     return;
                 };
                 let rows_changed = !matches!(update, Update::Offline | Update::Current);
+                // One listed box changed: only its row is made again, not every box's.
+                let one = match &update {
+                    Update::Upsert(event) if h.rows_from_events && h.loaded => Some(event.sandbox_id.clone()),
+                    _ => None,
+                };
                 let was_current = h.events.current;
                 let hydrate = h.events.apply(update);
                 let current = h.events.current;
                 let last_read = h.last_read;
                 if rows_changed {
-                    let boxes = h.events.rows();
-                    let inventory_changed = h.boxes != boxes || !h.loaded;
-                    h.boxes = boxes;
+                    let in_place = one.filter(|_| !hydrate).and_then(|id| {
+                        let at = h.boxes.iter().position(|b| b.id == id)?;
+                        Some((at, h.events.listed_row(&id)?))
+                    });
+                    let inventory_changed = match in_place {
+                        Some((at, row)) => {
+                            let changed = h.boxes[at] != row;
+                            if changed {
+                                h.boxes[at] = row;
+                            }
+                            changed
+                        }
+                        None => {
+                            let boxes = h.events.rows();
+                            let changed = h.boxes != boxes || !h.loaded;
+                            h.boxes = boxes;
+                            changed
+                        }
+                    };
+                    #[cfg(debug_assertions)]
+                    debug_assert!(h.boxes == h.events.rows(), "a row changed in place is the row a rebuild makes");
+                    h.rows_from_events = true;
                     h.loaded = true;
                     if inventory_changed {
                         self.revision = self.revision.wrapping_add(1);

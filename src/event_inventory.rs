@@ -71,6 +71,16 @@ impl EventInventory {
         self.events.insert(id, event);
     }
 
+    /// The row [`rows`](Self::rows) makes for `id` when the listing has it and an event overrides
+    /// it; None when its row is made any other way (not listed, deleted, no event).
+    pub fn listed_row(&self, id: &str) -> Option<Sandbox> {
+        let Some(Some(event)) = self.events.get(id) else { return None };
+        if !self.overrides.contains(id) {
+            return None;
+        }
+        self.metadata.iter().find(|row| row.id == id).map(|row| event.applying(Some(row)))
+    }
+
     pub fn rows(&self) -> Vec<Sandbox> {
         let listed: BTreeSet<_> = self.metadata.iter().map(|row| &row.id).collect();
         let mut rows = Vec::new();

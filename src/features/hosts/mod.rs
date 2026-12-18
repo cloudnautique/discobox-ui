@@ -135,6 +135,7 @@ impl Hosts {
             // What caches were built from the list must be rebuilt, and a read already under way
             // (it may not list the box yet) must not take it away again.
             self.revision = self.revision.wrapping_add(1);
+            h.rows_from_events = false;
             if h.refreshing {
                 h.created_during_refresh.push(sandbox.clone());
             }
